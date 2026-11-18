@@ -1,2 +1,107 @@
-# -
-无人机实验
+# 无人机蜂群雷达监测与指挥仿真系统
+
+> 软件工程课程项目。当前为项目启动与环境基线阶段；文档和环境文件已准备，尚未声称五名成员环境全部编译通过。
+
+## 1. 课程任务与项目边界
+课程要求：阅读理解雷达通信协议；开发雷达仿真程序生成无人机/飞行目标报文并发送指定端口；开发配置程序并与仿真雷达交互；开发雷达显示程序，在圆形雷达扫描屏幕显示目标和相关信息；高级任务包括目标威胁排序、目标打击分组算法、目标打击界面和交互；课程中途会有需求变更。界面用 Qt，程序用 C++，使用 Git 和项目任务管理工具，维护数据字典和项目日志，采用敏捷开发。
+本项目按软件仿真和决策辅助演示设计。高级任务只对仿真数据进行排序、虚拟分组和界面展示，不连接真实武器或执行真实打击。
+
+## 2. 系统边界
+建议两个可执行程序：RadarSimulator（模拟雷达）和 CommandCenter（指挥中心，内部含雷达显示模块与配置模块）。课程文件没有规定配置程序与显示程序必须是两个独立 EXE；同进程可共享网络服务，若老师要求独立进程，再由 B 拆分而不复制公共 API。
+
+## 3. 功能需求和责任人
+| ID | 功能 | 验收结果 | 主责 |
+|---|---|---|---|
+| FR-01 | 雷达仿真 | 多目标位置/速度/方向持续更新 | C |
+| FR-02 | 雷达状态机 | 已确认控制命令改变仿真状态 | C；B传输 |
+| FR-03 | 协议编解码 | 帧头、字段、长度、校验、异常处理正确 | B |
+| FR-04 | UDP双向通信 | 航迹/状态/控制/应答可交换 | B |
+| FR-05 | 圆形雷达显示 | 多目标位置显示正确 | D |
+| FR-06 | 目标列表与详情 | 选择、列表、详情同步 | D |
+| FR-07 | 雷达状态显示 | 显示协议提供的状态信息 | D |
+| FR-08 | 配置程序 | 已确认命令可下发并显示应答 | E；B/C配合 |
+| FR-09 | 数据字典 | 字段、类型、单位、来源、范围、映射完整 | B维护协议；各模块维护内部字段；E检查 |
+| FR-10 | 项目日志 | 每人记录本人工作，E汇总 | 全员/E |
+| FR-11 | 威胁排序 | 可解释评分、等级、排序 | A |
+| FR-12 | 模拟分组 | 满足已确认约束的分组结果 | C |
+| FR-13 | 决策界面 | 展示威胁排序和模拟分组 | D |
+| FR-14 | 需求变更 | 每次变更有来源、影响分析、验收和回归 | E登记；模块负责人分析；B协调接口 |
+| FR-15 | 任务管理/Git | Issue、PR、分支、审查、里程碑可追溯 | B代码集成；E任务看板 |
+| FR-16 | 最终交付 | 需求、设计、代码配置说明、PPT、分工、总结 | E汇总；全员提供材料 |
+
+## 4. 五人分工
+以下比例为初始建议，须全组不少于2/3表决通过；五人组至少4人同意。
+| 成员 | 初始比例 | 主责 |
+|---|---:|---|
+| A（组长） | 26% | 开发环境基线、威胁评估算法与实验 |
+| B | 23% | 协议、UDP、命令管理、根CMake、系统集成 |
+| C | 20% | 雷达仿真、目标模型、状态机、模拟分组 |
+| D | 17% | 雷达显示、目标可视化、决策交互 |
+| E | 14% | 配置UI、测试质量、需求变更/项目资料 |
+
+详细任务：A [docs/roles/A.md](docs/roles/A.md)；B [docs/roles/B.md](docs/roles/B.md)；C [docs/roles/C.md](docs/roles/C.md)；D [docs/roles/D.md](docs/roles/D.md)；E [docs/roles/E.md](docs/roles/E.md)。
+
+### 跨模块责任
+- A：环境基线、威胁算法、算法实验；按课程要求主持每日组会并参加每周组长会。A不负责会议纪要、任务看板、变更台账、系统集成和最终验收。
+- B：协议字段映射、序列化/反序列化、UDP、命令ACK/超时重发、根CMake、develop集成和发布。
+- C：仿真目标、运动模型、雷达状态机、模拟分组算法。
+- D：雷达PPI、目标列表/详情、威胁和分组结果展示。
+- E：配置UI、测试计划/验收用例/缺陷回归、任务看板、会议纪要、变更台账、日志汇总、最终文档和PPT。
+- 每个模块开发者必须写自己的单元测试；B执行通信集成测试；E组织系统/回归/验收测试。任何任务不得只有“全体负责”而无唯一最终责任人。
+
+## 5. 模块接口
+| 对象 | 生产者 | 消费者 |
+|---|---|---|
+| TargetTrack | C | B、A、D |
+| RadarStatus | C | B、D |
+| RadarCommand | E创建、B映射 | B、C |
+| CommandAck | C仿真应答、B解析 | E |
+| ThreatAssessmentResult | A | C、D |
+| GroupingResult | C | D |
+UI不解析UDP原始字节；仿真不复制协议编解码；算法不依赖Qt Widgets/Socket；UI不得阻塞网络线程。接口细节由负责人通过PR固化。
+
+## 6. 敏捷流程和需求变更
+E登记老师原话/来源并创建Issue；受影响模块负责人分析代码、接口、数据字典、测试、工期；B协调跨模块协议/API；全组确认优先级；E更新需求基线/看板/测试用例；开发通过短期分支和PR完成；B集成；E组织回归和验收。每项任务有编号、唯一负责人、依赖、输入输出和验收标准。
+
+## 7. Git分支策略
+- main：稳定可演示版本。
+- develop：集成分支，由 B 维护。
+- feature/<成员>/<issue>-<topic>：短期功能分支。
+- fix/<成员>/<issue>-<topic>：短期修复分支。
+不为每人建永久个人分支；角色说明统一放在 docs/roles/。不直接向 main/develop 推送功能代码。PR必须写关联Issue、修改范围、接口影响、测试命令/结果、截图或日志。作者不得自我批准；B集成，E核对验收证据。
+
+## 8. 开发环境（Windows x64）
+- Visual Studio Build Tools 2022，MSVC v143 x64，Windows SDK（需单独安装，Conda不包含MSVC本体）。
+- Qt 6.12.0（Conda-forge qt6-main）。
+- C++17、CMake 4.4.5、Ninja 1.13.2、Miniforge/Conda。
+创建：`conda env create -f environment.yml`；激活：`conda activate drone-experiment`。A首次在真实Windows环境成功验证后生成 conda-lock.yml 锁定传递依赖；验证成功前不得伪造锁文件。
+Qt自检命令：
+```powershell
+cmake -S tools/qt_env_check -B build/qt-env-check -G Ninja -DCMAKE_CXX_COMPILER=cl.exe -DCMAKE_PREFIX_PATH="$env:CONDA_PREFIX\Library"
+cmake --build build/qt-env-check --parallel
+.\build/qt-env-check\qt_env_check.exe
+```
+五人都通过自检才可标记统一环境完成。
+
+## 9. 目录结构
+```text
+README.md
+AGENTS.md
+CODEX_FIRST_TASK.md
+environment.yml
+apps/radar_simulator/
+apps/command_center/display/
+apps/command_center/config/
+src/common/ models/ protocol/ network/ simulation/ decision/ services/
+tests/unit/ tests/integration/
+tools/qt_env_check/
+docs/source/ requirements/ architecture/ protocol/ roles/ algorithm/ testing/ meetings/ work-logs/ weekly-reports/ decisions/
+```
+先建立文档和环境自检目录，业务代码目录由 B 在骨架阶段创建，不创建大量空源文件。
+
+## 10. 协议问题
+详见 docs/protocol-issues.md。当前需确认：设备ID 80001与uint16不匹配；0x3002频率50Hz/10Hz冲突；通用校验算法细节；单播与IP配置广播；IP反馈ID冲突；静默区反馈ID冲突；航迹批号uint16与跟踪命令uint32；频点配置字段/ID不完整；杂波抑制定义不完整；0x1001/0x1002/0x1007/0x1009缺完整报文结构；误差补偿ID不清；配置/显示进程边界。
+协议 0x1006 雷达模拟任务标注“忽略”，不等于课程要求开发雷达仿真程序。
+
+## 11. 课程过程与交付
+组长每天上课开始主持组会；每周第一节课参加组长会议汇报；最后两节课全员参加约10分钟演示；提交需求分析、总体设计、代码及配置说明、演示PPT、任务分工表、项目总结报告。成绩：演示50%、文档40%、出勤和平时表现10%。
