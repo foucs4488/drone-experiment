@@ -5,4 +5,3 @@ dependencies:
   - qt6-main=6.12.0
   - cmake=4.4.5
   - ninja=1.13.2
-  - cxx-compiler
