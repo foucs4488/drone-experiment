@@ -1,6 +1,6 @@
 # 无人机蜂群雷达监测与指挥仿真系统
 
-> 软件工程课程项目。当前为项目启动与环境基线阶段；文档和环境文件已准备，尚未声称五名成员环境全部编译通过。
+> 软件工程课程项目。仓库提供项目文档、开发环境基线和 A2 离线演示。全组环境验证和跨模块联调仍待完成。
 
 ## 1. 课程任务与项目边界
 课程要求：阅读理解雷达通信协议；开发雷达仿真程序生成无人机/飞行目标报文并发送指定端口；开发配置程序并与仿真雷达交互；开发雷达显示程序，在圆形雷达扫描屏幕显示目标和相关信息；高级任务包括目标威胁排序、目标打击分组算法、目标打击界面和交互；课程中途会有需求变更。界面用 Qt，程序用 C++，使用 Git 和项目任务管理工具，维护数据字典和项目日志，采用敏捷开发。
@@ -82,6 +82,32 @@ cmake --build build/qt-env-check --parallel
 .\build/qt-env-check\qt_env_check.exe
 ```
 五人都通过自检才可标记统一环境完成。
+
+### 8.1 A2 Threat Assessment（离线威胁评估）
+
+A2 对课程合成快照归一化距离和速度，并输出可解释的监测排序。默认权重为 `1:1`，分数范围为 `0～100`，按 `30 / 55 / 75` 划分低、中、高、很高四个展示等级。
+
+- `ranked` 要求距离和速度均可归一化，且评分可计算。按完整分降序排列，同分按样本 ID 升序，名次从 1 连续递增。
+- `partial` 保留 `PartialFeatures` 的覆盖率、缺失原因及可选诊断分。完整分和名次留空，等级为 `Unclassified`。重复 ID 或批配置错误等情况记录在 `invalid`。
+- 合法配置下，航迹质量、连续丢失、点类型和数据年龄只影响可靠性信息及告警。非法批配置会拒绝整批评分。
+
+本模块仅用于课程仿真展示，未经真实数据校准，不可作为真实打击决策依据。正式 `TargetTrack` 适配、B/C/D 联调及模拟打击分组接口仍待完成。
+
+在 VS 2022 x64 开发者命令提示符中进入仓库根目录，激活项目环境。复跑实验时请为 `A2_BUILD` 指定新的输出目录。
+
+```bat
+conda activate drone-experiment
+set "A2_BUILD=build\threat-assessment-msvc-x64-r2-verify"
+cmake -S tools/threat_assessment_check -B "%A2_BUILD%" -G Ninja -DCMAKE_CXX_COMPILER=cl.exe
+cmake --build "%A2_BUILD%" --parallel
+ctest --test-dir "%A2_BUILD%" --output-on-failure
+"%A2_BUILD%\a2_experiments.exe" "%A2_BUILD%\run-1"
+```
+
+第二轮原有 **15/15** 项测试通过。最终整理新增 3 项回归用例，MSVC x64 构建后 **18/18** 项通过。两轮结果和完整复现命令见以下入口。
+
+- [算法说明](docs/algorithm/threat-assessment.md) · [接口契约](docs/algorithm/integration-contract.md) · [数据字典](docs/data-dictionary.md)
+- [实验与复现](docs/algorithm/experiments.md) · [两轮实验 CSV](docs/algorithm/results/)
 
 ## 9. 目录结构
 ```text

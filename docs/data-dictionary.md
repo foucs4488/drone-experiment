@@ -34,3 +34,13 @@ RadarCommand为内部命令对象，含命令类型、参数、请求序号和�
 ## 算法结果
 ThreatAssessmentResult（A）：目标ID、评分、等级、排序、特征解释、算法版本、评估时间。
 GroupingResult（C）：分组ID、目标ID列表、约束检查、分配依据、算法版本、生成时间。
+
+### A2 离线演示内部字段（A）
+
+`a2::demo::Sample` 是课程仿真快照。`Sample.id` 是 `uint32_t` 合成样本编号，`distance` 与 `speed` 使用合成单位，`receivedAt` 与 `evaluatedAt` 使用同一虚拟时钟的毫秒数。
+
+`a2::demo::ThreatAssessmentBatchResult` 保存 `ranked`、`partial`、`invalid` 三个列表，以及评估时间、算法版本、配置快照和 `configErrors`。非法批配置会拒绝整批评分，包括 `staleAt <= 0` 或 `lowQualityBelow > 100`。
+
+每个 `ThreatAssessmentResult` 保留 `trackId`、输入位置、`status`、贡献、覆盖率和可靠性。单条 `status` 对应 CSV `status`，`warnings` 是独立于 `reliability` 的条目告警字段，记录可靠性与特征可用性。`riskScore` 为可空 `double`，`rank` 为可空 `uint64_t`，仅完整排名条目有值。完整分为 `0～100`，名次从 1 连续递增。`partialScore` 是可空诊断分。
+
+参数用途标记为 `CourseSimulationDisplayUncalibrated`，仅用于课程仿真展示，未经真实数据校准，不可作为真实打击决策依据。字段与批配置错误的详细语义见 [接口契约](algorithm/integration-contract.md)。
