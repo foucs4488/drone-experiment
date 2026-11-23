@@ -34,3 +34,7 @@ RadarCommand为内部命令对象，含命令类型、参数、请求序号和�
 ## 算法结果
 ThreatAssessmentResult（A）：目标ID、评分、等级、排序、特征解释、算法版本、评估时间。
 GroupingResult（C）：分组ID、目标ID列表、约束检查、分配依据、算法版本、生成时间。
+
+## B 的协议层对象（暂定）
+
+`TrackData` 和 `StatusData` 是协议编解码使用的暂定对象，与 C/D/E 的公共业务接口和时间戳语义尚需各负责人确认。字段及报文实现状态见 `docs/protocol/protocol-mapping.md`；不得将无校验联调视为完整协议兼容。

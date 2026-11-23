@@ -105,3 +105,31 @@ docs/source/ requirements/ architecture/ protocol/ roles/ algorithm/ testing/ me
 
 ## 11. 课程过程与交付
 组长每天上课开始主持组会；每周第一节课参加组长会议汇报；最后两节课全员参加约10分钟演示；提交需求分析、总体设计、代码及配置说明、演示PPT、任务分工表、项目总结报告。成绩：演示50%、文档40%、出勤和平时表现10%。
+
+## 12. 根目录构建入口
+
+在 Windows 的 x64 Native Tools Command Prompt for VS 2022 中激活项目 Conda 环境，然后在仓库根目录运行：
+
+```cmd
+chcp 65001
+cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=cl.exe -DCMAKE_PREFIX_PATH="%CONDA_PREFIX%\Library"
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+```
+
+在同一个终端完成配置和编译。`chcp 65001` 将终端切换为 UTF-8，避免中文 MSVC 的头文件依赖输出因编码不一致而被 Ninja 漏记。若旧构建目录使用其他代码页生成，请换一个新目录，例如把本节命令中的 `build` 统一替换为 `cmake-build-msvc`。
+
+当前根构建包含 Qt 自检、B 的协议和 UDP 通信库。CTest 已启用，包含协议单元测试和本机 UDP 集成测试；C、D、E 的实际模块尚未接入。协议实现仅支持仿真用途的无校验模式，详细限制见 `docs/protocol/protocol-mapping.md`。自检程序是交互窗口，不会自动退出，应手动启动并关闭：
+
+```cmd
+build\tools\qt_env_check\qt_env_check.exe
+```
+
+在同一个终端中，从仓库根目录运行成员 B 的通信演示：
+
+```cmd
+build\radar_loopback_demo.exe
+build\radar_loopback_demo.exe --status-hz 10
+```
+
+演示仅使用本机 UDP 和两条合成航迹。默认按 50 Hz 上报状态，可用第二条命令演示 10 Hz。看到 `PASS` 表示两条航迹、状态上报、命令应答和模拟待机状态均已收到。两种频率也会通过 CTest 运行。

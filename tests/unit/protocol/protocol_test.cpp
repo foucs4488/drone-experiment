@@ -1,0 +1,79 @@
+#include "radar_protocol.h"
+#include <QByteArray>
+#include <iostream>
+#include <limits>
+
+#define CHECK(x) do { if(!(x)) { std::cerr << "Failed: " #x << " at line " << __LINE__ << '\n'; return 1; } } while(false)
+using namespace radar::protocol;
+int main() {
+    QString error;
+    const auto command=makeSimpleCommand(0x1004,1,0x42,&error);
+    CHECK(error.isEmpty());
+    CHECK(command.toHex()=="4852474b3300701700000000000000000410000000000000000000420000000001000000000000000000000000000000000000");
+    auto f=decodeFrame(command,&error);
+    CHECK(f && f->header.messageId==0x1004 && f->header.sequence==0x42 && f->payload.size()==17);
+    auto changed=command; changed[0]='X'; CHECK(!decodeFrame(changed));
+    changed=command.left(31); CHECK(!decodeFrame(changed));
+    changed=command; changed[4]=0; CHECK(!decodeFrame(changed));
+    changed=command; changed[24]=1; CHECK(!decodeFrame(changed));
+    changed=command; changed[26]=1; CHECK(!decodeFrame(changed));
+    changed=command; changed[changed.size()-1]=1; CHECK(!decodeFrame(changed));
+    CHECK(makeSimpleCommand(0x1006,1,0,&error).isEmpty());
+    CHECK(makeSimpleCommand(0x1004,2,0,&error).isEmpty());
+    CHECK(makeQuery(0x2092,0,&error).isEmpty());
+    CHECK(!makeQuery(0x2012,0,&error).isEmpty());
+    const auto quietBytes = encodeSilentZoneConfig({36000, 100}, {}, &error);
+    CHECK(quietBytes.size() == 54 && quietBytes.mid(32, 4).toHex() == "a08c6400");
+    auto quietFrame = decodeFrame(quietBytes, &error);
+    CHECK(quietFrame);
+    const auto quiet = parseSilentZoneConfig(*quietFrame, &error);
+    CHECK(quiet && quiet->startHundredths == 36000 && quiet->endHundredths == 100);
+    CHECK(!isSupportedCommand(*quietFrame));
+    quietFrame->payload[0] = char(0xa1);
+    CHECK(!parseSilentZoneConfig(*quietFrame));
+    quietFrame->payload[0] = char(0xa0);
+    quietFrame->payload[4] = char(1);
+    CHECK(!parseSilentZoneConfig(*quietFrame));
+    CHECK(encodeSilentZoneConfig({0, 36001}, {}, &error).isEmpty());
+    TrackCommand request; request.action=1; request.targetNumber=0x12345678; request.distance=2.0f;
+    auto tracking=makeTrackCommand(request,9,&error); CHECK(tracking.size()==75);
+    CHECK(tracking.mid(33,4).toHex()=="78563412");
+    auto trackingFrame=decodeFrame(tracking); CHECK(trackingFrame);
+    auto trackingValue=parseTrackCommand(*trackingFrame); CHECK(trackingValue && trackingValue->targetNumber==0x12345678 && trackingValue->distance==2.0f);
+    request.action=2; CHECK(makeTrackCommand(request,9,&error).isEmpty());
+    for (int value : {-1,0,1}) {
+        auto b=makeAck(0x1004,0x42,qint8(value)); auto frame=decodeFrame(b); CHECK(frame);
+        auto ack=parseAck(*frame); CHECK(ack && ack->result==value && ack->commandId==0x1004 && ack->sequence==0x42);
+        frame->payload[3]=1; CHECK(!parseAck(*frame));
+    }
+    FrameHeader h; h.sequence=5;
+    TrackData track; track.trackId=0x1234; track.longitude=1.0; track.distance=2.0f; track.quality=88;
+    auto trackBytes=encodeTrack(track,h,&error); CHECK(trackBytes.size()==142);
+    CHECK(trackBytes.mid(53,2).toHex()=="3412");
+    CHECK(trackBytes.mid(55,8).toHex()=="000000000000f03f");
+    auto trackFrame=decodeFrame(trackBytes); CHECK(trackFrame);
+    auto parsedTrack=parseTrack(*trackFrame); CHECK(parsedTrack && parsedTrack->trackId==0x1234 && parsedTrack->longitude==1.0 && parsedTrack->distance==2.0f && parsedTrack->quality==88);
+    // Independent wire input: quiet NaN at target longitude offset 55.
+    auto badTrack = trackBytes;
+    badTrack.replace(55, 8, QByteArray::fromHex("000000000000f87f"));
+    const auto badTrackFrame = decodeFrame(badTrack);
+    CHECK(badTrackFrame && !parseTrack(*badTrackFrame, &error) && !error.isEmpty());
+    track.quality = 101;
+    CHECK(encodeTrack(track, h, &error).isEmpty());
+    trackFrame->payload[trackFrame->payload.size()-1]=1; CHECK(!parseTrack(*trackFrame));
+    StatusData status; status.state=0x14; status.range=1000; status.longitude=-1.0; status.frequency=15.75f; status.silentEnd=36000;
+    auto statusBytes=encodeStatus(status,h,&error); CHECK(statusBytes.size()==200);
+    CHECK(statusBytes.mid(38,2).toHex()=="e803");
+    auto statusFrame=decodeFrame(statusBytes); CHECK(statusFrame);
+    auto parsedStatus=parseStatus(*statusFrame); CHECK(parsedStatus && parsedStatus->state==0x14 && parsedStatus->range==1000 && parsedStatus->longitude==-1.0 && parsedStatus->frequency==15.75f && parsedStatus->silentEnd==36000);
+    // Independent wire input: little-endian double 128 at latitude offset 52.
+    auto badStatus = statusBytes;
+    badStatus.replace(52, 8, QByteArray::fromHex("0000000000006040"));
+    const auto badStatusFrame = decodeFrame(badStatus);
+    CHECK(badStatusFrame && !parseStatus(*badStatusFrame, &error) && !error.isEmpty());
+    status.frequency = std::numeric_limits<float>::infinity();
+    CHECK(encodeStatus(status, h, &error).isEmpty());
+    statusFrame->payload.chop(1); CHECK(!parseStatus(*statusFrame));
+    Frame tooLarge; tooLarge.payload=QByteArray(65502,'x'); CHECK(encodeFrame(tooLarge,&error).isEmpty());
+    std::cout << "Protocol checks passed\n"; return 0;
+}
