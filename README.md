@@ -1,6 +1,86 @@
 # 无人机蜂群雷达监测与指挥仿真系统
 
-> 软件工程课程项目。第一周集成将 A 的离线实验、B 的本机通信、C 的数据模型与坐标转换、D 的 PPI 底图与适配器纳入根构建，并纳入 E 的测试文档。完整应用与跨模块业务联调仍待开发。实测记录见[第一周集成周报](docs/weekly-reports/2026-11-24-integration-report.md)。
+> 中国海洋大学软件工程课程项目 · C++17 / Qt 6.12.0 / Windows x64
+>
+> **第一周模块集成已进入 develop（PR #11）；main 仍为初始基线。** 以下是独立课程仿真演示和验收成果，不代表完整系统已交付。
+
+![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C) ![Qt](https://img.shields.io/badge/Qt-6.12.0-41CD52) ![Windows](https://img.shields.io/badge/Windows-x64-0078D4) ![Week 1](https://img.shields.io/badge/week%201-integrated%20on%20develop-3973ac) ![Local CTest](https://img.shields.io/badge/local%20CTest-25%2F25-2c8257)
+
+[快速开始](#快速开始) · [本周成果](#第一周成果) · [界面展示](#界面展示) · [验收报告](docs/weekly-reports/2026-11-24-integration-report.md) · [成员报告索引](docs/weekly-reports/README.md) · [开发流程](docs/development-workflow.md)
+
+## 快速开始
+
+首次准备 Visual Studio 2022 x64 C++ 工具、Windows SDK、Miniforge/Conda，并在 Conda PowerShell 中创建环境（已有环境不必重复创建）：
+
+```powershell
+conda env create -f environment.yml
+```
+
+在普通 Windows PowerShell 的仓库根目录运行：
+
+```powershell
+git fetch origin
+git switch develop
+git pull --ff-only origin develop
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_week1.ps1 -Module All
+```
+
+脚本自动初始化工具链、构建、测试并生成报告。交互式窗口：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_week1.ps1 -Module Env -ShowWindow
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_week1.ps1 -Module D -ShowWindow
+```
+
+## 第一周成果
+
+| 模块 | 已交付 | 本机记录 / 尚未完成 |
+|---|---|---|
+| A | 独立离线合成样本实验、CSV、算法说明 | 18 项 CTest；三份复产 CSV 内容与基线一致；保持离线 |
+| B | 协议编解码及本机 UDP 回环 | 5 项 CTest；10/50 Hz 两种本机演示 |
+| C | 业务数据模型和坐标转换 | 1 项 CTest、44 条断言；完整仿真尚未实现 |
+| D | Qt PPI 底图及适配器 | 1 项 CTest；六档量程、六张本机 PNG；人工滚轮验收待记录 |
+| E | 测试计划、需求追踪和缺陷/回归台账 | 35 个用例设计，非 35 个系统测试通过；配置 UI 尚未实现 |
+
+2026-11-24 Codex 本机报告：25 项 CTest 首跑及三次复跑均通过（100 次执行），All、Env、A、B、C、D、E 七种验收模式均成功。该记录并非 GitHub CI。独立成员审查、组长现场验收和完整系统验收尚待记录。
+
+```mermaid
+flowchart TD
+  S["PowerShell · verify_week1.ps1"] --> T["Conda / MSVC / Qt / CMake / Ninja"]
+  T --> U["根工程构建"]
+  U --> A["A · 独立实验 · 18 项"]
+  U --> B["B · 本机通信 · 5 项"]
+  U --> C["C · 坐标测试 · 1 项"]
+  U --> D["D · PPI 几何 · 1 项"]
+  A --> V["CTest 与本机演示证据"]
+  B --> V
+  C --> V
+  D --> V
+  S --> E["E · 35 个验收用例设计与追踪检查"]
+  E --> V
+  V --> R["summary.txt / CSV / PNG / 日志"]
+```
+
+## 界面展示
+
+<p align="center"><img src="docs/screenshots/ppi-layout-schematic.svg" alt="PPI 固定探针演示的布局示意图" width="520"></p>
+
+上图为根据 D 当前自测界面绘制的布局示意，**不是实际软件运行截图**。当前显示固定课程模拟探针、距离环、方向刻度和量程切换，并非完整应用或实时航迹界面。
+
+实际验收截图由 `-Module D` 或 `-Module All` 自动生成在 `build/week1-verification/runs/<本次运行>/ppi/`，六档量程为 1、2、5、10、20、50 km。真实 PNG 尚未上传到远端；截图归档说明见 [docs/screenshots](docs/screenshots/README.md)，避免将示意图冒充实测证据。
+
+## 文档导航
+
+| 文档 | 内容 |
+|---|---|
+| [第一周集成周报](docs/weekly-reports/2026-11-24-integration-report.md) | 环境、测试记录、演示成果和限制 |
+| [成员报告索引](docs/weekly-reports/README.md) | A–E 各模块贡献与原始记录入口 |
+| [课程需求](docs/requirements.md) / [总体架构](docs/architecture.md) | 需求与设计 |
+| [数据字典](docs/data-dictionary.md) / [协议待确认台账](docs/protocol-issues.md) | 字段与阻塞问题 |
+| [测试计划](docs/testing/test-plan.md) / [需求追踪](docs/testing/traceability-matrix.md) | 验收依据 |
+| [角色分工](docs/roles/README.md) / [开发流程](docs/development-workflow.md) | 责任与 PR 规则 |
+
+---
 
 ## 1. 课程任务与项目边界
 课程要求：阅读理解雷达通信协议；开发雷达仿真程序生成无人机/飞行目标报文并发送指定端口；开发配置程序并与仿真雷达交互；开发雷达显示程序，在圆形雷达扫描屏幕显示目标和相关信息；高级任务包括目标威胁排序、目标打击分组算法、目标打击界面和交互；课程中途会有需求变更。界面用 Qt，程序用 C++，使用 Git 和项目任务管理工具，维护数据字典和项目日志，采用敏捷开发。
