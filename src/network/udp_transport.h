@@ -1,0 +1,23 @@
+#pragma once
+
+#include <QHostAddress>
+#include <QObject>
+#include <QUdpSocket>
+#include <functional>
+
+namespace radar::network {
+class UdpTransport : public QObject {
+public:
+    explicit UdpTransport(QObject *parent = nullptr);
+    bool bind(const QHostAddress &address, quint16 port, QString *error = nullptr);
+    void setPeer(const QHostAddress &address, quint16 port);
+    bool send(const QByteArray &data, QString *error = nullptr);
+    quint16 localPort() const;
+    std::function<void(const QByteArray &, const QHostAddress &, quint16)> onDatagram;
+    std::function<void(const QString &)> onError;
+private:
+    QUdpSocket socket_;
+    QHostAddress peer_;
+    quint16 peerPort_ = 0;
+};
+}

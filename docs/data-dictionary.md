@@ -34,3 +34,24 @@ RadarCommand为内部命令对象，含命令类型、参数、请求序号和�
 ## 算法结果
 ThreatAssessmentResult（A）：目标ID、评分、等级、排序、特征解释、算法版本、评估时间。
 GroupingResult（C）：分组ID、目标ID列表、约束检查、分配依据、算法版本、生成时间。
+
+### A2 离线演示内部字段（A）
+
+`a2::demo::Sample` 是课程仿真快照。`Sample.id` 是 `uint32_t` 合成样本编号，`distance` 与 `speed` 使用合成单位，`receivedAt` 与 `evaluatedAt` 使用同一虚拟时钟的毫秒数。
+
+`a2::demo::ThreatAssessmentBatchResult` 保存 `ranked`、`partial`、`invalid` 三个列表，以及评估时间、算法版本、配置快照和 `configErrors`。非法批配置会拒绝整批评分，包括 `staleAt <= 0` 或 `lowQualityBelow > 100`。
+
+每个 `ThreatAssessmentResult` 保留 `trackId`、输入位置、`status`、贡献、覆盖率和可靠性。单条 `status` 对应 CSV `status`，`warnings` 是独立于 `reliability` 的条目告警字段，记录可靠性与特征可用性。`riskScore` 为可空 `double`，`rank` 为可空 `uint64_t`，仅完整排名条目有值。完整分为 `0～100`，名次从 1 连续递增。`partialScore` 是可空诊断分。
+
+参数用途标记为 `CourseSimulationDisplayUncalibrated`，仅用于课程仿真展示，未经真实数据校准，不可作为真实打击决策依据。字段与批配置错误的详细语义见 [接口契约](algorithm/integration-contract.md)。
+
+## B 的协议层对象（暂定）
+
+`TrackData` 和 `StatusData` 是协议编解码使用的暂定对象，与 C/D/E 的公共业务接口和时间戳语义尚需各负责人确认。字段及报文实现状态见 `docs/protocol/protocol-mapping.md`；不得将无校验联调视为完整协议兼容。
+
+## 第一周公共数据模型与显示层（C / D）
+
+- `drone::TargetTrack` / `drone::RadarStatus`：C 的 C++17 业务对象，定义见 `src/models/`。与 B 的 wire-level 对象尚未建立正式映射。航迹外层雷达位置及惯导标志由 B 的报文层保留，不能假设属于 C 的单航迹 DTO。
+- `radar::ui::TrackItem` / `StatusItem`：D 的展示对象；由适配层转换 B 的字段。时间戳由适配层的 QElapsedTimer 补充，其原点与 C 的单调时间及 A 的离线虚拟时钟不同，不可直接混用。
+- 角度：协议允许方位 360°，C 的内部方位范围为 [0,360)。跨层转换和无效值语义由 B/C/D 确认。原始距离是斜距；PPI 的距离显示约定尚需明确。
+- A2 的合成样本编号、来源枚举和虚拟时间是独立课堂实验契约，不是协议航迹字段的直接映射。
