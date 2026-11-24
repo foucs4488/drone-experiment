@@ -1,6 +1,6 @@
 # 无人机蜂群雷达监测与指挥仿真系统
 
-> 软件工程课程项目。2026-11-24 第一周集成候选：A/B/C/D/E 已交付模块及过程资料纳入统一构建。成员原分支验证记录不等同于合并后回归通过；完整应用与跨模块业务联调尚未完成。
+> 软件工程课程项目。第一周集成将 A 的离线实验、B 的本机通信、C 的数据模型与坐标转换、D 的 PPI 底图与适配器纳入根构建，并纳入 E 的测试文档。完整应用与跨模块业务联调仍待开发。实测记录见[第一周集成周报](docs/weekly-reports/2026-11-24-integration-report.md)。
 
 ## 1. 课程任务与项目边界
 课程要求：阅读理解雷达通信协议；开发雷达仿真程序生成无人机/飞行目标报文并发送指定端口；开发配置程序并与仿真雷达交互；开发雷达显示程序，在圆形雷达扫描屏幕显示目标和相关信息；高级任务包括目标威胁排序、目标打击分组算法、目标打击界面和交互；课程中途会有需求变更。界面用 Qt，程序用 C++，使用 Git 和项目任务管理工具，维护数据字典和项目日志，采用敏捷开发。
@@ -74,14 +74,14 @@ E登记老师原话/来源并创建Issue；受影响模块负责人分析代码�
 - Visual Studio Build Tools 2022，MSVC v143 x64，Windows SDK（需单独安装，Conda不包含MSVC本体）。
 - Qt 6.12.0（Conda-forge qt6-main）。
 - C++17、CMake 4.4.5、Ninja 1.13.2、Miniforge/Conda。
-创建：`conda env create -f environment.yml`；激活：`conda activate drone-experiment`。A首次在真实Windows环境成功验证后生成 conda-lock.yml 锁定传递依赖；验证成功前不得伪造锁文件。
-Qt自检命令：
+首次在 Conda PowerShell 中创建环境。验收脚本会在当前进程中自动激活环境并初始化 MSVC x64。
+
 ```powershell
-cmake -S tools/qt_env_check -B build/qt-env-check -G Ninja -DCMAKE_CXX_COMPILER=cl.exe -DCMAKE_PREFIX_PATH="$env:CONDA_PREFIX\Library"
-cmake --build build/qt-env-check --parallel
-.\build/qt-env-check\qt_env_check.exe
+conda env create -f environment.yml
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_week1.ps1 -Module Env -ShowWindow
 ```
-五人都通过自检才可标记统一环境完成。
+
+自检显示 Qt 版本和 CPU 架构，关闭窗口即结束交互演示。五人均需各自通过自检；A 负责汇总环境验收和维护依赖锁。
 
 ### 8.1 A2 Threat Assessment（离线威胁评估）
 
@@ -134,60 +134,28 @@ docs/source/ requirements/ architecture/ protocol/ roles/ algorithm/ testing/ me
 
 ## 12. 根目录构建入口
 
-在 Windows 的 x64 Native Tools Command Prompt for VS 2022 中激活项目 Conda 环境，然后在仓库根目录运行：
+安装 VS 2022 x64 C++ 工具和 Windows SDK、创建 Conda 环境后，在仓库根目录的 **Windows PowerShell** 运行。
 
-```cmd
-chcp 65001
-cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=cl.exe -DCMAKE_PREFIX_PATH="%CONDA_PREFIX%\Library"
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_week1.ps1 -Module All
 ```
 
-在同一个终端完成配置和编译。`chcp 65001` 将终端切换为 UTF-8，避免中文 MSVC 的头文件依赖输出因编码不一致而被 Ninja 漏记。若旧构建目录使用其他代码页生成，请换一个新目录，例如把本节命令中的 `build` 统一替换为 `cmake-build-msvc`。
+脚本通过 `vswhere` 定位 VS 2022 的 C++ 工具，导入 `vcvars64.bat` 的 x64 环境，核查 SDK、Conda 及版本。首次使用的工具链在 `build/week1-verification/msvc-x64-*` 配置 Ninja Release 构建，后续交给 CMake/Ninja 做增量构建。找不到 Conda 时，可在 Conda PowerShell 运行，或传入本机的 `-CondaExe`。
 
-当前根构建定义 Qt 自检、B 的协议/UDP 本机回环、C 的公共数据模型和坐标库、D 的 PPI 底图及适配库，以及 A 的独立离线课堂实验。预期 CTest 注册 25 项（B 5、C 1、D 1、A 18）；合并后需重新执行全部测试。E 的测试文档已迁至 `docs/testing/`，35 个详细验收用例不等于 35 项已通过的自动测试。协议实现仅支持仿真用途的无校验模式，详细限制见 `docs/protocol/protocol-mapping.md`。自检程序是交互窗口，不会自动退出，应手动启动并关闭：
+每次验收将日志、汇总和适用的产物放在 `build/week1-verification/runs/<本次运行>/`，具体目录会打印在终端。失败返回非零退出码，并在 `summary.txt` 指明出错步骤。PowerShell 中使用 `$env:CONDA_PREFIX`，CMD 使用 `%CONDA_PREFIX%`。手动配置时，应把编译器或依赖路径的整个 `-D变量=值` 写成一个参数，并在配置前初始化 MSVC x64。CMake 的配置必须成功生成 `build.ninja`，随后才能构建和执行注册的测试。
 
-```cmd
-build\tools\qt_env_check\qt_env_check.exe
-```
+## 13. 第一周验收
 
-在同一个终端中，从仓库根目录运行成员 B 的通信演示：
+| 模式 | 实际执行 |
+|---|---|
+| `All` | 完整构建，运行全部 CTest 一次并复跑三次。随后完成 Qt 冒烟、本机通信、坐标、PPI、离线实验和文档检查，无需手动关窗。 |
+| `Env` | 检查工具链，构建并启动 Qt 自检。加 `-ShowWindow` 可保留自检窗口供人工查看。 |
+| `A` | 离线 CTest、生成 `a2/scores.csv` 和 `a2/summary.csv`，复算 `a2/comparison.csv` 并核对第二轮记录。 |
+| `B` | 协议和网络 CTest。本机两个演示端用两条合成航迹、状态和模拟待机回执验证 10 Hz 和 50 Hz。 |
+| `C` | 坐标转换 CTest，并运行坐标程序打印断言总数。 |
+| `D` | 几何 CTest，通过滚轮事件校验六档量程并保存 `ppi/ppi-<量程>km.png`。加 `-ShowWindow` 可手动滚动、观察固定探针。 |
+| `E` | 检查两套需求编号、35 个详细用例设计、协议阻塞关联、测试计划及缺陷/回归台账。 |
 
-```cmd
-build\radar_loopback_demo.exe
-build\radar_loopback_demo.exe --status-hz 10
-```
+将上面的 `-Module All` 替换为对应模块即可单独运行。E 的用例设计和系统验收状态见[测试用例](docs/testing/test-cases.md)与[回归记录](docs/testing/regression-log.md)。B 的无校验模式和两种状态频率用于本机课程演示，协议待确认项见[协议台账](docs/protocol-issues.md)。发布 `main` 前由 B/E 完成集成审查与证据核对，由组长实际演示验收。
 
-演示仅使用本机 UDP 和两条合成航迹。默认按 50 Hz 上报状态，可用第二条命令演示 10 Hz。看到 `PASS` 表示两条航迹、状态上报、命令应答和模拟待机状态均已收到。两种频率也会通过 CTest 运行。
-
-## 13. 第一周集成候选验收
-
-建议使用新的构建目录 `build/week1`，并在 x64 Native Tools Command Prompt for VS 2022 中运行（Conda 环境已创建）：
-
-```cmd
-conda activate drone-experiment
-chcp 65001
-cmake -S . -B build/week1 -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=cl.exe -DCMAKE_PREFIX_PATH="%CONDA_PREFIX%\Library"
-cmake --build build/week1 --parallel
-ctest --test-dir build/week1 -N
-ctest --test-dir build/week1 --output-on-failure
-build\week1\radar_loopback_demo.exe
-build\week1\radar_loopback_demo.exe --status-hz 10
-build\week1\coordinates_test.exe
-build\week1\src\ui\ppi_demo.exe
-```
-
-关闭 PPI 窗口后，可另行生成截图和离线实验（使用不存在的输出目录）：
-
-```cmd
-build\week1\src\ui\ppi_demo.exe --render build\week1\ppi_s2.png
-build\week1\tools\threat_assessment_check\a2_experiments.exe build\week1\a2-run-1
-```
-
-- B：仅 localhost 两条合成航迹、状态和模拟待机回执；控制台应打印 PASS。
-- C：坐标检查报告预期 44 checks, 0 failures。
-- D：独立 PPI 窗口和八个固定探针；滚轮切换量程，控制台应打印 MAPPING PASS。截图模式需同时检查 SAVED 与实际 PNG。
-- A：独立离线合成样本实验，生成 scores.csv、summary.csv，不连接协议网络或控制链路。
-- E：[测试计划](docs/testing/test-plan.md)、[用例](docs/testing/test-cases.md)、[追踪矩阵](docs/testing/traceability-matrix.md)；按实际复测结果填写回归记录。
-
-集成记录及尚未解决的接口事项见 [第一周集成记录](docs/work-logs/2026-11-24-integration.md)。`develop` 为候选集成版本，`main` 发布需经过本机复测及团队验收。
+2026-11-24 本机验证注册 25 项 CTest，首跑与三次复跑均为 25 项通过。各模块验收模式均已执行。[测试结果与产物](docs/weekly-reports/2026-11-24-integration-report.md)

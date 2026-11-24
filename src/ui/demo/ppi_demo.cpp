@@ -1,18 +1,82 @@
 #include "radar_view.h"
 
 #include <QApplication>
+#include <QDir>
+#include <QFileInfo>
 #include <QPixmap>
 #include <QPointF>
 #include <QTimer>
 #include <QVector>
+#include <QWheelEvent>
 #include <cmath>
 #include <cstdio>
 
-// S2 自测程序：验证底图绘制与极坐标映射。不依赖 B 的 network 库。
-// 用法：ppi_demo.exe [--render <out.png>]
-//   --render 无窗口截图模式：渲染一帧后保存 PNG 并退出，便于 CI/交付留证。
+namespace {
+
+bool saveFrame(radar::ui::RadarView &view, const QString &path) {
+    const QPixmap shot = view.grab();
+    const bool saved = !shot.isNull() && !QFileInfo::exists(path) && shot.save(path, "PNG");
+    std::printf("%s: %s (%dx%d)\n", saved ? "SAVED" : "SAVE FAILED",
+                qPrintable(path), shot.width(), shot.height());
+    return saved;
+}
+
+bool checkRanges(radar::ui::RadarView &view, const QDir &output,
+                 const QVector<QPointF> &probes) {
+    auto wheel = [&view](int delta) {
+        const QPoint pos = view.rect().center();
+        QWheelEvent event(pos, view.mapToGlobal(pos), {}, QPoint(0, delta),
+                          Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(&view, &event);
+        return event.isAccepted();
+    };
+    if (!wheel(120) || view.maxRangeMeters() != 2000.0f || !wheel(120)) {
+        std::fprintf(stderr, "PPI zoom-in failed\n");
+        return false;
+    }
+    for (const int km : {1, 2, 5, 10, 20, 50}) {
+        const float expectedRange = static_cast<float>(km * 1000);
+        if ((km != 1 && !wheel(-120)) || view.maxRangeMeters() != expectedRange) {
+            std::fprintf(stderr, "PPI wheel did not reach %d km\n", km);
+            return false;
+        }
+        std::printf("RANGE PASS: %d km\n", km);
+        for (const QPointF &probe : probes) {
+            // Probes outside the display range are clamped by S2. Check the inverse
+            // where the fixture is inside the circle.
+            if (probe.x() >= expectedRange) {
+                continue;
+            }
+            float distance = 0.0f;
+            float azimuth = 0.0f;
+            const QPointF pos = view.mapToScreen(static_cast<float>(probe.x()),
+                                                static_cast<float>(probe.y()));
+            if (!view.polarAt(pos, &distance, &azimuth) ||
+                std::abs(distance - probe.x()) > 0.05 ||
+                std::abs(std::remainder(azimuth - probe.y(), 360.0)) > 0.01) {
+                std::fprintf(stderr, "PPI probe round-trip failed at %d km\n", km);
+                return false;
+            }
+        }
+        if (!saveFrame(view, output.filePath(QStringLiteral("ppi-%1km.png").arg(km)))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+// S2 自测：独立 PPI，可用 --render 或 --check-ranges 自动保存 PNG。
 int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
+    const QStringList args = app.arguments();
+    const bool render = args.value(1) == QStringLiteral("--render");
+    const bool ranges = args.value(1) == QStringLiteral("--check-ranges");
+    if (args.size() != 1 && (!(render || ranges) || args.size() != 3)) {
+        std::fprintf(stderr, "Usage: ppi_demo [--render <png> | --check-ranges <directory>]\n");
+        return 2;
+    }
 
     radar::ui::RadarView view;
     view.setWindowTitle(QStringLiteral("PPI 底图自测 —— 滚轮切换量程"));
@@ -37,16 +101,15 @@ int main(int argc, char *argv[]) {
                 center.y(), north.x(), north.y(), east.x(), east.y());
     std::printf("%s\n", ok ? "MAPPING PASS" : "MAPPING FAIL");
     std::fflush(stdout);
+    if (!ok) {
+        return 1;
+    }
 
-    if (argc >= 3 && QByteArray(argv[1]) == "--render") {
-        const QString outPath = QString::fromLocal8Bit(argv[2]);
-        QTimer::singleShot(400, &app, [&view, outPath]() {
-            const QPixmap shot = view.grab();
-            const bool saved = shot.save(outPath, "PNG");
-            std::printf("%s: %s (%dx%d)\n", saved ? "SAVED" : "SAVE FAILED",
-                        outPath.toLocal8Bit().constData(), shot.width(), shot.height());
-            std::fflush(stdout);
-            QCoreApplication::quit();
+    if (render || ranges) {
+        QTimer::singleShot(400, &app, [&] {
+            const bool saved = render ? saveFrame(view, args[2])
+                                      : checkRanges(view, QDir(args[2]), probes);
+            app.exit(saved ? 0 : 1);
         });
     }
 
