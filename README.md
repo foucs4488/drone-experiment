@@ -1,6 +1,6 @@
 # 无人机蜂群雷达监测与指挥仿真系统
 
-> 软件工程课程项目。当前为项目启动与环境基线阶段；文档和环境文件已准备，尚未声称五名成员环境全部编译通过。
+> 软件工程课程项目。2026-11-24 第一周集成候选：A/B/C/D/E 已交付模块及过程资料纳入统一构建。成员原分支验证记录不等同于合并后回归通过；完整应用与跨模块业务联调尚未完成。
 
 ## 1. 课程任务与项目边界
 课程要求：阅读理解雷达通信协议；开发雷达仿真程序生成无人机/飞行目标报文并发送指定端口；开发配置程序并与仿真雷达交互；开发雷达显示程序，在圆形雷达扫描屏幕显示目标和相关信息；高级任务包括目标威胁排序、目标打击分组算法、目标打击界面和交互；课程中途会有需求变更。界面用 Qt，程序用 C++，使用 Git 和项目任务管理工具，维护数据字典和项目日志，采用敏捷开发。
@@ -83,6 +83,32 @@ cmake --build build/qt-env-check --parallel
 ```
 五人都通过自检才可标记统一环境完成。
 
+### 8.1 A2 Threat Assessment（离线威胁评估）
+
+A2 对课程合成快照归一化距离和速度，并输出可解释的监测排序。默认权重为 `1:1`，分数范围为 `0～100`，按 `30 / 55 / 75` 划分低、中、高、很高四个展示等级。
+
+- `ranked` 要求距离和速度均可归一化，且评分可计算。按完整分降序排列，同分按样本 ID 升序，名次从 1 连续递增。
+- `partial` 保留 `PartialFeatures` 的覆盖率、缺失原因及可选诊断分。完整分和名次留空，等级为 `Unclassified`。重复 ID 或批配置错误等情况记录在 `invalid`。
+- 合法配置下，航迹质量、连续丢失、点类型和数据年龄只影响可靠性信息及告警。非法批配置会拒绝整批评分。
+
+本模块仅用于课程仿真展示，未经真实数据校准，不可作为真实打击决策依据。正式 `TargetTrack` 适配、B/C/D 联调及模拟打击分组接口仍待完成。
+
+在 VS 2022 x64 开发者命令提示符中进入仓库根目录，激活项目环境。复跑实验时请为 `A2_BUILD` 指定新的输出目录。
+
+```bat
+conda activate drone-experiment
+set "A2_BUILD=build\threat-assessment-msvc-x64-r2-verify"
+cmake -S tools/threat_assessment_check -B "%A2_BUILD%" -G Ninja -DCMAKE_CXX_COMPILER=cl.exe
+cmake --build "%A2_BUILD%" --parallel
+ctest --test-dir "%A2_BUILD%" --output-on-failure
+"%A2_BUILD%\a2_experiments.exe" "%A2_BUILD%\run-1"
+```
+
+第二轮原有 **15/15** 项测试通过。最终整理新增 3 项回归用例，MSVC x64 构建后 **18/18** 项通过。两轮结果和完整复现命令见以下入口。
+
+- [算法说明](docs/algorithm/threat-assessment.md) · [接口契约](docs/algorithm/integration-contract.md) · [数据字典](docs/data-dictionary.md)
+- [实验与复现](docs/algorithm/experiments.md) · [两轮实验 CSV](docs/algorithm/results/)
+
 ## 9. 目录结构
 ```text
 README.md
@@ -97,7 +123,7 @@ tests/unit/ tests/integration/
 tools/qt_env_check/
 docs/source/ requirements/ architecture/ protocol/ roles/ algorithm/ testing/ meetings/ work-logs/ weekly-reports/ decisions/
 ```
-先建立文档和环境自检目录，业务代码目录由 B 在骨架阶段创建，不创建大量空源文件。
+上述 apps/ 等为计划目录；当前实际交付见 src/、tools/、tests/ 和 docs/，尚未实现两个完整应用程序。
 
 ## 10. 协议问题
 详见 docs/protocol-issues.md。当前需确认：设备ID 80001与uint16不匹配；0x3002频率50Hz/10Hz冲突；通用校验算法细节；单播与IP配置广播；IP反馈ID冲突；静默区反馈ID冲突；航迹批号uint16与跟踪命令uint32；频点配置字段/ID不完整；杂波抑制定义不完整；0x1001/0x1002/0x1007/0x1009缺完整报文结构；误差补偿ID不清；配置/显示进程边界。
@@ -105,3 +131,63 @@ docs/source/ requirements/ architecture/ protocol/ roles/ algorithm/ testing/ me
 
 ## 11. 课程过程与交付
 组长每天上课开始主持组会；每周第一节课参加组长会议汇报；最后两节课全员参加约10分钟演示；提交需求分析、总体设计、代码及配置说明、演示PPT、任务分工表、项目总结报告。成绩：演示50%、文档40%、出勤和平时表现10%。
+
+## 12. 根目录构建入口
+
+在 Windows 的 x64 Native Tools Command Prompt for VS 2022 中激活项目 Conda 环境，然后在仓库根目录运行：
+
+```cmd
+chcp 65001
+cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=cl.exe -DCMAKE_PREFIX_PATH="%CONDA_PREFIX%\Library"
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+```
+
+在同一个终端完成配置和编译。`chcp 65001` 将终端切换为 UTF-8，避免中文 MSVC 的头文件依赖输出因编码不一致而被 Ninja 漏记。若旧构建目录使用其他代码页生成，请换一个新目录，例如把本节命令中的 `build` 统一替换为 `cmake-build-msvc`。
+
+当前根构建定义 Qt 自检、B 的协议/UDP 本机回环、C 的公共数据模型和坐标库、D 的 PPI 底图及适配库，以及 A 的独立离线课堂实验。预期 CTest 注册 25 项（B 5、C 1、D 1、A 18）；合并后需重新执行全部测试。E 的测试文档已迁至 `docs/testing/`，35 个详细验收用例不等于 35 项已通过的自动测试。协议实现仅支持仿真用途的无校验模式，详细限制见 `docs/protocol/protocol-mapping.md`。自检程序是交互窗口，不会自动退出，应手动启动并关闭：
+
+```cmd
+build\tools\qt_env_check\qt_env_check.exe
+```
+
+在同一个终端中，从仓库根目录运行成员 B 的通信演示：
+
+```cmd
+build\radar_loopback_demo.exe
+build\radar_loopback_demo.exe --status-hz 10
+```
+
+演示仅使用本机 UDP 和两条合成航迹。默认按 50 Hz 上报状态，可用第二条命令演示 10 Hz。看到 `PASS` 表示两条航迹、状态上报、命令应答和模拟待机状态均已收到。两种频率也会通过 CTest 运行。
+
+## 13. 第一周集成候选验收
+
+建议使用新的构建目录 `build/week1`，并在 x64 Native Tools Command Prompt for VS 2022 中运行（Conda 环境已创建）：
+
+```cmd
+conda activate drone-experiment
+chcp 65001
+cmake -S . -B build/week1 -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=cl.exe -DCMAKE_PREFIX_PATH="%CONDA_PREFIX%\Library"
+cmake --build build/week1 --parallel
+ctest --test-dir build/week1 -N
+ctest --test-dir build/week1 --output-on-failure
+build\week1\radar_loopback_demo.exe
+build\week1\radar_loopback_demo.exe --status-hz 10
+build\week1\coordinates_test.exe
+build\week1\src\ui\ppi_demo.exe
+```
+
+关闭 PPI 窗口后，可另行生成截图和离线实验（使用不存在的输出目录）：
+
+```cmd
+build\week1\src\ui\ppi_demo.exe --render build\week1\ppi_s2.png
+build\week1\tools\threat_assessment_check\a2_experiments.exe build\week1\a2-run-1
+```
+
+- B：仅 localhost 两条合成航迹、状态和模拟待机回执；控制台应打印 PASS。
+- C：坐标检查报告预期 44 checks, 0 failures。
+- D：独立 PPI 窗口和八个固定探针；滚轮切换量程，控制台应打印 MAPPING PASS。截图模式需同时检查 SAVED 与实际 PNG。
+- A：独立离线合成样本实验，生成 scores.csv、summary.csv，不连接协议网络或控制链路。
+- E：[测试计划](docs/testing/test-plan.md)、[用例](docs/testing/test-cases.md)、[追踪矩阵](docs/testing/traceability-matrix.md)；按实际复测结果填写回归记录。
+
+集成记录及尚未解决的接口事项见 [第一周集成记录](docs/work-logs/2026-11-24-integration.md)。`develop` 为候选集成版本，`main` 发布需经过本机复测及团队验收。
