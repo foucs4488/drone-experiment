@@ -39,6 +39,7 @@ private:
 
     IConfigCommandService *service_ = nullptr;
     QMetaObject::Connection commandConnection_;
+    QMetaObject::Connection serviceDestroyedConnection_;
     quint64 attachmentGeneration_ = 0;
     std::optional<quint64> pendingRequestId_;
     std::optional<ConfigCommandState> currentState_;

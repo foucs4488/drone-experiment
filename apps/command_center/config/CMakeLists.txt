@@ -40,6 +40,14 @@ target_link_libraries(radar_config_demo_service PUBLIC radar_config_core)
 add_executable(radar_config_demo "${CMAKE_CURRENT_LIST_DIR}/main.cpp")
 target_link_libraries(radar_config_demo PRIVATE radar_config_ui radar_config_demo_service)
 
+if(TARGET radar_network AND TARGET radar_config_fixture)
+    add_executable(radar_config_udp_demo udp_main.cpp radar_config_command_service.cpp)
+    target_link_libraries(radar_config_udp_demo PRIVATE radar_config_ui radar_network)
+    if(MSVC)
+        target_compile_options(radar_config_udp_demo PRIVATE /utf-8)
+    endif()
+endif()
+
 if(BUILD_TESTING)
     add_executable(config_controller_test "${TEST_ROOT}/config_controller_test.cpp")
     target_include_directories(config_controller_test PRIVATE "${TEST_ROOT}")
@@ -53,4 +61,13 @@ if(BUILD_TESTING)
     add_test(NAME config_demo_smoke COMMAND radar_config_demo --check)
     set_tests_properties(config_panel config_demo_smoke
         PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    if(TARGET radar_config_udp_demo)
+        foreach(scenario ack0 ack0-success ack-fail ack0-only no-ack retry-success)
+            add_test(NAME config_udp_${scenario} COMMAND radar_config_udp_demo
+                --check ${scenario} --fixture $<TARGET_FILE:radar_config_fixture>)
+            set_tests_properties(config_udp_${scenario} PROPERTIES
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 12)
+        endforeach()
+    endif()
 endif()

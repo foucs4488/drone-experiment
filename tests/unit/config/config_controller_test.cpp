@@ -214,12 +214,22 @@ bool ignoresResultFromOldAttachment() {
                            radar::config::ConfigCommandState::Succeeded,
                            1, 0, {}});
     controller.attach(&newService);
+    if (!expect(!controller.busy(), "reattach kept the previous request busy") ||
+        !expect(controller.history().first().state == radar::config::ConfigCommandState::Cancelled,
+                "detached request was not marked as locally cancelled")) return false;
+    controller.requestStandby();
     QCoreApplication::processEvents();
 
-    return expect(controller.currentState()
-                  == radar::config::ConfigCommandState::Sending,
-                  "old attachment result changed current state")
-        && expect(controller.busy(), "old attachment result cleared busy state");
+    if (!expect(newService.standbyCalls() == 1, "new service did not accept a request") ||
+        !expect(controller.currentState() == radar::config::ConfigCommandState::Sending,
+                "old attachment result changed the new request")) return false;
+    newService.emitResult({1, radar::config::ConfigCommandType::Standby,
+                           radar::config::ConfigCommandState::Succeeded,
+                           1, 0, {}});
+    QCoreApplication::processEvents();
+    return expect(!controller.busy(), "new attachment result did not clear busy state")
+        && expect(controller.history().last().state == radar::config::ConfigCommandState::Succeeded,
+                  "new attachment result was dropped");
 }
 
 bool unavailableServiceDoesNotEnterHistory() {
@@ -231,6 +241,22 @@ bool unavailableServiceDoesNotEnterHistory() {
         && expect(controller.lastRejection()
                   == radar::config::SubmitRejection::ServiceUnavailable,
                   "unavailable service rejection not recorded");
+}
+
+bool destroyedServiceEndsLocalWait() {
+    radar::config::ConfigController controller;
+    {
+        radar::config::FakeConfigCommandService service;
+        controller.attach(&service);
+        controller.requestStandby();
+        if (!expect(controller.busy(), "request did not enter busy state")) return false;
+    }
+    controller.requestStandby();
+    return expect(!controller.busy(), "destroyed service kept controller busy")
+        && expect(controller.history().size() == 1 && controller.history().first().state ==
+                  radar::config::ConfigCommandState::Cancelled, "local wait was not cancelled")
+        && expect(controller.lastRejection() == radar::config::SubmitRejection::ServiceUnavailable,
+                  "destroyed service should be unavailable");
 }
 
 } // namespace
@@ -248,6 +274,7 @@ int main(int argc, char **argv) {
         && handlesTerminalStates()
         && ignoresSendingAfterAckZero()
         && ignoresResultFromOldAttachment()
+        && destroyedServiceEndsLocalWait()
         && unavailableServiceDoesNotEnterHistory();
     return passed ? 0 : 1;
 }

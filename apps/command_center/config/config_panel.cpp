@@ -69,11 +69,11 @@ ConfigPanel::ConfigPanel(ConfigController *controller, QWidget *parent)
     : QWidget(parent), controller_(controller) {
     auto *layout = new QVBoxLayout(this);
 
-    auto *modeLabel = new QLabel(QStringLiteral("模拟模式：未连接真实通信服务"), this);
-    modeLabel->setObjectName(QStringLiteral("simulationBanner"));
-    modeLabel->setStyleSheet(QStringLiteral(
+    modeLabel_ = new QLabel(QStringLiteral("模拟模式：未连接真实通信服务"), this);
+    modeLabel_->setObjectName(QStringLiteral("simulationBanner"));
+    modeLabel_->setStyleSheet(QStringLiteral(
         "background:#fff3cd;color:#664d03;padding:8px;border:1px solid #ffe69c;"));
-    layout->addWidget(modeLabel);
+    layout->addWidget(modeLabel_);
 
     statusLabel_ = new QLabel(QStringLiteral("未发送"), this);
     statusLabel_->setObjectName(QStringLiteral("statusLabel"));
@@ -126,6 +126,10 @@ ConfigPanel::ConfigPanel(ConfigController *controller, QWidget *parent)
             this, &ConfigPanel::rebuildHistory);
 }
 
+void ConfigPanel::showUdpSimulationMode() {
+    modeLabel_->setText(QStringLiteral("本机 UDP 仿真"));
+}
+
 void ConfigPanel::applyState(ConfigCommandState state, const QString &message) {
     statusLabel_->setText(stateText(state));
     errorLabel_->setText(message);
@@ -156,7 +160,7 @@ void ConfigPanel::rebuildHistory() {
 void ConfigPanel::showRejection(SubmitRejection rejection, const QString &error) {
     statusLabel_->setText(rejectionText(rejection));
     errorLabel_->setText(error);
-    standbyButton_->setEnabled(true);
+    standbyButton_->setEnabled(!controller_->busy());
 }
 
 } // namespace radar::config

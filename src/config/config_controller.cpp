@@ -55,13 +55,25 @@ void ConfigController::attach(IConfigCommandService *service) {
                 applyResult(result);
             }
         }, Qt::QueuedConnection);
+    serviceDestroyedConnection_ = connect(service_, &QObject::destroyed, this, [this, generation] {
+        if (generation == attachmentGeneration_) {
+            detach();
+        }
+    });
 }
 
 void ConfigController::detach() {
     ++attachmentGeneration_;
     disconnect(commandConnection_);
+    disconnect(serviceDestroyedConnection_);
     commandConnection_ = {};
+    serviceDestroyedConnection_ = {};
     service_ = nullptr;
+    if (pendingRequestId_) {
+        const auto &record = history_.last();
+        applyResult({*pendingRequestId_, record.command, ConfigCommandState::Cancelled,
+                     record.ackValue, record.retryCount, QStringLiteral("配置界面已解除绑定")});
+    }
 }
 
 bool ConfigController::busy() const {

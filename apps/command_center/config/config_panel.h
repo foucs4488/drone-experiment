@@ -15,6 +15,7 @@ class ConfigPanel : public QWidget {
     Q_OBJECT
 public:
     explicit ConfigPanel(ConfigController *controller, QWidget *parent = nullptr);
+    void showUdpSimulationMode();
 
 private slots:
     void applyState(radar::config::ConfigCommandState state, const QString &message);
@@ -23,6 +24,7 @@ private slots:
 
 private:
     ConfigController *controller_ = nullptr;
+    QLabel *modeLabel_ = nullptr;
     QLabel *statusLabel_ = nullptr;
     QLabel *errorLabel_ = nullptr;
     QPushButton *standbyButton_ = nullptr;
