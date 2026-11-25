@@ -42,11 +42,17 @@ void CommandManager::acceptAck(const protocol::CommandAck &ack) {
 }
 
 void CommandManager::finish(State state) {
-    timer_.stop();
-    sequenceReusableAt_[pending_->seq] = clock_.elapsed() + std::max(1000, timeoutMs_);
-    pending_.reset();
+    cancelPending();
     if (onState) {
         onState(state);
+    }
+}
+
+void CommandManager::cancelPending() {
+    timer_.stop();
+    if (pending_) {
+        sequenceReusableAt_[pending_->seq] = clock_.elapsed() + std::max(1000, timeoutMs_);
+        pending_.reset();
     }
 }
 void CommandManager::timeout() {

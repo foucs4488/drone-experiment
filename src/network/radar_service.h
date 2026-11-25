@@ -1,13 +1,17 @@
 #pragma once
 
 #include "command_manager.h"
+#include "frame_meta.h"
 #include <functional>
 
 namespace radar::network {
 // Draft adapter for the simulation endpoints. Application model mapping still
 // needs agreement with the other module owners.
 class RadarService : public QObject {
+    Q_OBJECT
+
 public:
+    // Create and call the service in the thread that owns its socket and timer.
     explicit RadarService(QObject *parent = nullptr);
     bool bind(const QHostAddress &localAddress, quint16 localPort, QString *error = nullptr);
     bool configurePeer(const QHostAddress &peerAddress, quint16 peerPort, QString *error = nullptr);
@@ -19,16 +23,41 @@ public:
     bool sendTrack(const protocol::TrackData &track, const protocol::FrameHeader &header, QString *error = nullptr);
     bool sendStatus(const protocol::StatusData &status, const protocol::FrameHeader &header, QString *error = nullptr);
     quint16 localPort() const { return transport_.localPort(); }
+    bool isRunning() const { return !stopPending_ && localPort() != 0 && peerPort_ != 0; }
+
+    // Keep the legacy data callbacks until the display adapter has migrated.
     std::function<void(const protocol::TrackData &)> onTrack;
     std::function<void(const protocol::StatusData &)> onStatus;
     std::function<void(const protocol::Frame &)> onCommand;
     std::function<void(CommandManager::State)> onCommandState;
     std::function<void(const QString &)> onError;
+
+public slots:
+    // Stop requests coalesce until serviceStopped() acknowledges completion.
+    void stop();
+
+signals:
+    void trackReceived(const radar::protocol::TrackData &data, const radar::network::FrameMeta &meta);
+    void statusReceived(const radar::protocol::StatusData &data, const radar::network::FrameMeta &meta);
+    void errorOccurred(const QString &error);
+    void serviceStopped();
+
 private:
     void receive(const QByteArray &bytes, const QHostAddress &source, quint16 port);
+    void reportError(const QString &error);
+    void finishDispatch();
+    void queueStopCompletion();
+    void completeStop();
+    bool canSend(QString *error) const;
     UdpTransport transport_;
     CommandManager commands_;
     QHostAddress peer_;
     quint16 peerPort_=0;
+    quint64 sessionGeneration_ = 0;
+    int dispatchDepth_ = 0;
+    bool stopPending_ = false;
 };
 }
+
+Q_DECLARE_METATYPE(radar::protocol::TrackData)
+Q_DECLARE_METATYPE(radar::protocol::StatusData)

@@ -202,7 +202,7 @@ function Build-Week1 {
     $targets = @{
         Env = @('qt_env_check')
         A = @('a2_tests', 'a2_experiments')
-        B = @('protocol_test', 'network_test', 'service_test', 'radar_loopback_demo')
+        B = @('protocol_test', 'network_test', 'service_test', 'service_signal_test', 'radar_loopback_demo')
         C = @('coordinates_test')
         D = @('ppi_geometry_test', 'ppi_demo', 'radar_ui_adapter')
     }
@@ -214,7 +214,7 @@ function Build-Week1 {
 function Test-Week1 {
     $filter = @{
         A = '^a2\.'
-        B = '^(protocol_unit|network_integration|service_integration|loopback_demo_(10|50)hz)$'
+        B = '^(protocol_unit|network_integration|service_integration|service_signal_lifecycle|loopback_demo_(10|50)hz)$'
         C = '^coordinates_unit$'
         D = '^ppi_geometry$'
     }

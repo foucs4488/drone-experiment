@@ -14,6 +14,7 @@ target_include_directories(radar_protocol PUBLIC src/protocol)
 target_link_libraries(radar_protocol PUBLIC Qt6::Core)
 
 add_library(radar_network src/network/udp_transport.cpp src/network/command_manager.cpp src/network/radar_service.cpp)
+set_target_properties(radar_network PROPERTIES AUTOMOC ON)
 target_include_directories(radar_network PUBLIC src/network)
 target_link_libraries(radar_network PUBLIC radar_protocol Qt6::Network)
 
@@ -30,9 +31,12 @@ if(BUILD_TESTING)
     add_executable(service_test tests/integration/network/service_test.cpp)
     target_link_libraries(service_test PRIVATE radar_network)
     add_test(NAME service_integration COMMAND service_test)
+    add_executable(service_signal_test tests/integration/network/service_signal_test.cpp)
+    target_link_libraries(service_signal_test PRIVATE radar_network)
+    add_test(NAME service_signal_lifecycle COMMAND service_signal_test)
     add_test(NAME loopback_demo_50hz COMMAND radar_loopback_demo)
     add_test(NAME loopback_demo_10hz COMMAND radar_loopback_demo --status-hz 10)
-    set_tests_properties(protocol_unit network_integration service_integration
+    set_tests_properties(protocol_unit network_integration service_integration service_signal_lifecycle
         loopback_demo_50hz loopback_demo_10hz PROPERTIES TIMEOUT 8)
 endif()
 
