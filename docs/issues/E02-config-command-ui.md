@@ -30,8 +30,8 @@
 
 ## B 接口依赖
 
-- 类型化 `RadarCommand` 或待机命令专用入口。
-- requestId、命令类型、状态、ACK 值、尝试次数和错误消息的结构化回调。
-- ACK 0 后最终无结果的“结果未确认”状态。
-- 回调线程、对象生命周期和解除绑定方式。
-- 可控测试雷达端及根 CMake 接入目标。
+- [x] B-E 已确认 `RadarCommandClient`、`sendStandby()`、`CommandSubmission`、`CommandResult` 和状态语义。
+- [x] 已确认 GUI 线程、排队信号、绑定代数解绑和 `radar_config_ui` 目标名。
+- [ ] B 实现公开头文件、命令入口、结果信号和自动测试。
+- [ ] B 实现 `radar_config_fixture` 的可控应答场景。
+- [ ] B 在根 CMake 接入 `radar_config_ui` 并完成真实联调。
