@@ -25,9 +25,11 @@
 |---|---|---|---|---|---|---|
 | REG-20261124-001 | E 本机开发环境基线首次验证 | `feature/E/E01-config-foundation`（未提交） | Qt/CMake/Ninja/MSVC 工具链 | 环境启动冒烟 | Passed | Qt 自检窗口成功启动；进程保持运行且标题为 `Drone Experiment - Qt Environment Check` |
 | REG-20261124-002 | 第一周集成及 DEF-20261124-001/002 | `8f7f208` 及集成修复 | 根构建、模块演示、验收脚本和文档一致性 | 25 项 CTest、Qt 冒烟、两种本机 UDP 配置、坐标、PPI 六档、A CSV、E 文档 | Passed | [命令、结果与产物](../weekly-reports/2026-11-24-integration-report.md) |
+| REG-20261125-003 | E02 Mock 控制器、配置面板和模拟演示 | `e237e16` | `src/config`、`apps/command_center/config`、配置单测 | 控制器状态机、UI 离屏交互、模拟入口 | Passed（Mock） | 本机 E02 CTest 3/3；真实 B 联调未执行 |
 
 ## 3. 说明
 
 - REG-20261124-001 记录 E 的电脑，使用 MSVC 19.41.34120 x64、Qt 6.12.0、CMake 4.4.5、Ninja 1.13.2。
 - REG-20261124-002 记录集成验证机器，使用 MSVC 19.41.34123 x64。Qt 自动冒烟用 `--check`，交互模式由窗口关闭退出。
+- REG-20261125-003 只记录 E02 Mock 行为。B 的 `RadarCommandClient`、worker UDP 和 `radar_config_fixture` 尚未实现，不能据此宣称真实配置联调通过。
 - 五位成员的独立环境确认及 E 组织的详细系统验收待团队执行。

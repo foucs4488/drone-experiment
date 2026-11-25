@@ -96,7 +96,22 @@ ACK 的界面语义固定如下：
 
 ## 9. 当前执行状态
 
-所有详细用例当前均为 `Not Run`。以下用例属于 `Blocked`，不能通过伪造输入或默认值绕过：
+真实 B 集成和系统验收尚未执行，因此相关详细用例仍为 `Not Run`。E02 本机 Mock 验证结果如下：
+
+| 验证项 | 实际结果 | 覆盖范围 |
+|---|---|---|
+| `config_controller` | Passed | 提交、重复拒绝、ACK 0/1/-1、全部终态、未知 requestId、历史、重绑定 |
+| `config_panel` | Passed | 待机按钮、发送中状态、协议未确认控件禁用 |
+| `config_demo_smoke` | Passed | 模拟服务启动、点击待机和状态切换 |
+
+这些结果只证明 E02 的 Mock 控制器和 UI 行为。以下真实系统行为仍未验证：
+
+- B `RadarCommandClient::sendStandby()` 的实际排队、worker 和信号；
+- 真实 UDP 首发、重发、ACK 0 后最终结果等待和来源过滤；
+- `radar_config_fixture` 的六种应答场景；
+- 配置窗口关闭、服务停服后的真实资源生命周期。
+
+以下用例属于 `Blocked`，不能通过伪造输入或默认值绕过：
 
 - 涉及 IP 配置与反馈：CFG-008。
 - 涉及静默区反馈 ID：CFG-009 的反馈部分。

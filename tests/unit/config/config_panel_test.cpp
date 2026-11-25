@@ -1,0 +1,50 @@
+#include "config_panel.h"
+#include "config_controller.h"
+#include "fake_config_command_service.h"
+
+#include <QApplication>
+#include <QLabel>
+#include <QPushButton>
+
+#include <iostream>
+
+namespace {
+
+bool expect(bool condition, const char *message) {
+    if (!condition) {
+        std::cerr << message << '\n';
+    }
+    return condition;
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+    QApplication app(argc, argv);
+    radar::config::FakeConfigCommandService service;
+    radar::config::ConfigController controller;
+    controller.attach(&service);
+    radar::config::ConfigPanel panel(&controller);
+
+    auto *standby = panel.findChild<QPushButton *>(QStringLiteral("standbyButton"));
+    auto *search = panel.findChild<QPushButton *>(QStringLiteral("searchButton"));
+    auto *ip = panel.findChild<QPushButton *>(QStringLiteral("ipButton"));
+    auto *status = panel.findChild<QLabel *>(QStringLiteral("statusLabel"));
+
+    if (!expect(standby && search && ip && status, "required controls are missing")
+        || !expect(standby->isEnabled(), "standby should start enabled")
+        || !expect(!search->isEnabled(), "search must be disabled")
+        || !expect(!ip->isEnabled(), "IP configuration must be disabled")
+        || !expect(status->text() == QStringLiteral("未发送"),
+                   "initial status should be 未发送")) {
+        return 1;
+    }
+
+    standby->click();
+
+    return expect(service.standbyCalls() == 1, "button did not submit standby")
+        && expect(!standby->isEnabled(), "standby remained enabled while busy")
+        && expect(status->text() == QStringLiteral("发送中"),
+                   "status did not change to 发送中")
+        ? 0 : 1;
+}
