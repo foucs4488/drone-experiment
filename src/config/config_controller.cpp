@@ -6,6 +6,27 @@
 
 namespace radar::config {
 
+namespace {
+
+bool isTerminal(ConfigCommandState state) {
+    switch (state) {
+    case ConfigCommandState::Sending:
+    case ConfigCommandState::ReceivedByRadar:
+        return false;
+    case ConfigCommandState::Succeeded:
+    case ConfigCommandState::Failed:
+    case ConfigCommandState::ResultUnconfirmed:
+    case ConfigCommandState::Timeout:
+    case ConfigCommandState::TransportError:
+    case ConfigCommandState::Busy:
+    case ConfigCommandState::Cancelled:
+        return true;
+    }
+    return true;
+}
+
+} // namespace
+
 ConfigController::ConfigController(QObject *parent)
     : QObject(parent) {}
 
@@ -85,8 +106,25 @@ void ConfigController::requestStandby() {
     emit historyChanged();
 }
 
-void ConfigController::applyResult(const ConfigResult &) {
-    // Result handling is implemented test-first in the next task.
+void ConfigController::applyResult(const ConfigResult &result) {
+    if (!pendingRequestId_ || result.requestId != *pendingRequestId_) {
+        return;
+    }
+
+    currentState_ = result.state;
+    auto &record = history_.last();
+    record.state = result.state;
+    record.ackValue = result.ackValue;
+    record.retryCount = result.retryCount;
+    record.error = result.error;
+
+    if (isTerminal(result.state)) {
+        pendingRequestId_.reset();
+    }
+
+    emit stateChanged(*currentState_, result.error);
+    emit busyChanged(busy());
+    emit historyChanged();
 }
 
 } // namespace radar::config
