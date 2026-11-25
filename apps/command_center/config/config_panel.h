@@ -1,0 +1,32 @@
+#pragma once
+
+#include "config_command.h"
+
+#include <QWidget>
+
+class QLabel;
+class QPushButton;
+class QTableWidget;
+
+namespace radar::config {
+
+class ConfigController;
+class ConfigPanel : public QWidget {
+    Q_OBJECT
+public:
+    explicit ConfigPanel(ConfigController *controller, QWidget *parent = nullptr);
+
+private slots:
+    void applyState(radar::config::ConfigCommandState state, const QString &message);
+    void rebuildHistory();
+    void showRejection(radar::config::SubmitRejection rejection, const QString &error);
+
+private:
+    ConfigController *controller_ = nullptr;
+    QLabel *statusLabel_ = nullptr;
+    QLabel *errorLabel_ = nullptr;
+    QPushButton *standbyButton_ = nullptr;
+    QTableWidget *historyTable_ = nullptr;
+};
+
+} // namespace radar::config

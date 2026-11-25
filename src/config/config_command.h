@@ -61,3 +61,4 @@ struct CommandRecord {
 Q_DECLARE_METATYPE(radar::config::ConfigCommandType)
 Q_DECLARE_METATYPE(radar::config::ConfigCommandState)
 Q_DECLARE_METATYPE(radar::config::ConfigResult)
+Q_DECLARE_METATYPE(radar::config::SubmitRejection)
