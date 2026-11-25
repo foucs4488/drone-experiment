@@ -13,6 +13,13 @@ RadarService::RadarService(QObject *parent) : QObject(parent), commands_(transpo
     transport_.onError = [this](const QString &error) { reportError(error); };
     commands_.onState=[this](CommandManager::State s){if(onCommandState) onCommandState(s);};
 }
+
+RadarService::~RadarService() {
+    const auto session = commandSession_->load();
+    if (session % 2 != 0) {
+        commandSession_->store(session + 1);
+    }
+}
 bool RadarService::start(const QHostAddress &local,quint16 localPort,const QHostAddress &peer,quint16 port,QString *error) {
     if(peer.isNull() || port==0) {if(error) *error="peer not configured";return false;}
     return bind(local, localPort, error) && configurePeer(peer, port, error);
@@ -41,6 +48,7 @@ bool RadarService::configurePeer(const QHostAddress &address, quint16 port, QStr
     peer_ = address;
     peerPort_ = port;
     transport_.setPeer(address, port);
+    ++(*commandSession_);
     return true;
 }
 bool RadarService::canSend(QString *error) const {
@@ -55,6 +63,37 @@ bool RadarService::canSend(QString *error) const {
 
 bool RadarService::sendCommand(const QByteArray &frame, QString *error) {
     return canSend(error) && commands_.start(frame, error);
+}
+
+void RadarService::submitStandby(quint64 requestId, quint64 session) {
+    const auto report = [this, requestId](CommandState state, std::optional<qint8> ack,
+                                          int retries, const QString &error) {
+        emit standbyUpdated({requestId, CommandType::Standby, state, ack, retries, error});
+    };
+    if (session != commandSession_->load() || !isRunning()) {
+        report(CommandState::Cancelled, {}, 0, QStringLiteral("service stopped"));
+        return;
+    }
+    if (commands_.pending()) {
+        report(CommandState::Busy, {}, 0, QStringLiteral("command already pending"));
+        return;
+    }
+    ++dispatchDepth_;
+    const auto dispatch = qScopeGuard([this] { finishDispatch(); });
+    report(CommandState::Sending, {}, 0, {});
+    QString error;
+    const auto started = commands_.startStandby(report, &error);
+    if (session != commandSession_->load()) {
+        if (started == CommandManager::StandbyStart::Started) {
+            commands_.cancelPending();
+        } else {
+            report(CommandState::Cancelled, {}, 0, QStringLiteral("service stopped"));
+        }
+    } else if (started == CommandManager::StandbyStart::Busy) {
+        report(CommandState::Busy, {}, 0, error);
+    } else if (started == CommandManager::StandbyStart::TransportError) {
+        report(CommandState::TransportError, {}, 0, error);
+    }
 }
 bool RadarService::sendAck(quint16 id,quint8 seq,qint8 result,QString *error) {
     if (!canSend(error)) return false;
@@ -79,6 +118,11 @@ void RadarService::stop() {
     }
     stopPending_ = true;
     ++sessionGeneration_;
+    const auto session = commandSession_->load();
+    if (session % 2 != 0) {
+        stoppingCommandSession_ = session;
+        commandSession_->store(session + 1);
+    }
     commands_.cancelPending();
     if (dispatchDepth_ == 0) {
         queueStopCompletion();
@@ -100,6 +144,10 @@ void RadarService::completeStop() {
     peer_ = QHostAddress{};
     peerPort_ = 0;
     transport_.close();
+    if (stoppingCommandSession_ != 0) {
+        emit commandSessionStopped(stoppingCommandSession_);
+        stoppingCommandSession_ = 0;
+    }
     stopPending_ = false;
     emit serviceStopped();
 }

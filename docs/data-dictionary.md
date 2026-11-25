@@ -31,6 +31,19 @@ B维护协议字段映射；各模块负责人维护内部字段；E检查完整
 ## RadarCommand / CommandAck
 RadarCommand为内部命令对象，含命令类型、参数、请求序号和发起时间；E创建、B映射协议、C执行仿真行为。CommandAck含关联命令ID、报文序号、结果和接收时间。0xF000结果：0仅表示收到；1正常执行；-1失败。不能把“收到”显示为“执行成功”。
 
+### B–E 待机命令
+
+| 字段 | 类型 | 含义 |
+|---|---|---|
+| `CommandSubmission.requestId` / `CommandResult.requestId` | `quint64` | GUI 进程内的非零请求 ID，与报文序号独立。被拒绝的请求也分配 ID。 |
+| `CommandSubmission.accepted` / `rejection` | `bool` / `SubmitRejection` | 是否已经入队，以及拒绝原因。入队后以结果信号为准。 |
+| `CommandResult.command` / `state` | `CommandType` / `CommandState` | E02 只有 `Standby`。结果区分已收到、成功、失败、结果未确认、超时、传输失败、忙和取消。 |
+| `CommandResult.ackValue` | `std::optional<qint8>` | 最近一次匹配的 ACK 原值，尚未收到匹配 ACK 时为空。 |
+| `CommandResult.retryCount` | `int` | 已尝试的重发次数，不计首发。 |
+| `error` | `QString` | 拒绝、传输失败或取消的诊断文本，界面按枚举决定展示状态。 |
+
+完整接口、线程模型和验证场景见 [协议映射](protocol/protocol-mapping.md#b-e-待机命令入口)。
+
 ## 算法结果
 ThreatAssessmentResult（A）：目标ID、评分、等级、排序、特征解释、算法版本、评估时间。
 GroupingResult（C）：分组ID、目标ID列表、约束检查、分配依据、算法版本、生成时间。
