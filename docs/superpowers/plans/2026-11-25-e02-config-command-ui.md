@@ -45,7 +45,7 @@
 - Produces: `radar::config::ConfigController::attach(IConfigCommandService *)`
 - Produces: `radar::config::ConfigController::requestStandby()`
 
-- [ ] **Step 1: Write the first failing controller test**
+- [x] **Step 1: Write the first failing controller test**
 
 Create a custom test executable using literal expectations. The first test asserts that an idle controller sends standby once and enters `Sending`.
 
@@ -107,7 +107,7 @@ private:
 }
 ```
 
-- [ ] **Step 2: Add standalone CMake and run the test to verify RED**
+- [x] **Step 2: Add standalone CMake and run the test to verify RED**
 
 `apps/command_center/config/CMakeLists.txt` must configure as a standalone project and define:
 
@@ -153,7 +153,7 @@ ctest --test-dir build/config --output-on-failure
 
 Expected RED: compilation fails because `config_controller.h` or controller behavior does not exist.
 
-- [ ] **Step 3: Implement the minimal domain contract and submission behavior**
+- [x] **Step 3: Implement the minimal domain contract and submission behavior**
 
 `config_command.h` defines the agreed literals:
 
@@ -218,7 +218,7 @@ signals:
 
 `ConfigController` connects to the service, stores the accepted request ID, enters `Sending`, and exposes `busy()`, `currentState()`, `history()`, and `attach()`.
 
-- [ ] **Step 4: Run the first test to verify GREEN**
+- [x] **Step 4: Run the first test to verify GREEN**
 
 Run:
 
@@ -229,7 +229,7 @@ ctest --test-dir build/config --output-on-failure
 
 Expected: `config_controller` passes.
 
-- [ ] **Step 5: Commit Task 1**
+- [x] **Step 5: Commit Task 1**
 
 ```powershell
 git add src/config tests/unit/config apps/command_center/config/CMakeLists.txt
@@ -253,7 +253,7 @@ git commit -m "feat(E): add configuration command controller core"
 - Produces: `ConfigController::historyChanged()`
 - Produces: `QVector<CommandRecord> ConfigController::history() const`
 
-- [ ] **Step 1: Add failing tests for duplicate submission and ACK semantics**
+- [x] **Step 1: Add failing tests for duplicate submission and ACK semantics**
 
 Add separate test functions before `main()`:
 
@@ -298,7 +298,7 @@ Add equivalent tests with hand-derived expectations:
 - immediate rejection results `ServiceUnavailable` and `QueueError` keep the controller idle and do not start a history record.
 - history records requestId, submission timestamp, state, ACK and retry count.
 
-- [ ] **Step 2: Run tests to verify RED**
+- [x] **Step 2: Run tests to verify RED**
 
 ```powershell
 cmake --build build/config --parallel
@@ -307,7 +307,7 @@ ctest --test-dir build/config --output-on-failure
 
 Expected RED: duplicate rejection, result handling, and history behavior are missing.
 
-- [ ] **Step 3: Implement duplicate rejection and result transitions**
+- [x] **Step 3: Implement duplicate rejection and result transitions**
 
 In `requestStandby()`, guard the local pending request:
 
@@ -337,7 +337,7 @@ emit historyChanged();
 
 `ReceivedByRadar` is non-terminal. `Succeeded`, `Failed`, `ResultUnconfirmed`, `Timeout`, `TransportError`, `Busy`, and `Cancelled` are terminal.
 
-- [ ] **Step 4: Run all controller tests to verify GREEN**
+- [x] **Step 4: Run all controller tests to verify GREEN**
 
 ```powershell
 cmake --build build/config --parallel
@@ -346,7 +346,7 @@ ctest --test-dir build/config --output-on-failure
 
 Expected: all current tests pass.
 
-- [ ] **Step 5: Commit Task 2**
+- [x] **Step 5: Commit Task 2**
 
 ```powershell
 git add src/config/config_controller.* tests/unit/config
@@ -366,7 +366,7 @@ git commit -m "feat(E): track configuration command results"
 - Produces: correct handling of `ResultUnconfirmed`, `Timeout`, `TransportError`, `Busy`, and `Cancelled`
 - Produces: `ConfigController::attach(nullptr)` and re-attachment safety
 
-- [ ] **Step 1: Add failing terminal-state tests**
+- [x] **Step 1: Add failing terminal-state tests**
 
 Use literal expected terminal states:
 
@@ -390,7 +390,7 @@ Repeat for each terminal value with explicit assertions:
 
 For the re-attachment case, use two fake services and an explicit queued connection. Emit the old service result, process one event-loop turn, and assert that only the new request ID can alter controller state.
 
-- [ ] **Step 2: Run tests to verify RED**
+- [x] **Step 2: Run tests to verify RED**
 
 ```powershell
 cmake --build build/config --parallel
@@ -399,7 +399,7 @@ ctest --test-dir build/config --output-on-failure
 
 Expected RED: at least one terminal transition or detach behavior fails.
 
-- [ ] **Step 3: Implement terminal handling and attachment generation**
+- [x] **Step 3: Implement terminal handling and attachment generation**
 
 `attach(service)` must:
 
@@ -410,7 +410,7 @@ Expected RED: at least one terminal transition or detach behavior fails.
 
 `detach()` must disconnect and clear the service pointer. `attach(nullptr)` is equivalent to `detach()`.
 
-- [ ] **Step 4: Run tests to verify GREEN**
+- [x] **Step 4: Run tests to verify GREEN**
 
 ```powershell
 cmake --build build/config --parallel
@@ -419,7 +419,7 @@ ctest --test-dir build/config --output-on-failure
 
 Expected: all state, busy, history and re-attachment tests pass.
 
-- [ ] **Step 5: Commit Task 3**
+- [x] **Step 5: Commit Task 3**
 
 ```powershell
 git add src/config/config_controller.* tests/unit/config
@@ -444,7 +444,7 @@ git commit -m "feat(E): complete mock command lifecycle"
 - Produces: `radar_config_ui` library
 - Produces: `radar_config_demo` executable
 
-- [ ] **Step 1: Add a failing UI behavior test**
+- [x] **Step 1: Add a failing UI behavior test**
 
 Create `tests/unit/config/config_panel_test.cpp` with an offscreen Qt test that constructs the panel over a deterministic fake service and verifies:
 
@@ -463,7 +463,7 @@ expect(panel.statusText() == QStringLiteral("发送中"));
 
 Expose read-only test-visible accessors only for state needed by consumers, not widget internals.
 
-- [ ] **Step 2: Run test to verify RED**
+- [x] **Step 2: Run test to verify RED**
 
 ```powershell
 $env:QT_QPA_PLATFORM='offscreen'
@@ -473,7 +473,7 @@ ctest --test-dir build/config --output-on-failure
 
 Expected RED: `ConfigPanel` does not exist.
 
-- [ ] **Step 3: Implement the minimal panel**
+- [x] **Step 3: Implement the minimal panel**
 
 `ConfigPanel` contains:
 
@@ -497,7 +497,7 @@ On click, it calls `ConfigController::requestStandby()`. It never creates bytes 
 
 Every demo result is labeled as simulated.
 
-- [ ] **Step 4: Run UI and controller tests to verify GREEN**
+- [x] **Step 4: Run UI and controller tests to verify GREEN**
 
 ```powershell
 $env:QT_QPA_PLATFORM='offscreen'
@@ -508,7 +508,7 @@ ctest --test-dir build/config --output-on-failure
 
 Expected: all tests pass and demo check exits 0.
 
-- [ ] **Step 5: Commit Task 4**
+- [x] **Step 5: Commit Task 4**
 
 ```powershell
 git add apps/command_center/config tests/unit/config
@@ -528,7 +528,7 @@ git commit -m "feat(E): add standby configuration panel"
 - Consumes: actual command output from Tasks 1–4
 - Produces: traceable test evidence and known limitations
 
-- [ ] **Step 1: Run the complete E-owned suite**
+- [x] **Step 1: Run the complete E-owned suite**
 
 ```powershell
 $env:QT_QPA_PLATFORM='offscreen'
@@ -540,11 +540,11 @@ cmake --build build/config --parallel
 ctest --test-dir build/config --output-on-failure
 ```
 
-- [ ] **Step 2: Record actual results**
+- [x] **Step 2: Record actual results**
 
 Record exact pass/fail counts, build commit, MSVC/Qt versions, and the limitation that B integration is not implemented. Do not mark CFG-001 through CFG-006 as fully passed without the B fixture.
 
-- [ ] **Step 3: Run formatting/consistency checks**
+- [x] **Step 3: Run formatting/consistency checks**
 
 ```powershell
 git diff --check
@@ -553,7 +553,7 @@ rg -n "TBD|TODO|FIXME" src/config apps/command_center/config tests/unit/config
 
 Expected: no diff errors and no placeholders.
 
-- [ ] **Step 4: Commit Task 5**
+- [x] **Step 4: Commit Task 5**
 
 ```powershell
 git add docs/testing docs/work-logs
