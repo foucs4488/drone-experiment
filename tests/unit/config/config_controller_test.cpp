@@ -152,6 +152,87 @@ bool reportsImmediateRejection() {
                   "queue rejection not recorded");
 }
 
+bool handlesTerminalStates() {
+    const radar::config::ConfigCommandState states[] = {
+        radar::config::ConfigCommandState::ResultUnconfirmed,
+        radar::config::ConfigCommandState::Timeout,
+        radar::config::ConfigCommandState::TransportError,
+        radar::config::ConfigCommandState::Busy,
+        radar::config::ConfigCommandState::Cancelled
+    };
+    for (const auto state : states) {
+        radar::config::FakeConfigCommandService service;
+        radar::config::ConfigController controller;
+        controller.attach(&service);
+        controller.requestStandby();
+
+        service.emitResult({1, radar::config::ConfigCommandType::Standby,
+                            state, std::nullopt, 3,
+                            QStringLiteral("terminal detail")});
+        QCoreApplication::processEvents();
+
+        if (!expect(controller.currentState() == state, "terminal state not recorded")
+            || !expect(!controller.busy(), "terminal state left controller busy")
+            || !expect(controller.history().at(0).retryCount == 3,
+                       "terminal retry count not recorded")
+            || !expect(controller.history().at(0).error
+                       == QStringLiteral("terminal detail"),
+                       "terminal error not recorded")) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool ignoresSendingAfterAckZero() {
+    radar::config::FakeConfigCommandService service;
+    radar::config::ConfigController controller;
+    controller.attach(&service);
+    controller.requestStandby();
+
+    service.emitResult({1, radar::config::ConfigCommandType::Standby,
+                        radar::config::ConfigCommandState::ReceivedByRadar,
+                        0, 0, {}});
+    QCoreApplication::processEvents();
+    service.emitResult({1, radar::config::ConfigCommandType::Standby,
+                        radar::config::ConfigCommandState::Sending,
+                        std::nullopt, 0, {}});
+    QCoreApplication::processEvents();
+
+    return expect(controller.currentState()
+                  == radar::config::ConfigCommandState::ReceivedByRadar,
+                  "ReceivedByRadar regressed to Sending");
+}
+
+bool ignoresResultFromOldAttachment() {
+    radar::config::FakeConfigCommandService oldService;
+    radar::config::FakeConfigCommandService newService;
+    radar::config::ConfigController controller;
+    controller.attach(&oldService);
+    controller.requestStandby();
+    oldService.emitResult({1, radar::config::ConfigCommandType::Standby,
+                           radar::config::ConfigCommandState::Succeeded,
+                           1, 0, {}});
+    controller.attach(&newService);
+    QCoreApplication::processEvents();
+
+    return expect(controller.currentState()
+                  == radar::config::ConfigCommandState::Sending,
+                  "old attachment result changed current state")
+        && expect(controller.busy(), "old attachment result cleared busy state");
+}
+
+bool unavailableServiceDoesNotEnterHistory() {
+    radar::config::ConfigController controller;
+    controller.requestStandby();
+
+    return expect(!controller.busy(), "unavailable service made controller busy")
+        && expect(controller.history().isEmpty(), "unavailable service entered history")
+        && expect(controller.lastRejection()
+                  == radar::config::SubmitRejection::ServiceUnavailable,
+                  "unavailable service rejection not recorded");
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -163,6 +244,10 @@ int main(int argc, char **argv) {
         && failsOnNegativeAck()
         && ignoresUnknownRequest()
         && recordsHistoryDetails()
-        && reportsImmediateRejection();
+        && reportsImmediateRejection()
+        && handlesTerminalStates()
+        && ignoresSendingAfterAckZero()
+        && ignoresResultFromOldAttachment()
+        && unavailableServiceDoesNotEnterHistory();
     return passed ? 0 : 1;
 }

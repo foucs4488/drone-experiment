@@ -25,6 +25,16 @@ bool isTerminal(ConfigCommandState state) {
     return true;
 }
 
+bool canTransition(ConfigCommandState current, ConfigCommandState next) {
+    if (isTerminal(current)) {
+        return false;
+    }
+    if (current == ConfigCommandState::Sending) {
+        return true;
+    }
+    return next == ConfigCommandState::ReceivedByRadar || isTerminal(next);
+}
+
 } // namespace
 
 ConfigController::ConfigController(QObject *parent)
@@ -108,6 +118,9 @@ void ConfigController::requestStandby() {
 
 void ConfigController::applyResult(const ConfigResult &result) {
     if (!pendingRequestId_ || result.requestId != *pendingRequestId_) {
+        return;
+    }
+    if (currentState_ && !canTransition(*currentState_, result.state)) {
         return;
     }
 
