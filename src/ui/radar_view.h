@@ -48,10 +48,13 @@ public slots:
 
 signals:
     void maxRangeChanged(float meters);
+    // S4：鼠标左键命中拾取；点在圆内无目标时发 0（清除选中），点在圆外不发
+    void trackClicked(quint16 trackId);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
 
 private:
     QPointF centerPoint() const;

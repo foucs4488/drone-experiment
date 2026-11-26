@@ -3,6 +3,8 @@
 #include "view_types.h"
 
 #include <QColor>
+#include <QPointF>
+#include <QString>
 #include <QVector>
 #include <QtGlobal>
 
@@ -102,6 +104,77 @@ inline quint64 monotonicNowMs() {
     using namespace std::chrono;
     return static_cast<quint64>(
         duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
+}
+
+// --- S4：显示文本映射（列表/详情共用，纯函数可单测） ---
+
+inline const char *typeName(quint8 targetType) {
+    switch (targetType) {
+    case 1: return "旋翼";
+    case 2: return "固定翼";
+    case 3: return "直升机";
+    case 4: return "民航";
+    case 5: return "车";
+    default: return "未知";
+    }
+}
+
+inline const char *sizeName(quint8 targetSize) {
+    switch (targetSize) {
+    case 0: return "小";
+    case 1: return "中";
+    case 2: return "大";
+    case 3: return "特大";
+    default: return "—";
+    }
+}
+
+inline const char *trackStateName(quint8 trackType) {
+    switch (trackType) {
+    case 0: return "模拟";
+    case 1: return "搜索";
+    case 2: return "跟踪";
+    default: return "—";
+    }
+}
+
+inline const char *pointTypeName(quint8 pointType) {
+    switch (pointType) {
+    case 0: return "检测";
+    case 1: return "外推";
+    default: return "—";
+    }
+}
+
+// 距离显示文本：<1 km 用米取整，1~10 km 一位小数，≥10 km 取整（与 S2 底图读数一致）
+inline QString formatDistanceText(float meters) {
+    if (meters >= 1000.0f) {
+        const double km = meters / 1000.0;
+        return km >= 10.0 ? QStringLiteral("%1 km").arg(km, 0, 'f', 0)
+                          : QStringLiteral("%1 km").arg(km, 0, 'f', 1);
+    }
+    return QStringLiteral("%1 m").arg(static_cast<int>(meters));
+}
+
+// 命中拾取：在候选屏幕位置里找距 click 最近且不超过 maxRadiusPx 的索引；无命中返回 -1。
+// 视图层负责把目标换算成屏幕坐标后调用，本函数保持纯几何、可单测。
+inline int pickNearest(const QPointF &click, const QVector<QPointF> &positions,
+                       float maxRadiusPx, float *bestDistSqOut = nullptr) {
+    int bestIndex = -1;
+    float bestDistSq = maxRadiusPx * maxRadiusPx;
+    for (int i = 0; i < positions.size(); ++i) {
+        const float dx = static_cast<float>(positions[i].x() - click.x());
+        const float dy = static_cast<float>(positions[i].y() - click.y());
+        const float distSq = dx * dx + dy * dy;
+        if (distSq <= bestDistSq) {
+            bestDistSq = distSq;
+            bestIndex = i;
+        }
+    }
+    if (bestDistSqOut) {
+        *bestDistSqOut = bestDistSq;
+    }
+    return bestIndex;
 }
 
 struct TrailPoint {

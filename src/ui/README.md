@@ -1,6 +1,6 @@
 # src/ui —— D 的显示模块
 
-S1（数据适配层）、S2（PPI 底图）与 S3（目标符号层）的实现。**不修改 B 的 `src/protocol`、`src/network`、`tests`、根 `CMakeLists.txt`。**
+S1（数据适配层）、S2（PPI 底图）、S3（目标符号层）与 S4（目标列表/详情/双向选中）的实现。**不修改 B 的 `src/protocol`、`src/network`、`tests`、根 `CMakeLists.txt`。**
 
 ## 文件职责
 
@@ -8,13 +8,17 @@ S1（数据适配层）、S2（PPI 底图）与 S3（目标符号层）的实现
 |---|---|
 | `view_types.h` | 显示 DTO：`TrackItem` / `StatusItem`，字段与 B 的 `protocol::TrackData` / `StatusData` 一一对应，额外带 `receivedAtMs`（B 不提供时间戳，D 侧补） |
 | `ppi_geometry.h` | 纯几何：极坐标 ↔ 屏幕、方位归一化、距离环步长。头文件实现，便于单测 |
-| `symbol_style.h` | S3 纯逻辑与视觉常量：类型→图标形状、尺寸→半径、配色、实心/空心判定、质量弧跨度与分档、丢失渐隐因子、尾迹缓冲、单调时钟 |
-| `radar_view.h/.cpp` | S2 PPI 底图 + S3 目标符号层：圆形边界、距离环、方位刻度、正北标识、量程切换、`mapToScreen` / `polarAt`、目标符号/尾迹/质量弧/渐隐/选中高亮/扫描线 |
+| `symbol_style.h` | S3/S4 纯逻辑与视觉常量：类型→图标形状、尺寸→半径、配色、实心/空心判定、质量弧跨度与分档、丢失渐隐因子、尾迹缓冲、单调时钟、显示文本映射、命中拾取 |
+| `radar_view.h/.cpp` | S2 PPI 底图 + S3 目标符号层 + S4 鼠标命中拾取：`setTracks` / `setSweepAzimuth` / `setSelectedTrack` / `trackClicked` 信号 |
+| `target_list.h/.cpp` | S4 目标列表（批号/类型/距离/方位/速度/质量/状态）：单击 `targetSelected`、双击 `targetActivated` |
+| `target_detail.h/.cpp` | S4 目标详情面板：选中目标 15 项字段（含帧龄、位置、质量/丢失） |
 | `radar_data_adapter.h/.cpp` | S1 适配层：把 B 的 `onTrack` / `onStatus` / `onError` 回调转成 Qt 信号，并在回调里打单调时间戳 |
 | `demo/ppi_demo.cpp` | 底图自测程序（Mock 探针点，不依赖网络） |
 | `demo/symbol_demo.cpp` | S3 自测程序：6 类目标符号 + 尾迹 + 渐隐 + 选中 + 扫描线；`--render <png>` 出图，无参数进动画 |
+| `demo/target_panel_demo.cpp` | S4 自测程序：雷达图 + 列表 + 详情三栏；`--render` 出图，`--check-sync` 走真实鼠标链路验证双向选中同步 |
 | `../../tests/ui/ppi_geometry_test.cpp` | 几何单元测试（`ctest` 用例 `ppi_geometry`） |
 | `../../tests/ui/symbol_style_test.cpp` | S3 符号层纯逻辑单测（`ctest` 用例 `symbol_style`） |
+| `../../tests/ui/target_model_test.cpp` | S4 文本映射/距离格式/命中拾取单测（`ctest` 用例 `target_model`） |
 
 ## 独立构建与运行
 
@@ -66,8 +70,7 @@ connect(&adapter, &radar::ui::RadarDataAdapter::trackArrived,
 - 无帧头：拿不到 `counter` / `sequence`，暂无法统计丢帧（G2）
 - 无 `LinkInfo`：通信状态只能显示"最近一条错误文本"（G3）
 - `receivedAtMs` 为适配层收到时刻，含排队延迟（G1）
-- 目标列表/详情、状态条、决策视图（S4~S6）尚未实现
-
+- 状态条、决策视图（S5~S6）尚未实现
 ## S3 视觉规范（第一版，待与 C/E 及验收要求对齐）
 
 - 类型图标：未知△ / 旋翼● / 固定翼▷ / 直升机□ / 民航◇ / 车▭；三角与固定翼按航向旋转
@@ -78,3 +81,10 @@ connect(&adapter, &radar::ui::RadarDataAdapter::trackArrived,
 - 丢失渐隐：3 s 无更新开始渐隐，再 10 s 淡出完毕（13 s 后不再绘制；阈值待 C/D/E 确认）
 - 尾迹：每目标最多 12 点、单点保留 3 s
 - 选中：白色双圈 + 白色加粗批号（选中由 `setSelectedTrack` 驱动，S4 接鼠标拾取）
+
+## S4 双向选中同步
+
+- 地图左键点击：命中阈值 18 px 取最近目标 → 高亮 + 发 `trackClicked(id)`；圆内空白处发 `trackClicked(0)` 清除；圆外点击不改动选中
+- 列表单击：`targetSelected(id)`；双击：`targetActivated(id)`（详情刷新）
+- 接线示例见 `demo/target_panel_demo.cpp`：地图/列表任一来源选中后，同步到另外两处（地图高亮、列表行、详情面板）
+- `target_panel_demo --check-sync`：模拟真实鼠标事件，验证 列表→地图/详情、地图→列表/详情、空白清除 三条链路

@@ -5,6 +5,7 @@
 #include <QColor>
 #include <QFont>
 #include <QFontMetricsF>
+#include <QMouseEvent>
 #include <QPaintEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -162,6 +163,34 @@ void RadarView::wheelEvent(QWheelEvent *event) {
         return;
     }
     zoomRange(event->angleDelta().y() > 0);
+    event->accept();
+}
+
+// S4：左键命中拾取。命中阈值 18 px，取最近目标；圆内空白处清除选中并发 0；
+// 圆外点击不改动当前选中（留给量程/平移等未来手势）。
+void RadarView::mousePressEvent(QMouseEvent *event) {
+    if (event->button() != Qt::LeftButton) {
+        QWidget::mousePressEvent(event);
+        return;
+    }
+    float clickDistance = 0.0f;
+    float clickAzimuth = 0.0f;
+    if (!polarAt(event->position(), &clickDistance, &clickAzimuth)) {
+        return; // 圆外：不改变选中
+    }
+    QVector<QPointF> positions;
+    positions.reserve(tracks_.size());
+    for (const TrackItem &t : tracks_) {
+        if (t.distance <= maxRangeM_) {
+            positions.append(mapToScreen(t.distance, t.azimuth));
+        } else {
+            positions.append(QPointF(1e9, 1e9)); // 超量程不参与命中
+        }
+    }
+    const int hit = SymbolStyle::pickNearest(event->position(), positions, 18.0f);
+    const quint16 hitId = hit >= 0 ? tracks_[hit].trackId : 0;
+    setSelectedTrack(hitId);
+    emit trackClicked(hitId);
     event->accept();
 }
 
