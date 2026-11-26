@@ -2,11 +2,13 @@
 
 #include "radar_service.h"
 
-#include <QMetaType>
+#include <QDateTime>
+#include <QThread>
 
 namespace radar::ui {
 
-TrackItem toTrackItem(const protocol::TrackData &data, quint64 receivedAtMs) {
+TrackItem toTrackItem(const protocol::TrackData &data, const radar::network::FrameMeta &meta,
+                      quint64 receivedWallMs) {
     TrackItem item;
     item.trackId = data.trackId;
     item.insValid = data.insValid;
@@ -28,11 +30,15 @@ TrackItem toTrackItem(const protocol::TrackData &data, quint64 receivedAtMs) {
     item.rawDistance = data.rawDistance;
     item.rawAzimuth = data.rawAzimuth;
     item.rawElevation = data.rawElevation;
-    item.receivedAtMs = receivedAtMs;
+    item.receivedAtMs = static_cast<quint64>(meta.receivedAtMs);
+    item.receivedWallMs = receivedWallMs;
+    item.counter = meta.counter;
+    item.sequence = meta.sequence;
     return item;
 }
 
-StatusItem toStatusItem(const protocol::StatusData &data, quint64 receivedAtMs) {
+StatusItem toStatusItem(const protocol::StatusData &data, const radar::network::FrameMeta &meta,
+                        quint64 receivedWallMs) {
     StatusItem item;
     item.faults = data.faults;
     item.state = data.state;
@@ -51,22 +57,21 @@ StatusItem toStatusItem(const protocol::StatusData &data, quint64 receivedAtMs) 
     item.antennaPower = data.antennaPower;
     item.silentStartHundredths = data.silentStart;
     item.silentEndHundredths = data.silentEnd;
-    item.receivedAtMs = receivedAtMs;
+    item.receivedAtMs = static_cast<quint64>(meta.receivedAtMs);
+    item.receivedWallMs = receivedWallMs;
+    item.counter = meta.counter;
+    item.sequence = meta.sequence;
     return item;
 }
 
 RadarDataAdapter::RadarDataAdapter(QObject *parent) : QObject(parent) {
     qRegisterMetaType<radar::ui::TrackItem>("radar::ui::TrackItem");
     qRegisterMetaType<radar::ui::StatusItem>("radar::ui::StatusItem");
-    clock_.start();
+    // B 已在 RadarService 构造函数里注册协议元类型；这里不再重复依赖。
 }
 
 RadarDataAdapter::~RadarDataAdapter() {
     detach();
-}
-
-quint64 RadarDataAdapter::nowMs() const {
-    return static_cast<quint64>(clock_.elapsed());
 }
 
 void RadarDataAdapter::attach(radar::network::RadarService *service) {
@@ -78,45 +83,81 @@ void RadarDataAdapter::attach(radar::network::RadarService *service) {
         return;
     }
     service_ = service;
+    ++generation_;
+    const quint64 token = generation_;
 
-    // B 的回调在 RadarService 所属线程执行；这里只做映射和 emit，不做任何耗时工作。
-    service->onTrack = [this](const protocol::TrackData &data) {
-        const quint64 at = nowMs();
-        lastTrackAtMs_.store(at);
-        trackCount_.fetch_add(1);
-        emit trackArrived(toTrackItem(data, at));
-        if (degraded_) {
-            degraded_ = false;
-            emit linkRecovered();
-        }
-    };
+    // Qt::AutoConnection：服务在 worker 线程时自动转为排队投递；
+    // 绑定编号守卫过滤"解绑前已排队、尚未投递"的旧消息（契约 T2）。
+    QObject::connect(service_, &radar::network::RadarService::trackReceived, this,
+                     [this, token](const protocol::TrackData &data,
+                                   const radar::network::FrameMeta &meta) {
+                         if (token != generation_ || service_ == nullptr) {
+                             return;
+                         }
+                         handleTrack(data, meta);
+                     },
+                     Qt::AutoConnection);
 
-    service->onStatus = [this](const protocol::StatusData &data) {
-        const quint64 at = nowMs();
-        lastStatusAtMs_.store(at);
-        statusCount_.fetch_add(1);
-        emit statusArrived(toStatusItem(data, at));
-        if (degraded_) {
-            degraded_ = false;
-            emit linkRecovered();
-        }
-    };
+    QObject::connect(service_, &radar::network::RadarService::statusReceived, this,
+                     [this, token](const protocol::StatusData &data,
+                                   const radar::network::FrameMeta &meta) {
+                         if (token != generation_ || service_ == nullptr) {
+                             return;
+                         }
+                         handleStatus(data, meta);
+                     },
+                     Qt::AutoConnection);
 
-    service->onError = [this](const QString &text) {
-        degraded_ = true;
-        emit linkIssue(text);
-    };
+    QObject::connect(service_, &radar::network::RadarService::errorOccurred, this,
+                     [this, token](const QString &text) {
+                         if (token != generation_ || service_ == nullptr) {
+                             return;
+                         }
+                         handleError(text);
+                     },
+                     Qt::AutoConnection);
 }
 
 void RadarDataAdapter::detach() {
     if (service_ == nullptr) {
         return;
     }
-    // 只清掉本适配层挂上的三个回调，B 的 onCommand / onCommandState 保持原样。
-    service_->onTrack = nullptr;
-    service_->onStatus = nullptr;
-    service_->onError = nullptr;
+    // 只断开本适配层建立的连接（receiver == this），不动任何其他订阅者。
+    QObject::disconnect(service_, nullptr, this, nullptr);
+    ++generation_;
     service_ = nullptr;
+}
+
+void RadarDataAdapter::handleTrack(const protocol::TrackData &data,
+                                   const radar::network::FrameMeta &meta) {
+    Q_ASSERT(QThread::currentThread() == thread());
+    const quint64 wall = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch());
+    lastTrackAtMs_.store(static_cast<quint64>(meta.receivedAtMs));
+    trackCount_.fetch_add(1);
+    emit trackArrived(toTrackItem(data, meta, wall));
+    if (degraded_) {
+        degraded_ = false;
+        emit linkRecovered();
+    }
+}
+
+void RadarDataAdapter::handleStatus(const protocol::StatusData &data,
+                                    const radar::network::FrameMeta &meta) {
+    Q_ASSERT(QThread::currentThread() == thread());
+    const quint64 wall = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch());
+    lastStatusAtMs_.store(static_cast<quint64>(meta.receivedAtMs));
+    statusCount_.fetch_add(1);
+    emit statusArrived(toStatusItem(data, meta, wall));
+    if (degraded_) {
+        degraded_ = false;
+        emit linkRecovered();
+    }
+}
+
+void RadarDataAdapter::handleError(const QString &text) {
+    Q_ASSERT(QThread::currentThread() == thread());
+    degraded_ = true;
+    emit linkIssue(text);
 }
 
 } // namespace radar::ui

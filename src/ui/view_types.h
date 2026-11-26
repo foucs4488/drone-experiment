@@ -7,8 +7,9 @@
 
 namespace radar::ui {
 
-// D 侧显示 DTO：与 B 的 protocol::TrackData / StatusData 字段一一对应，
-// 唯一的附加字段是 receivedAtMs（B 目前不提供时间戳，见契约 X1）。
+// D 侧显示 DTO：与 B 的 protocol::TrackData / StatusData 字段一一对应。
+// 附加字段：receivedAtMs（B 的 FrameMeta 单调时钟，算帧龄用）、
+// receivedWallMs（D 收到时补的墙钟，界面显示用）、counter/sequence（丢帧统计用）。
 struct TrackItem {
     quint16 trackId = 0;
     quint8 insValid = 0;              // 0x00 时禁止用经纬度定位，只能走极坐标
@@ -34,7 +35,10 @@ struct TrackItem {
     float rawAzimuth = 0.0f;
     float rawElevation = 0.0f;
 
-    quint64 receivedAtMs = 0;         // D 适配层单调时钟（非协议字段）
+    quint64 receivedAtMs = 0;         // B 的 FrameMeta 单调毫秒（帧龄），非墙钟
+    quint64 receivedWallMs = 0;       // D 补的墙钟毫秒（界面"最后更新"用）
+    quint32 counter = 0;              // 帧计数器（丢帧统计，规则待确认）
+    quint8 sequence = 0;              // 8 bit 序号，仅顺序校验
 };
 
 struct StatusItem {
@@ -58,7 +62,10 @@ struct StatusItem {
     quint16 silentStartHundredths = 0; // 0.01 度
     quint16 silentEndHundredths = 0;
 
-    quint64 receivedAtMs = 0;
+    quint64 receivedAtMs = 0;         // 同 TrackItem：B 的单调毫秒
+    quint64 receivedWallMs = 0;
+    quint32 counter = 0;
+    quint8 sequence = 0;
 };
 
 } // namespace radar::ui
