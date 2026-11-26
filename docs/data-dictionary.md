@@ -49,9 +49,23 @@ GroupingResult（C）：分组ID、目标ID列表、约束检查、分配依据�
 
 `TrackData` 和 `StatusData` 是协议编解码使用的暂定对象，与 C/D/E 的公共业务接口和时间戳语义尚需各负责人确认。字段及报文实现状态见 `docs/protocol/protocol-mapping.md`；不得将无校验联调视为完整协议兼容。
 
+## B–D 帧元数据
+
+航迹和状态信号携带 `radar::network::FrameMeta`，定义于 `src/network/frame_meta.h`。
+
+| 字段 | 类型 | 含义 |
+|---|---|---|
+| `counter` | `quint32` | 报文计数器原值。计数范围及重置规则待确认。 |
+| `sequence` | `quint8` | 报文序号原值，以 256 为周期回绕。 |
+| `messageId` | `quint16` | 报文标识原值。 |
+| `deviceTimestamp` | `quint64` | 设备时间戳原值，协议精度为 1 毫秒。 |
+| `receivedAtMs` | `qint64` | B 收包时记录的单调时间，单位为毫秒。用同一进程的 `monotonicNowMs()` 计算帧龄。 |
+
+界面展示的接收时刻使用本机墙钟，由 D 另行记录。接口及迁移顺序见 [协议映射](protocol/protocol-mapping.md)。
+
 ## 第一周公共数据模型与显示层（C / D）
 
 - `drone::TargetTrack` / `drone::RadarStatus`：C 的 C++17 业务对象，定义见 `src/models/`。与 B 的 wire-level 对象尚未建立正式映射。航迹外层雷达位置及惯导标志由 B 的报文层保留，不能假设属于 C 的单航迹 DTO。
-- `radar::ui::TrackItem` / `StatusItem`：D 的展示对象；由适配层转换 B 的字段。时间戳由适配层的 QElapsedTimer 补充，其原点与 C 的单调时间及 A 的离线虚拟时钟不同，不可直接混用。
+- `radar::ui::TrackItem` / `StatusItem`：D 的展示对象；由适配层转换 B 的字段。现有回调适配器使用 QElapsedTimer 补充时间戳。迁移到 B–D 信号后，帧龄使用 FrameMeta.receivedAtMs 及同一单调时钟。A 的离线虚拟时钟有独立原点。
 - 角度：协议允许方位 360°，C 的内部方位范围为 [0,360)。跨层转换和无效值语义由 B/C/D 确认。原始距离是斜距；PPI 的距离显示约定尚需明确。
 - A2 的合成样本编号、来源枚举和虚拟时间是独立课堂实验契约，不是协议航迹字段的直接映射。

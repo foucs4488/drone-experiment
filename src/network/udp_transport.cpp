@@ -1,31 +1,69 @@
 #include "udp_transport.h"
 
 #include <QNetworkDatagram>
+#include <QScopedValueRollback>
 
 namespace radar::network {
 UdpTransport::UdpTransport(QObject *parent) : QObject(parent) {
-    connect(&socket_, &QUdpSocket::readyRead, this, [this] {
-        while (socket_.hasPendingDatagrams()) {
-            const auto d = socket_.receiveDatagram();
-            if (!d.isValid()) {
-                if (onError) {
-                    onError(socket_.errorString());
-                }
-                break;
-            }
-            if (onDatagram) onDatagram(d.data(), d.senderAddress(), d.senderPort());
-        }
-    });
+    connect(&socket_, &QUdpSocket::readyRead, this, &UdpTransport::drainDatagrams);
     connect(&socket_, &QUdpSocket::errorOccurred, this, [this](QAbstractSocket::SocketError) {
         if (onError) onError(socket_.errorString());
     });
 }
+
+void UdpTransport::drainDatagrams() {
+    if (draining_ || drainQueued_ || socket_.state() != QAbstractSocket::BoundState) {
+        return;
+    }
+    const QScopedValueRollback<bool> draining(draining_, true);
+    const auto generation = socketGeneration_;
+    constexpr int batchLimit = 32;
+    for (int i = 0; i < batchLimit && generation == socketGeneration_ &&
+                    socket_.hasPendingDatagrams(); ++i) {
+        const auto datagram = socket_.receiveDatagram();
+        if (!datagram.isValid()) {
+            if (onError) {
+                onError(socket_.errorString());
+            }
+            return;
+        }
+        if (onDatagram) {
+            onDatagram(datagram.data(), datagram.senderAddress(), datagram.senderPort());
+        }
+    }
+    if (socket_.state() == QAbstractSocket::BoundState && socket_.hasPendingDatagrams()) {
+        scheduleDrain();
+    }
+}
+
+void UdpTransport::scheduleDrain() {
+    drainQueued_ = true;
+    const auto generation = socketGeneration_;
+    QMetaObject::invokeMethod(this, [this, generation] {
+        // A queued continuation from a closed socket must not read its replacement.
+        if (generation != socketGeneration_) {
+            return;
+        }
+        drainQueued_ = false;
+        drainDatagrams();
+    }, Qt::QueuedConnection);
+}
+
 bool UdpTransport::bind(const QHostAddress &address, quint16 port, QString *error) {
     if (error) error->clear();
     if (socket_.state()!=QAbstractSocket::UnconnectedState) { if(error) *error="socket already bound"; return false; }
     if (!socket_.bind(address,port)) { if(error) *error=socket_.errorString(); return false; }
     return true;
 }
+
+void UdpTransport::close() {
+    ++socketGeneration_;
+    drainQueued_ = false;
+    peer_ = QHostAddress{};
+    peerPort_ = 0;
+    socket_.abort();
+}
+
 void UdpTransport::setPeer(const QHostAddress &address, quint16 port) { peer_=address; peerPort_=port; }
 bool UdpTransport::send(const QByteArray &data, QString *error) {
     if (error) error->clear();
