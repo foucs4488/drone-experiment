@@ -15,6 +15,7 @@ class ConfigPanel : public QWidget {
     Q_OBJECT
 public:
     explicit ConfigPanel(ConfigController *controller, QWidget *parent = nullptr);
+    ~ConfigPanel() override;
 
 private slots:
     void applyState(radar::config::ConfigCommandState state, const QString &message);

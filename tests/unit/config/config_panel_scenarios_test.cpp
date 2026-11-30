@@ -44,11 +44,15 @@ bool runScenario(const Expected &expected) {
     }
 
     bool receivedAckZero = false;
+    bool ackZeroUiCorrect = true;
     QEventLoop loop;
     QObject::connect(&controller, &radar::config::ConfigController::stateChanged,
                      &loop, [&](radar::config::ConfigCommandState state, const QString &) {
         if (state == radar::config::ConfigCommandState::ReceivedByRadar) {
             receivedAckZero = true;
+            ackZeroUiCorrect = ackZeroUiCorrect
+                && status->text() == QStringLiteral("雷达已收到")
+                && !standby->isEnabled();
         }
         if (!controller.busy()) {
             loop.quit();
@@ -68,6 +72,7 @@ bool runScenario(const Expected &expected) {
         || !expect(status->text() == expected.finalText, "final status text mismatch")
         || !expect(receivedAckZero == expected.receivesAckZero,
                    "ACK 0 observation mismatch")
+        || !expect(ackZeroUiCorrect, "ACK 0 UI text or button state mismatch")
         || !expect(table->rowCount() == 1, "history row count mismatch")
         || !expect(table->columnCount() == 7, "history should have 7 columns")
         || !expect(table->horizontalHeaderItem(1)->text() == QStringLiteral("命令"),

@@ -135,6 +135,12 @@ ConfigPanel::ConfigPanel(ConfigController *controller, QWidget *parent)
             this, &ConfigPanel::rebuildHistory);
 }
 
+ConfigPanel::~ConfigPanel() {
+    if (controller_) {
+        controller_->detach();
+    }
+}
+
 void ConfigPanel::applyState(ConfigCommandState state, const QString &message) {
     statusLabel_->setText(stateText(state));
     errorLabel_->setText(message);

@@ -271,6 +271,58 @@ bool serviceDestructionCancelsPendingCommand() {
                   "service destruction history mismatch");
 }
 
+bool runsSequentialCommandsWithoutOverwritingHistory() {
+    radar::config::FakeConfigCommandService service;
+    radar::config::ConfigController controller;
+    controller.attach(&service);
+
+    controller.requestStandby();
+    service.emitResult({1, radar::config::ConfigCommandType::Standby,
+                        radar::config::ConfigCommandState::Succeeded,
+                        1, 0, {}});
+    QCoreApplication::processEvents();
+
+    controller.requestStandby();
+    service.emitResult({2, radar::config::ConfigCommandType::Standby,
+                        radar::config::ConfigCommandState::Failed,
+                        -1, 0, QStringLiteral("second failed")});
+    QCoreApplication::processEvents();
+
+    const auto history = controller.history();
+    return expect(history.size() == 2, "sequential history size mismatch")
+        && expect(history.at(0).requestId == 1, "first request ID lost")
+        && expect(history.at(0).state == radar::config::ConfigCommandState::Succeeded,
+                  "first terminal state overwritten")
+        && expect(history.at(1).requestId == 2, "second request ID mismatch")
+        && expect(history.at(1).state == radar::config::ConfigCommandState::Failed,
+                  "second terminal state mismatch")
+        && expect(!controller.busy(), "sequential commands left controller busy");
+}
+
+bool supportsCommandAfterDetachAndReattach() {
+    radar::config::FakeConfigCommandService oldService;
+    radar::config::FakeConfigCommandService newService;
+    radar::config::ConfigController controller;
+    controller.attach(&oldService);
+    controller.requestStandby();
+    controller.detach();
+    controller.attach(&newService);
+
+    controller.requestStandby();
+    newService.emitResult({1, radar::config::ConfigCommandType::Standby,
+                           radar::config::ConfigCommandState::Succeeded,
+                           1, 0, {}});
+    QCoreApplication::processEvents();
+
+    const auto history = controller.history();
+    return expect(history.size() == 2, "reattach history size mismatch")
+        && expect(history.at(0).state == radar::config::ConfigCommandState::Cancelled,
+                  "old command was not cancelled")
+        && expect(history.at(1).state == radar::config::ConfigCommandState::Succeeded,
+                  "new command did not succeed")
+        && expect(!controller.busy(), "reattached command left controller busy");
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -288,6 +340,8 @@ int main(int argc, char **argv) {
         && ignoresResultFromOldAttachment()
         && unavailableServiceDoesNotEnterHistory()
         && detachCancelsPendingCommand()
-        && serviceDestructionCancelsPendingCommand();
+        && serviceDestructionCancelsPendingCommand()
+        && runsSequentialCommandsWithoutOverwritingHistory()
+        && supportsCommandAfterDetachAndReattach();
     return passed ? 0 : 1;
 }

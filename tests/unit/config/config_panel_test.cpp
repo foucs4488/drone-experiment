@@ -7,6 +7,7 @@
 #include <QPushButton>
 
 #include <iostream>
+#include <memory>
 
 namespace {
 
@@ -52,9 +53,30 @@ int main(int argc, char **argv) {
     controller.requestStandby();
     QCoreApplication::processEvents();
 
-    return expect(controller.busy(), "duplicate cleared controller busy state")
+    const bool duplicatePassed =
+        expect(controller.busy(), "duplicate cleared controller busy state")
         && expect(!standby->isEnabled(), "Busy rejection re-enabled standby")
         && expect(status->text() == QStringLiteral("已有命令正在处理"),
-                  "Busy rejection text mismatch")
+                  "Busy rejection text mismatch");
+    if (!duplicatePassed) {
+        return 1;
+    }
+
+    radar::config::FakeConfigCommandService ownedService;
+    radar::config::ConfigController ownedController;
+    ownedController.attach(&ownedService);
+    auto ownedPanel = std::make_unique<radar::config::ConfigPanel>(&ownedController);
+    auto *ownedStandby = ownedPanel->findChild<QPushButton *>(
+        QStringLiteral("standbyButton"));
+    if (!expect(ownedStandby != nullptr, "owned panel standby button missing")) {
+        return 1;
+    }
+    ownedStandby->click();
+    ownedPanel.reset();
+
+    return expect(!ownedController.busy(), "panel destruction left command pending")
+        && expect(ownedController.currentState()
+                  == radar::config::ConfigCommandState::Cancelled,
+                  "panel destruction did not cancel command")
         ? 0 : 1;
 }
