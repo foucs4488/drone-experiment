@@ -53,6 +53,14 @@ QString rejectionText(SubmitRejection rejection) {
     return QStringLiteral("未知提交错误");
 }
 
+QString commandText(ConfigCommandType command) {
+    switch (command) {
+    case ConfigCommandType::Standby:
+        return QStringLiteral("待机");
+    }
+    return QStringLiteral("未知命令");
+}
+
 QPushButton *addDisabledControl(QGridLayout *layout, int row, int column,
                                 const QString &text, const QString &objectName) {
     auto *button = new QPushButton(text);
@@ -104,12 +112,13 @@ ConfigPanel::ConfigPanel(ConfigController *controller, QWidget *parent)
     errorLabel_->setWordWrap(true);
     layout->addWidget(errorLabel_);
 
-    historyTable_ = new QTableWidget(0, 6, this);
+    historyTable_ = new QTableWidget(0, 7, this);
     historyTable_->setObjectName(QStringLiteral("historyTable"));
     historyTable_->setHorizontalHeaderLabels(
-        {QStringLiteral("时间"), QStringLiteral("请求"),
-         QStringLiteral("状态"), QStringLiteral("ACK"),
-         QStringLiteral("重发"), QStringLiteral("说明")});
+        {QStringLiteral("时间"), QStringLiteral("命令"),
+         QStringLiteral("请求"), QStringLiteral("状态"),
+         QStringLiteral("ACK"), QStringLiteral("重发"),
+         QStringLiteral("说明")});
     historyTable_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     historyTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     layout->addWidget(historyTable_, 1);
@@ -141,15 +150,17 @@ void ConfigPanel::rebuildHistory() {
                               .toString(QStringLiteral("HH:mm:ss"));
         historyTable_->setItem(row, 0, new QTableWidgetItem(time));
         historyTable_->setItem(row, 1,
-            new QTableWidgetItem(QString::number(record.requestId)));
+            new QTableWidgetItem(commandText(record.command)));
         historyTable_->setItem(row, 2,
-            new QTableWidgetItem(stateText(record.state)));
+            new QTableWidgetItem(QString::number(record.requestId)));
         historyTable_->setItem(row, 3,
+            new QTableWidgetItem(stateText(record.state)));
+        historyTable_->setItem(row, 4,
             new QTableWidgetItem(record.ackValue
                 ? QString::number(*record.ackValue) : QStringLiteral("—")));
-        historyTable_->setItem(row, 4,
+        historyTable_->setItem(row, 5,
             new QTableWidgetItem(QString::number(record.retryCount)));
-        historyTable_->setItem(row, 5, new QTableWidgetItem(record.error));
+        historyTable_->setItem(row, 6, new QTableWidgetItem(record.error));
     }
 }
 

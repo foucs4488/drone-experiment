@@ -55,6 +55,12 @@ if(BUILD_TESTING)
     target_include_directories(config_demo_service_test PRIVATE "${TEST_ROOT}")
     target_link_libraries(config_demo_service_test PRIVATE radar_config_demo_service)
     add_test(NAME config_demo_service COMMAND config_demo_service_test)
-    set_tests_properties(config_panel config_demo_smoke
+
+    add_executable(config_panel_scenarios_test "${TEST_ROOT}/config_panel_scenarios_test.cpp")
+    target_include_directories(config_panel_scenarios_test PRIVATE "${TEST_ROOT}")
+    target_link_libraries(config_panel_scenarios_test
+        PRIVATE radar_config_ui radar_config_demo_service)
+    add_test(NAME config_panel_scenarios COMMAND config_panel_scenarios_test)
+    set_tests_properties(config_panel config_demo_smoke config_panel_scenarios
         PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()

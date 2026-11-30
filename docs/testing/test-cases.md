@@ -104,6 +104,7 @@ ACK 的界面语义固定如下：
 | `config_panel` | Passed | 待机按钮、发送中状态、Busy 时按钮保持禁用、协议未确认控件禁用 |
 | `config_demo_smoke` | Passed | 模拟服务启动、点击待机和状态切换 |
 | `config_demo_service` | Passed | ACK 0 后成功、失败、仅 ACK 0、无应答、传输错误、重发成功 |
+| `config_panel_scenarios` | Passed | 六种模拟场景从服务贯通到状态文字、按钮和历史表 |
 
 这些结果只证明 E02 的 Mock 控制器和 UI 行为。以下真实系统行为仍未验证：
 
