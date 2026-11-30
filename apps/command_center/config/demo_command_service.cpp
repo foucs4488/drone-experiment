@@ -67,6 +67,11 @@ void DemoCommandService::scheduleScenario(quint64 requestId) {
                     QStringLiteral("模拟发送失败"));
         });
         break;
+    case Scenario::RetrySuccess:
+        QTimer::singleShot(350, this, [this, requestId] {
+            publish(requestId, ConfigCommandState::Succeeded, 1, 1);
+        });
+        break;
     }
 }
 

@@ -55,6 +55,8 @@ int main(int argc, char **argv) {
                       static_cast<int>(radar::config::DemoCommandService::Scenario::NoAck));
     scenario->addItem(QStringLiteral("传输错误"),
                       static_cast<int>(radar::config::DemoCommandService::Scenario::TransportError));
+    scenario->addItem(QStringLiteral("首次重发成功"),
+                      static_cast<int>(radar::config::DemoCommandService::Scenario::RetrySuccess));
     QObject::connect(scenario, &QComboBox::currentIndexChanged, &service,
                      [scenario, &service](int index) {
                          service.setScenario(static_cast<

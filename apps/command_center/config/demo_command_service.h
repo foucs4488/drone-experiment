@@ -14,7 +14,8 @@ public:
         AckFail,
         Ack0Only,
         NoAck,
-        TransportError
+        TransportError,
+        RetrySuccess
     };
 
     explicit DemoCommandService(QObject *parent = nullptr);
