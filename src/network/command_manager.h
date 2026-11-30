@@ -16,6 +16,7 @@ public:
     explicit CommandManager(UdpTransport &transport, QObject *parent = nullptr);
     bool setRetryPolicy(int timeoutMs, int retries);
     bool start(const QByteArray &command, QString *error = nullptr);
+    void cancelPending();
     // Caller must check sender endpoint before forwarding an ACK.
     void acceptAck(const protocol::CommandAck &ack);
     bool pending() const { return pending_.has_value(); }
