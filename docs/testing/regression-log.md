@@ -28,6 +28,7 @@
 | REG-20261125-003 | E02 Mock 控制器、配置面板和模拟演示 | `e237e16` | `src/config`、`apps/command_center/config`、配置单测 | 控制器状态机、UI 离屏交互、模拟入口 | Passed（Mock） | 初始 E02 CTest 3/3 |
 | REG-20261201-001 | 同步 develop、detach 生命周期、模拟场景和 Busy UI 修复 | `a79873b` + `cfeb466` | 配置控制器、配置面板、模拟服务 | detach/服务销毁取消、六种模拟场景、Busy 按钮状态 | Passed（Mock） | E02 CTest 4/4；根工程 CTest 首跑及三轮复跑均 26/26 |
 | REG-20261201-002 | 六种模拟场景 UI 全链路验收 | 待提交 | 配置面板与模拟服务 | CFG-001/005/006/010 的 Mock 路径 | Passed（Mock） | E02 CTest 5/5；历史表包含命令、请求、状态、ACK、重发和说明 |
+| REG-20261201-003 | B API 与 B+E02 UDP 联调分支预审 | `7f5e706`、`063dc91` | B 网络/API、E 适配器、fixture、根 CMake | 36 项 CTest 和六个配置 UDP 场景 | Passed | 短路径 worktree 首跑及三轮复跑均 36/36；见 B+E02 预审日志 |
 
 ## 3. 说明
 
@@ -36,4 +37,5 @@
 - REG-20261125-003 只记录 E02 Mock 行为。B 的 `RadarCommandClient`、worker UDP 和 `radar_config_fixture` 尚未实现，不能据此宣称真实配置联调通过。
 - REG-20261201-001 仍只验证 Mock 和仓库既有模块。B 的待机 API 与 E02 UDP 联调分支尚未合入 `develop`，真实配置联调仍未执行。
 - REG-20261201-002 是 UI 全链路 Mock 验证，仍不替代 B 的真实 UDP fixture 场景。
+- REG-20261201-003 来自未合并的 B 分支，仅证明候选代码可构建和测试，不代表已进入 `develop` 或通过正式 PR 审查。
 - 五位成员的独立环境确认及 E 组织的详细系统验收待团队执行。
