@@ -42,9 +42,19 @@ int main(int argc, char **argv) {
 
     standby->click();
 
-    return expect(service.standbyCalls() == 1, "button did not submit standby")
-        && expect(!standby->isEnabled(), "standby remained enabled while busy")
-        && expect(status->text() == QStringLiteral("发送中"),
-                   "status did not change to 发送中")
+    if (!expect(service.standbyCalls() == 1, "button did not submit standby")
+        || !expect(!standby->isEnabled(), "standby remained enabled while busy")
+        || !expect(status->text() == QStringLiteral("发送中"),
+                   "status did not change to 发送中")) {
+        return 1;
+    }
+
+    controller.requestStandby();
+    QCoreApplication::processEvents();
+
+    return expect(controller.busy(), "duplicate cleared controller busy state")
+        && expect(!standby->isEnabled(), "Busy rejection re-enabled standby")
+        && expect(status->text() == QStringLiteral("已有命令正在处理"),
+                  "Busy rejection text mismatch")
         ? 0 : 1;
 }

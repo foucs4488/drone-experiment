@@ -156,7 +156,7 @@ void ConfigPanel::rebuildHistory() {
 void ConfigPanel::showRejection(SubmitRejection rejection, const QString &error) {
     statusLabel_->setText(rejectionText(rejection));
     errorLabel_->setText(error);
-    standbyButton_->setEnabled(true);
+    standbyButton_->setEnabled(!controller_->busy());
 }
 
 } // namespace radar::config

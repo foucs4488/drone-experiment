@@ -4,6 +4,7 @@
 #include <QCoreApplication>
 
 #include <iostream>
+#include <memory>
 
 namespace {
 
@@ -253,6 +254,23 @@ bool detachCancelsPendingCommand() {
                   "detach reason not recorded");
 }
 
+bool serviceDestructionCancelsPendingCommand() {
+    radar::config::ConfigController controller;
+    auto service = std::make_unique<radar::config::FakeConfigCommandService>();
+    controller.attach(service.get());
+    controller.requestStandby();
+
+    service.reset();
+
+    return expect(!controller.busy(), "service destruction left controller busy")
+        && expect(controller.currentState()
+                  == radar::config::ConfigCommandState::Cancelled,
+                  "service destruction did not cancel")
+        && expect(controller.history().at(0).state
+                  == radar::config::ConfigCommandState::Cancelled,
+                  "service destruction history mismatch");
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -269,6 +287,7 @@ int main(int argc, char **argv) {
         && ignoresSendingAfterAckZero()
         && ignoresResultFromOldAttachment()
         && unavailableServiceDoesNotEnterHistory()
-        && detachCancelsPendingCommand();
+        && detachCancelsPendingCommand()
+        && serviceDestructionCancelsPendingCommand();
     return passed ? 0 : 1;
 }
