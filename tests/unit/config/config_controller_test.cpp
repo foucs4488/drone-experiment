@@ -217,9 +217,9 @@ bool ignoresResultFromOldAttachment() {
     QCoreApplication::processEvents();
 
     return expect(controller.currentState()
-                  == radar::config::ConfigCommandState::Sending,
+                  == radar::config::ConfigCommandState::Cancelled,
                   "old attachment result changed current state")
-        && expect(controller.busy(), "old attachment result cleared busy state");
+        && expect(!controller.busy(), "old attachment result changed busy state");
 }
 
 bool unavailableServiceDoesNotEnterHistory() {
@@ -231,6 +231,26 @@ bool unavailableServiceDoesNotEnterHistory() {
         && expect(controller.lastRejection()
                   == radar::config::SubmitRejection::ServiceUnavailable,
                   "unavailable service rejection not recorded");
+}
+
+bool detachCancelsPendingCommand() {
+    radar::config::FakeConfigCommandService service;
+    radar::config::ConfigController controller;
+    controller.attach(&service);
+    controller.requestStandby();
+
+    controller.detach();
+
+    return expect(!controller.busy(), "detach left controller busy")
+        && expect(controller.currentState()
+                  == radar::config::ConfigCommandState::Cancelled,
+                  "detach did not enter Cancelled")
+        && expect(controller.history().at(0).state
+                  == radar::config::ConfigCommandState::Cancelled,
+                  "history did not record Cancelled")
+        && expect(controller.history().at(0).error
+                  == QStringLiteral("配置界面已解除绑定"),
+                  "detach reason not recorded");
 }
 
 } // namespace
@@ -248,6 +268,7 @@ int main(int argc, char **argv) {
         && handlesTerminalStates()
         && ignoresSendingAfterAckZero()
         && ignoresResultFromOldAttachment()
-        && unavailableServiceDoesNotEnterHistory();
+        && unavailableServiceDoesNotEnterHistory()
+        && detachCancelsPendingCommand();
     return passed ? 0 : 1;
 }
