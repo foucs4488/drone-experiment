@@ -74,6 +74,10 @@ RadarDataAdapter::~RadarDataAdapter() {
     detach();
 }
 
+bool RadarDataAdapter::attached() const {
+    return !service_.isNull();
+}
+
 void RadarDataAdapter::attach(radar::network::RadarService *service) {
     if (service_ == service) {
         return;
@@ -88,7 +92,7 @@ void RadarDataAdapter::attach(radar::network::RadarService *service) {
 
     // Qt::AutoConnection：服务在 worker 线程时自动转为排队投递；
     // 绑定编号守卫过滤"解绑前已排队、尚未投递"的旧消息（契约 T2）。
-    QObject::connect(service_, &radar::network::RadarService::trackReceived, this,
+    trackConnection_ = QObject::connect(service, &radar::network::RadarService::trackReceived, this,
                      [this, token](const protocol::TrackData &data,
                                    const radar::network::FrameMeta &meta) {
                          if (token != generation_ || service_ == nullptr) {
@@ -98,7 +102,7 @@ void RadarDataAdapter::attach(radar::network::RadarService *service) {
                      },
                      Qt::AutoConnection);
 
-    QObject::connect(service_, &radar::network::RadarService::statusReceived, this,
+    statusConnection_ = QObject::connect(service, &radar::network::RadarService::statusReceived, this,
                      [this, token](const protocol::StatusData &data,
                                    const radar::network::FrameMeta &meta) {
                          if (token != generation_ || service_ == nullptr) {
@@ -108,7 +112,7 @@ void RadarDataAdapter::attach(radar::network::RadarService *service) {
                      },
                      Qt::AutoConnection);
 
-    QObject::connect(service_, &radar::network::RadarService::errorOccurred, this,
+    errorConnection_ = QObject::connect(service, &radar::network::RadarService::errorOccurred, this,
                      [this, token](const QString &text) {
                          if (token != generation_ || service_ == nullptr) {
                              return;
@@ -122,8 +126,9 @@ void RadarDataAdapter::detach() {
     if (service_ == nullptr) {
         return;
     }
-    // 只断开本适配层建立的连接（receiver == this），不动任何其他订阅者。
-    QObject::disconnect(service_, nullptr, this, nullptr);
+    QObject::disconnect(trackConnection_);
+    QObject::disconnect(statusConnection_);
+    QObject::disconnect(errorConnection_);
     ++generation_;
     service_ = nullptr;
 }

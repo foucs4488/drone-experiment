@@ -4,6 +4,7 @@
 #include "view_types.h"
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
 
 #include <atomic>
@@ -34,7 +35,7 @@ public:
     // 幂等：重复 attach 先 detach；传 nullptr 等价于 detach。
     void attach(radar::network::RadarService *service);
     void detach();
-    bool attached() const { return service_ != nullptr; }
+    bool attached() const;
 
     // 绑定编号：每次 attach/detach 递增。
     // 连接时捕获当时的编号，槽内先核对"捕获编号 == 当前编号"再更新界面，
@@ -60,7 +61,10 @@ private:
     void handleStatus(const protocol::StatusData &data, const radar::network::FrameMeta &meta);
     void handleError(const QString &text);
 
-    radar::network::RadarService *service_ = nullptr;
+    QPointer<radar::network::RadarService> service_;
+    QMetaObject::Connection trackConnection_;
+    QMetaObject::Connection statusConnection_;
+    QMetaObject::Connection errorConnection_;
     quint64 generation_ = 0;
     std::atomic<quint64> lastTrackAtMs_{0};
     std::atomic<quint64> lastStatusAtMs_{0};

@@ -63,10 +63,20 @@ host.shutdown();                               // 幂等、非阻塞、1 s 超�
 约束：
 
 - 槽内只做 O(1) 入队 + `update()`；渲染节流由 GUI 线程的 33 ms 定时器负责
-- 绑定编号由适配层自维护：`attach/detach` 都会递增；解绑前已排队的旧消息在槽内被过滤（契约 T2）
+- 适配层按连接句柄解绑，并用绑定编号过滤解绑前已排队的旧消息（契约 T2）
 - `TrackItem.receivedAtMs` 是 B 的单调时钟，只能算帧龄；界面"最后更新时刻"用 `receivedWallMs`
 - `serviceDown` 每个启停周期恰好发一次；重复 `shutdown()` 共用一次停止确认
-- 进程退出：`app.exec()` 返回后调 `host.waitForFinished(3000)` 兜底，禁止 `terminate()`
+- `serviceStopped` 在 worker 内触发退出，GUI 正常关窗使用异步 `shutdown()`。宿主析构时等待 worker 退出后再销毁线程对象。
+
+### B–D 原生窗口联调
+
+完成根工程构建后，在 Windows 桌面会话运行：
+
+```powershell
+& '<构建目录>\src\ui\adapter_signal_test.exe' --window -platform windows
+```
+
+T3 通过原生窗口关闭事件执行 20 轮，报告末帧到关窗的最长间隔和最慢停止耗时。T4 用本机 UDP 按 50 Hz 发送 3,000 帧，报告接收帧数、窗口绘制更新次数、最后绘制的帧计数和停止耗时。
 
 ## 已知限制
 

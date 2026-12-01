@@ -23,10 +23,9 @@ RadarServiceHost::RadarServiceHost(QObject *parent) : QObject(parent) {
 
 RadarServiceHost::~RadarServiceHost() {
     if (worker_) {
-        if (state_ == State::Running || state_ == State::Stopping) {
-            shutdown();
-        }
-        waitForFinished(3000);
+        shutdown();
+        // 退出确认在 worker 线程内结束事件循环，析构期间无需 GUI 分发消息。
+        worker_->wait();
     }
 }
 
@@ -48,6 +47,7 @@ bool RadarServiceHost::start(const QHostAddress &local, quint16 localPort,
     if (error) {
         error->clear();
     }
+    lastError_.clear();
     local_ = local;
     localPort_ = localPort;
     peer_ = peer;
@@ -61,44 +61,28 @@ void RadarServiceHost::launchWorker() {
     worker_ = new QThread(this);
     workerContext_ = new QObject;
     workerContext_->moveToThread(worker_);
+    auto *const worker = worker_;
+    auto *const context = workerContext_;
 
-    connect(worker_, &QThread::finished, workerContext_, &QObject::deleteLater);
-    connect(worker_, &QThread::started, workerContext_, [this] {
+    connect(worker, &QThread::finished, context, &QObject::deleteLater);
+    connect(worker, &QThread::started, context, [this, worker, context] {
         // 服务必须在 worker 线程内 new：QUdpSocket 是 UdpTransport 的成员，moveToThread 带不走。
-        auto *svc = new radar::network::RadarService(workerContext_);
+        auto *svc = new radar::network::RadarService(context);
         QString err;
         const bool ok = svc->start(local_, localPort_, peer_, peerPort_, &err);
 
-        // 停止确认要尽早挂上：即使随后立刻 shutdown 也能走正常链路。
-        QObject::connect(svc, &radar::network::RadarService::serviceStopped, this, [this] {
-            if (state_ != State::Stopping) {
-                return; // 迟到的确认：忽略
-            }
-            shutdownTimer_.stop();
-            if (worker_) {
-                worker_->quit();
-            }
-        });
-
-        QMetaObject::invokeMethod(this, [this, svc, ok, err] {
-            if (!worker_) {
-                // 宿主在启动完成前就被析构，线程马上退出，svc 随 workerContext 清理。
+        QMetaObject::invokeMethod(this, [this, worker, svc, ok, err] {
+            if (worker_ != worker || state_ != State::Starting) {
                 return;
             }
-            if (ok && state_ == State::Starting) {
+            if (ok) {
                 service_ = svc;
                 state_ = State::Running;
                 emit serviceReady(service_);
-            } else if (ok && state_ == State::Stopping) {
-                // start 期间就收到 shutdown：立刻进入停止链路。
-                service_ = svc;
-                shutdownTimer_.start(1000);
-                QMetaObject::invokeMethod(service_, &radar::network::RadarService::stop,
-                                          Qt::QueuedConnection);
             } else {
                 lastError_ = err;
                 state_ = State::Failed;
-                worker_->quit(); // finished 里统一发 serviceDown
+                worker->quit();
             }
         }, Qt::QueuedConnection);
     });
@@ -108,25 +92,24 @@ void RadarServiceHost::launchWorker() {
 }
 
 void RadarServiceHost::shutdown() {
-    if (state_ == State::Idle || state_ == State::Stopped) {
+    if (state_ != State::Starting && state_ != State::Running) {
         return;
-    }
-    if (state_ == State::Stopping) {
-        return; // 重复请求共用一次确认（契约）
     }
     state_ = State::Stopping;
+    service_ = nullptr;
     shutdownTimer_.start(1000);
-    if (service_ == nullptr) {
-        // 服务尚未就绪：start 完成回调会看到 Stopping 并进入停止链路；
-        // 若线程已经起来但回调还没到，让事件循环继续即可。
-        return;
-    }
-    if (QThread::currentThread() == service_->thread()) {
-        service_->stop();
-    } else {
-        QMetaObject::invokeMethod(service_, &radar::network::RadarService::stop,
-                                  Qt::QueuedConnection);
-    }
+    // started 在 worker 事件循环启动前创建服务，启动期间也可以排队停机。
+    auto *const worker = worker_;
+    auto *const context = workerContext_;
+    QMetaObject::invokeMethod(context, [this, worker, context] {
+        auto *service = context->findChild<radar::network::RadarService *>();
+        Q_ASSERT(service);
+        connect(service, &radar::network::RadarService::serviceStopped, this,
+                [this] { shutdownTimer_.stop(); }, Qt::QueuedConnection);
+        connect(service, &radar::network::RadarService::serviceStopped, context,
+                [worker] { worker->quit(); }, Qt::DirectConnection);
+        service->stop();
+    }, Qt::QueuedConnection);
 }
 
 void RadarServiceHost::finishCycle() {
