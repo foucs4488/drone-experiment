@@ -63,5 +63,8 @@ endif()
 # D adapter requires radar_network to have been declared above.
 add_subdirectory(src/ui)
 
+# C simulation publishing reuses the root protocol, network, and coordinate targets.
+add_subdirectory(src/services)
+
 # A remains a separate offline classroom-fixture experiment.
 add_subdirectory(tools/threat_assessment_check)
