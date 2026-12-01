@@ -1,0 +1,87 @@
+#include "services/simulation_command_responder.h"
+
+namespace drone::services {
+namespace {
+
+constexpr quint16 kStandbyCommandId = 0x1003;
+
+qint8 protocolCode(const drone::CommandResult& result) {
+    return static_cast<qint8>(drone::protocolResultCode(result.status));
+}
+
+}  // namespace
+
+SimulationCommandResponder::SimulationCommandResponder(drone::RadarStateMachine& machine,
+                                                       ResponderConfig config)
+    : machine_(machine), config_(config) {}
+
+CommandFeedback SimulationCommandResponder::handle(const radar::protocol::Frame& frame) {
+    CommandFeedback feedback;
+
+    if (frame.header.messageId != kStandbyCommandId) {
+        return feedback;  // 不处理其他命令
+    }
+    feedback.handled = true;
+
+    QString error;
+    if (!radar::protocol::isSupportedCommand(frame, &error)) {
+        feedback.acks.push_back(-1);
+        return feedback;
+    }
+
+    const drone::RadarCommand command{drone::RadarCommandType::Standby, 0};
+
+    switch (config_.mode) {
+    case AckMode::AckZeroOnly:
+        feedback.acks.push_back(0);
+        break;
+
+    case AckMode::AckFailure:
+        feedback.acks.push_back(-1);
+        break;
+
+    case AckMode::NoAck:
+        break;
+
+    case AckMode::AckSuccess:
+        feedback.executed = true;
+        feedback.result = machine_.execute(command);
+        feedback.acks.push_back(protocolCode(feedback.result));
+        break;
+
+    case AckMode::ZeroThenSuccess:
+        feedback.acks.push_back(0);
+        feedback.executed = true;
+        feedback.result = machine_.execute(command);
+        feedback.acks.push_back(protocolCode(feedback.result));
+        break;
+
+    case AckMode::ZeroThenFailure:
+        feedback.acks.push_back(0);
+        feedback.acks.push_back(-1);
+        break;
+    }
+
+    return feedback;
+}
+
+bool SimulationCommandResponder::handleAndSend(radar::network::RadarService& service,
+                                               const radar::protocol::Frame& frame,
+                                               QString* error) {
+    const CommandFeedback feedback = handle(frame);
+    if (!feedback.handled) {
+        if (error) {
+            *error = QStringLiteral("not a 0x1003 standby command");
+        }
+        return false;
+    }
+
+    for (const qint8 code : feedback.acks) {
+        if (!service.sendAck(kStandbyCommandId, frame.header.sequence, code, error)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+}  // namespace drone::services
