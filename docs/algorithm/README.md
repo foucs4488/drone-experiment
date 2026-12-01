@@ -8,6 +8,7 @@ A编写threat-assessment.md：特征、评分、阈值、实验、基线、局�
 
 | 入口 | 内容 |
 |---|---|
+| [A 工程验收](verification.md) · [环境诊断](../environment/README.md) | 独立一键验收、复产完整性、实测图表与适用范围 |
 | [算法说明](threat-assessment.md) | 特征归一化、完整排名、部分诊断分、可靠性与算法限制 |
 | [接口契约](integration-contract.md) · [数据字典](../data-dictionary.md) | 离线输入输出、CSV 字段、时钟语义与跨模块待确认项 |
 | [实验与复现](experiments.md) | MSVC x64 构建、CTest 验收、两轮基线及参数敏感性结果 |
