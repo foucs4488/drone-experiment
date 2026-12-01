@@ -76,5 +76,14 @@ endif()
 # D adapter requires radar_network to have been declared above.
 add_subdirectory(src/ui)
 
+# E configuration module uses a short build path to stay within MSVC limits.
+add_subdirectory(src/config)
+
+# UDP integration also depends on B's network and fixture targets.
+if(TARGET radar_network AND TARGET radar_config_fixture AND
+   EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/apps/command_center/config/CMakeLists.txt")
+    add_subdirectory(apps/command_center/config)
+endif()
+
 # A remains a separate offline classroom-fixture experiment.
 add_subdirectory(tools/threat_assessment_check)
