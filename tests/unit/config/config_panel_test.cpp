@@ -31,13 +31,23 @@ int main(int argc, char **argv) {
     auto *search = panel.findChild<QPushButton *>(QStringLiteral("searchButton"));
     auto *ip = panel.findChild<QPushButton *>(QStringLiteral("ipButton"));
     auto *status = panel.findChild<QLabel *>(QStringLiteral("statusLabel"));
+    auto *banner = panel.findChild<QLabel *>(QStringLiteral("simulationBanner"));
 
-    if (!expect(standby && search && ip && status, "required controls are missing")
+    if (!expect(standby && search && ip && status && banner,
+                "required controls are missing")
         || !expect(standby->isEnabled(), "standby should start enabled")
         || !expect(!search->isEnabled(), "search must be disabled")
         || !expect(!ip->isEnabled(), "IP configuration must be disabled")
         || !expect(status->text() == QStringLiteral("未发送"),
-                   "initial status should be 未发送")) {
+                   "initial status should be 未发送")
+        || !expect(banner->text().contains(QStringLiteral("未连接真实通信服务")),
+                   "initial banner should identify mock mode")) {
+        return 1;
+    }
+
+    panel.showUdpSimulationMode();
+    if (!expect(banner->text() == QStringLiteral("本机 UDP 仿真"),
+                "UDP simulation banner mismatch")) {
         return 1;
     }
 
