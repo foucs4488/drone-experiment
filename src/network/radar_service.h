@@ -2,7 +2,9 @@
 
 #include "command_manager.h"
 #include "frame_meta.h"
+#include <atomic>
 #include <functional>
+#include <memory>
 
 namespace radar::network {
 // Draft adapter for the simulation endpoints. Application model mapping still
@@ -13,6 +15,7 @@ class RadarService : public QObject {
 public:
     // Create and call the service in the thread that owns its socket and timer.
     explicit RadarService(QObject *parent = nullptr);
+    ~RadarService() override;
     bool bind(const QHostAddress &localAddress, quint16 localPort, QString *error = nullptr);
     bool configurePeer(const QHostAddress &peerAddress, quint16 peerPort, QString *error = nullptr);
     bool start(const QHostAddress &localAddress, quint16 localPort,
@@ -43,6 +46,10 @@ signals:
     void serviceStopped();
 
 private:
+    friend class RadarCommandClient;
+    Q_SIGNAL void standbyUpdated(radar::network::CommandResult result);
+    Q_SIGNAL void commandSessionStopped(quint64 session);
+    void submitStandby(quint64 requestId, quint64 session);
     void receive(const QByteArray &bytes, const QHostAddress &source, quint16 port);
     void reportError(const QString &error);
     void finishDispatch();
@@ -53,7 +60,11 @@ private:
     CommandManager commands_;
     QHostAddress peer_;
     quint16 peerPort_=0;
+    // Odd while ready. Retired epochs distinguish queued requests after a restart.
+    const std::shared_ptr<std::atomic<quint64>> commandSession_ =
+        std::make_shared<std::atomic<quint64>>(0);
     quint64 sessionGeneration_ = 0;
+    quint64 stoppingCommandSession_ = 0;
     int dispatchDepth_ = 0;
     bool stopPending_ = false;
 };
