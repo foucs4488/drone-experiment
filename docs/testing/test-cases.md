@@ -96,7 +96,7 @@ ACK 的界面语义固定如下：
 
 ## 9. 当前执行状态
 
-真实 B 集成和系统验收尚未执行，因此相关详细用例仍为 `Not Run`。E02 本机 Mock 验证结果如下：
+E02 本机 Mock 和真实本机 UDP 集成均已执行；完整系统验收尚未执行。实际验证结果如下：
 
 | 验证项 | 实际结果 | 覆盖范围 |
 |---|---|---|
@@ -105,13 +105,13 @@ ACK 的界面语义固定如下：
 | `config_demo_smoke` | Passed | 模拟服务启动、点击待机和状态切换 |
 | `config_demo_service` | Passed | ACK 0 后成功、失败、仅 ACK 0、无应答、传输错误、重发成功 |
 | `config_panel_scenarios` | Passed | 六种模拟场景从服务贯通到状态文字、按钮和历史表 |
+| `config_udp_ack0` 至 `config_udp_retry-success` | Passed | 六种真实本机 UDP fixture 场景贯通到配置窗口 |
 
-这些结果只证明 E02 的 Mock 控制器和 UI 行为。以下真实系统行为仍未验证：
+这些结果证明 E02 的控制器、UI、B API 适配器和本机 UDP fixture 行为。以下范围仍未验证：
 
-- B `RadarCommandClient::sendStandby()` 的实际排队、worker 和信号；
-- 真实 UDP 首发、重发、ACK 0 后最终结果等待和来源过滤；
-- `radar_config_fixture` 的六种应答场景；
-- 配置窗口关闭、服务停服后的真实资源生命周期。
+- 与 C 的完整雷达仿真程序联调；
+- 真实雷达或正式网络设备；
+- 完整指挥中心中的长期运行和外部验收。
 
 以下用例属于 `Blocked`，不能通过伪造输入或默认值绕过：
 

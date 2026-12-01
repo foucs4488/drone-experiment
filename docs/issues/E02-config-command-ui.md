@@ -14,8 +14,8 @@
 - [x] 实现不依赖 B 的配置控制器和模拟命令服务。
 - [x] 实现待机命令配置窗口及操作历史。
 - [x] 使用 TDD 覆盖 ACK 0/1/-1、重复提交、超时、结果未确认和非法状态。
-- [ ] B 确认接口后实现 `RadarService` 适配器。
-- [ ] 将配置目标接入根 CMake 并执行全量 CTest。
+- [x] B 确认接口后实现 `RadarService` 适配器。
+- [x] 将配置目标接入根 CMake 并执行全量 CTest。
 
 ## 验收
 
@@ -32,5 +32,5 @@
 
 - [x] B-E 已确认 `RadarCommandClient`、`sendStandby()`、`CommandSubmission`、`CommandResult` 和状态语义。
 - [x] 已确认 GUI 线程、排队信号、绑定代数解绑和 `radar_config_ui` 目标名。
-- [x] B 已实现公开头文件、命令入口、结果信号、自动测试和 `radar_config_fixture`，但尚未进入 `develop`。
-- [ ] B 在根 CMake 接入 `radar_config_ui` 并完成真实联调。
+- [x] B 已实现公开头文件、命令入口、结果信号、自动测试和 `radar_config_fixture`，并已通过 PR #30 进入 `develop`。
+- [x] `radar_config_ui` 已接入根 CMake，并完成六种真实本机 UDP 场景联调。

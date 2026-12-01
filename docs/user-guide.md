@@ -2,9 +2,12 @@
 
 ## 1. 当前范围
 
-当前配置程序处于 E02 Mock 阶段，只开放 `0x1003` 待机命令。界面中的黄色标识明确表示“模拟模式：未连接真实通信服务”，不会向真实雷达发送 UDP。
+当前配置程序只开放 `0x1003` 待机命令，提供两种运行方式：
 
-第二版接入 B 的 `RadarCommandClient` 后，界面将显示“本机 UDP 仿真”。在 B 的 API、`radar_config_fixture` 和根 CMake 接入完成前，不宣称真实联调通过。
+- Mock 模式：显示“模拟模式：未连接真实通信服务”，不发送网络数据。
+- 本机 UDP 仿真：显示“本机 UDP 仿真”，通过 B 的 `RadarCommandClient` 与 `radar_config_fixture` 交换真实 UDP 报文。
+
+两种模式都只使用本机回环，不连接真实雷达。
 
 ## 2. 构建与启动
 
@@ -17,6 +20,30 @@ cmake -S apps/command_center/config -B build/config -G Ninja `
   -DBUILD_TESTING=ON
 cmake --build build/config --parallel
 .\build\config\radar_config_demo.exe
+```
+
+本机 UDP 模式需要从根工程构建：
+
+```powershell
+cmake -S . -B build/e02 -G Ninja `
+  -DCMAKE_BUILD_TYPE=Release `
+  -DCMAKE_CXX_COMPILER=cl `
+  -DCMAKE_PREFIX_PATH="E:/APP/miniconda3/envs/drone-experiment/Library" `
+  -DBUILD_TESTING=ON
+cmake --build build/e02 --parallel
+ctest --test-dir build/e02 --output-on-failure
+```
+
+运行前先启动测试端：
+
+```powershell
+.\build\e02\radar_config_fixture.exe --port 42031 --scenario ack0-success
+```
+
+再启动配置程序：
+
+```powershell
+.\build\e02\apps\command_center\config\radar_config_udp_demo.exe --port 42031
 ```
 
 自动测试：
@@ -39,7 +66,7 @@ ctest --test-dir build/config --output-on-failure
 | 传输错误 | 模拟 UDP 发送失败 | 发送错误 |
 | 首次重发成功 | 首发无应答，第一次重发收到 ACK 1 | 执行成功，重发次数 1 |
 
-各场景的重发次数是固定的模拟值，不代表真实网络已经执行重发。
+Mock 模式的重发次数是固定模拟值；本机 UDP 模式使用 B 的真实发送、ACK 关联和重发逻辑。
 
 ## 4. 状态含义
 
@@ -83,7 +110,7 @@ ACK 0 不能显示为“执行成功”。界面按钮在某条命令进入终�
 - 频点配置；
 - 杂波抑制和误差补偿。
 
-这些功能等待协议确认、B 的公共 API 和根 CMake 接入后逐步开放。禁止通过手工构造报文绕过界面禁用。
+这些功能等待协议确认和后续 API 接入后逐步开放。禁止通过手工构造报文绕过界面禁用。
 
 ## 7. 常见问题
 
@@ -105,8 +132,6 @@ ACK 0 只代表雷达收到命令。只有 ACK 1 才显示执行成功；ACK 0 �
 
 ## 8. 当前限制
 
-- 没有连接真实雷达。
-- 没有执行真实 UDP 重发。
-- 没有实现 B 的公开适配器和测试端联调。
-- 没有接入根工程 CMake。
+- 没有连接真实雷达或正式网络设备。
+- 尚未与 C 的完整雷达仿真程序进行系统联调。
 - 搜索、跟踪、位置、IP 等配置仍按协议阻塞处理。
