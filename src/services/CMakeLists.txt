@@ -56,7 +56,8 @@ if(NOT TARGET radar_simulation_core)
     add_library(radar_simulation_core STATIC
         ${CMAKE_CURRENT_SOURCE_DIR}/../simulation/target_motion.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/../simulation/target_lifecycle.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/../simulation/radar_state_machine.cpp)
+        ${CMAKE_CURRENT_SOURCE_DIR}/../simulation/radar_state_machine.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/../simulation/scenario.cpp)
     target_include_directories(radar_simulation_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
     target_link_libraries(radar_simulation_core PUBLIC radar_coordinates)
     if(MSVC)
@@ -77,6 +78,15 @@ add_executable(simulation_radar_fixture
 target_link_libraries(simulation_radar_fixture PRIVATE radar_simulation_command_responder)
 if(MSVC)
     target_compile_options(simulation_radar_fixture PRIVATE /utf-8 /W4)
+endif()
+
+# 持续发送航迹/状态的仿真数据流；供 D 的显示端联调。
+add_executable(simulation_stream
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../tools/simulation_stream/main.cpp)
+target_link_libraries(simulation_stream PRIVATE
+    radar_simulation_adapter radar_simulation_core radar_protocol Qt6::Network)
+if(MSVC)
+    target_compile_options(simulation_stream PRIVATE /utf-8 /W4)
 endif()
 if(MSVC)
     target_compile_options(radar_simulation_adapter PRIVATE /utf-8 /W4)
