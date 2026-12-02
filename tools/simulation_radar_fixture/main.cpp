@@ -21,9 +21,21 @@
 #include <QTimer>
 #include <QUdpSocket>
 
-#include <QDebug>
+#define NOMINMAX
+#include <windows.h>
 
 namespace {
+
+// 直接写 stderr 句柄，避免 Debug CRT 下 stdio 缓冲区为空导致的断言。
+void logLine(const QString& text) {
+    const QByteArray bytes = text.toUtf8() + '\n';
+    HANDLE handle = GetStdHandle(STD_ERROR_HANDLE);
+    if (handle != nullptr && handle != INVALID_HANDLE_VALUE) {
+        DWORD written = 0;
+        WriteFile(handle, bytes.constData(), static_cast<DWORD>(bytes.size()), &written,
+                  nullptr);
+    }
+}
 
 drone::services::AckMode parseMode(const QString& value, bool* ok) {
     *ok = true;
@@ -95,7 +107,7 @@ int main(int argc, char** argv) {
     bool modeOk = false;
     const drone::services::AckMode mode = parseMode(parser.value(modeOption), &modeOk);
     if (!modeOk) {
-        qCritical() << "invalid --ack-mode";
+        logLine(QStringLiteral("invalid --ack-mode"));
         return 1;
     }
 
@@ -115,7 +127,7 @@ int main(int argc, char** argv) {
         machine.execute(drone::RadarCommand{drone::RadarCommandType::Search, 0});
         machine.execute(drone::RadarCommand{drone::RadarCommandType::Track, 1});
     } else if (initialState != QStringLiteral("initializing")) {
-        qCritical() << "invalid --initial-state";
+        logLine(QStringLiteral("invalid --initial-state"));
         return 1;
     }
     drone::services::ResponderConfig config;
@@ -125,7 +137,7 @@ int main(int argc, char** argv) {
     QUdpSocket socket;
     if (!socket.bind(QHostAddress::LocalHost, static_cast<quint16>(port),
                      QAbstractSocket::DontShareAddress)) {
-        qCritical().noquote() << "bind failed:" << socket.errorString();
+        logLine(QStringLiteral("bind failed: %1").arg(socket.errorString()));
         return 1;
     }
     QObject::connect(&socket, &QUdpSocket::readyRead, &app, [&] {
@@ -136,17 +148,29 @@ int main(int argc, char** argv) {
                 continue;
             }
 
+            const int stateBefore = static_cast<int>(machine.state());
+            const quint8 sequence = frame->header.sequence;
             const drone::services::CommandFeedback feedback = responder.handle(*frame);
             const QHostAddress targetAddress = datagram.senderAddress();
             const quint16 targetPort = static_cast<quint16>(datagram.senderPort());
-            const quint8 sequence = frame->header.sequence;
+
+            logLine(QStringLiteral("command 0x1003 seq:%1 state-before:0x%2 executed:%3 acks:%4")
+                        .arg(sequence)
+                        .arg(stateBefore, 0, 16)
+                        .arg(feedback.executed ? QStringLiteral("yes") : QStringLiteral("no"))
+                        .arg(feedback.acks.size()));
 
             for (std::size_t i = 0; i < feedback.acks.size(); ++i) {
                 const qint8 code = feedback.acks[i];
-                const auto send = [&socket, targetAddress, targetPort, sequence, code] {
+                const auto send = [&socket, targetAddress, targetPort, sequence, code,
+                                   &machine] {
                     const QByteArray bytes =
                         radar::protocol::makeAck(0x1003, sequence, code);
                     socket.writeDatagram(bytes, targetAddress, targetPort);
+                    logLine(QStringLiteral("ack seq:%1 result:%2 state-after:0x%3")
+                                .arg(sequence)
+                                .arg(code)
+                                .arg(static_cast<int>(machine.state()), 0, 16));
                 };
                 if (i > 0 && delayMs > 0) {
                     QTimer::singleShot(delayMs, &socket, send);
@@ -157,12 +181,11 @@ int main(int argc, char** argv) {
         }
     });
 
-    qInfo().noquote()
-        << QStringLiteral("listening 127.0.0.1:%1 peer:%2 mode:%3 delay-ms:%4 state:0x%5")
-               .arg(socket.localPort())
-               .arg(peerPort)
-               .arg(parser.value(modeOption))
-               .arg(delayMs)
-               .arg(static_cast<int>(machine.state()), 0, 16);
+    logLine(QStringLiteral("listening 127.0.0.1:%1 peer:%2 mode:%3 delay-ms:%4 state:0x%5")
+                .arg(socket.localPort())
+                .arg(peerPort)
+                .arg(parser.value(modeOption))
+                .arg(delayMs)
+                .arg(static_cast<int>(machine.state()), 0, 16));
     return app.exec();
 }
