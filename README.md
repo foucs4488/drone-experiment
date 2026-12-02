@@ -6,7 +6,7 @@
 
 ![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C) ![Qt](https://img.shields.io/badge/Qt-6.12.0-41CD52) ![Windows](https://img.shields.io/badge/Windows-x64-0078D4) ![Week 1](https://img.shields.io/badge/week%201-integrated%20on%20develop-3973ac) ![Local CTest](https://img.shields.io/badge/local%20CTest-25%2F25-2c8257)
 
-[快速开始](#快速开始) · [本周成果](#第一周成果) · [界面展示](#界面展示) · [验收报告](docs/weekly-reports/2026-11-24-integration-report.md) · [成员报告索引](docs/weekly-reports/README.md) · [开发流程](docs/development-workflow.md)
+[快速开始](#快速开始) · [成员 A 验收](#成员-a-环境与离线实验工程验收) · [本周成果](#第一周成果) · [界面展示](#界面展示) · [验收报告](docs/weekly-reports/2026-11-24-integration-report.md) · [成员报告索引](docs/weekly-reports/README.md) · [开发流程](docs/development-workflow.md)
 
 ## 快速开始
 
@@ -31,6 +31,26 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_w
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_week1.ps1 -Module Env -ShowWindow
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_week1.ps1 -Module D -ShowWindow
 ```
+
+## 成员 A 环境与离线实验工程验收
+
+本功能分支交付 A1 工具链诊断与 A2 既有离线课堂实验的复现入口。新入口独立配置 Qt 自检与 C++17 实验，生成逐次日志、CTest 结果、CSV 哈希、文件一致性核验及统计图。所用环境为 Windows x64、VS 2022 MSVC、Windows SDK、Qt 6.12.0、CMake 和 CTest 4.4.5、Ninja 1.13.2。[安装、自检与排错](docs/environment/README.md)
+
+在 Windows PowerShell 5.1 中进入本功能分支的仓库根目录运行。需要 Windows 桌面的模式会自动关闭 Qt 自检窗口。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_a.ps1 -Module All
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_a.ps1 -Module Env
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_a.ps1 -Module A2
+```
+
+成功时退出码为 `0`，打印对应的 `PASS All`、`PASS Env` 或 `PASS A2`。每次运行输出到 `build/a-verification/runs/<本次运行>/`。先看 `summary.md`，需要核验版本、退出码、哈希和逐轮结果时打开 `manifest.json`。A2 的两份复产目录为 `repeat-1/` 和 `repeat-2/`。[验收入口和证据字段](docs/algorithm/verification.md)
+
+2026-12-01 在 `e780598` 实测，Qt 自检通过，独立 A2 的 18 项 CTest 连续三轮全部通过，共 54 次执行，失败、跳过和未运行均为 0。两次复产各生成 219 行明细、31 行汇总和 219 行对照。三个文件分别与历史第二轮逐字节匹配，复产间也逐字节匹配。根工程现有验收入口另行通过 26 项 CTest 四轮回归。[本机汇总](docs/algorithm/evidence/2026-12-01/summary.md) · [清单](docs/algorithm/evidence/2026-12-01/manifest.json)
+
+![本机 All 验收的 CTest 结果、两次 CSV 行数及文件一致性统计](docs/algorithm/evidence/2026-12-01/statistics.svg)
+
+五人环境登记中 A 本机为 `PASS`，B 至 E 为 `NOT_RUN`，待各人提交日志。本轮 A2 使用已有离线合成样例，正式 `TargetTrack` 适配、实时数据接入、候选特征和正式排序研究、B/C/D 联调和分组/决策消费仍待课程任务验收。[五人环境登记](docs/environment/member-verification.md) · [历史实验](docs/algorithm/experiments.md) · [接口待确认项](docs/algorithm/integration-contract.md)
 
 ## 第一周成果
 

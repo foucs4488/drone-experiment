@@ -1,0 +1,490 @@
+{
+    "schema":  1,
+    "runId":  "20261201-170741-All-3411d9bc",
+    "startedAt":  "2026-12-01T17:07:41.5897938+08:00",
+    "finishedAt":  "2026-12-01T17:10:13.4820798+08:00",
+    "module":  "All",
+    "commit":  "e780598b2eed533df28c434240e6330b18e0efbc",
+    "dirty":  false,
+    "tools":  {
+                  "os":  "10.0.26200.0",
+                  "architecture":  "AMD64",
+                  "powershell":  "5.1.26100.9818",
+                  "conda":  "conda 26.9.4",
+                  "condaAlreadyActive":  false,
+                  "visualStudio":  "17.11.35327.3",
+                  "msvc":  "19.41.34123.0",
+                  "windowsSdk":  "10.0.22621.0",
+                  "cmake":  "cmake version 4.4.5",
+                  "ctest":  "ctest version 4.4.5",
+                  "ninja":  "1.13.2",
+                  "consoleCodePage":  65001,
+                  "qtPackage":  "6.12.0",
+                  "qtBuild":  "pl5321h14eea68_3",
+                  "qtRuntime":  "Qt 6.12.0 | x86_64 | platform=windows | exposed=yes | PASS"
+              },
+    "stages":  {
+                   "preflight":  "PASS",
+                   "toolchain":  "PASS",
+                   "qt":  "PASS",
+                   "window":  "NOT_APPLICABLE",
+                   "a2Build":  "PASS",
+                   "a2CTest":  "PASS",
+                   "artifacts":  "PASS"
+               },
+    "ctest":  {
+                  "registered":  [
+                                     "a2.scoring",
+                                     "a2.sorting",
+                                     "a2.distances",
+                                     "a2.speeds",
+                                     "a2.invalid_values",
+                                     "a2.references",
+                                     "a2.config",
+                                     "a2.reliability",
+                                     "a2.time",
+                                     "a2.duplicate",
+                                     "a2.empty",
+                                     "a2.large",
+                                     "a2.closing_disabled",
+                                     "a2.partial_features",
+                                     "a2.mixed_batch",
+                                     "a2.reliability_batch",
+                                     "a2.negative_evaluation_time",
+                                     "a2.invalid_batch"
+                                 ],
+                  "rounds":  [
+                                 {
+                                     "round":  1,
+                                     "exitCode":  0,
+                                     "pass":  18,
+                                     "fail":  0,
+                                     "skip":  0,
+                                     "notRun":  0
+                                 },
+                                 {
+                                     "round":  2,
+                                     "exitCode":  0,
+                                     "pass":  18,
+                                     "fail":  0,
+                                     "skip":  0,
+                                     "notRun":  0
+                                 },
+                                 {
+                                     "round":  3,
+                                     "exitCode":  0,
+                                     "pass":  18,
+                                     "fail":  0,
+                                     "skip":  0,
+                                     "notRun":  0
+                                 }
+                             ]
+              },
+    "inputSources":  [
+                         {
+                             "file":  "environment.yml",
+                             "sha256":  "9f456c0e5b35ed5a0e32ab8d31ab1eab278cb938faedc6ed713185586ee3491a"
+                         },
+                         {
+                             "file":  "tools/qt_env_check/CMakeLists.txt",
+                             "sha256":  "0279d83429de26e3e40c73594ba8d8b6b2a1daf9c5132ee0a121c9be33f1b9f3"
+                         },
+                         {
+                             "file":  "tools/qt_env_check/main.cpp",
+                             "sha256":  "48e722d0f3ccdab524983900d87c702afeeb6625b1eeaaed98a44f1ad10c8fc7"
+                         },
+                         {
+                             "file":  "src/decision/monitoring_demo.h",
+                             "sha256":  "cc470efa8e751a43f2ae55917e5640948060646932f3aebca2d720a40b295a98"
+                         },
+                         {
+                             "file":  "src/decision/monitoring_demo.cpp",
+                             "sha256":  "ad769d678eac660b06dee6d67369b29b12eb8adf163a073437b380dcf8a3212b"
+                         },
+                         {
+                             "file":  "tests/unit/decision/test_monitoring_demo.cpp",
+                             "sha256":  "06ae49b02c47f1858c4442da78433d76790ac62eefa0f66358281461105e06d4"
+                         },
+                         {
+                             "file":  "tools/threat_assessment_check/CMakeLists.txt",
+                             "sha256":  "008652c3d6b90328240853998bcfd5afc1f7eebc95dc2b18bd6ed324c46335e0"
+                         },
+                         {
+                             "file":  "tools/threat_assessment_check/main.cpp",
+                             "sha256":  "1c6b6fb265b8ff92773d93b31ef1e1635b48629fdd16141460075a044c7b4a55"
+                         },
+                         {
+                             "file":  "tools/threat_assessment_check/compare_rounds.ps1",
+                             "sha256":  "1912669f836d0bf95fcf964ab2e9fb285661696a102b2f83aa837ff79ed8e5fd"
+                         }
+                     ],
+    "history":  [
+                    {
+                        "file":  "docs/algorithm/results/scores.csv",
+                        "gitBlob":  "5a153b7b6759a901f00efd37cf8c2fb4603d2345",
+                        "bytes":  40905,
+                        "sha256":  "aa82230caba03c2ff6c2a973dd9920a8fec6cd3799c6a5961d59fa17e90f2d04",
+                        "rows":  219,
+                        "columns":  29,
+                        "emptyCells":  763,
+                        "recordsWithEmptyCells":  191
+                    },
+                    {
+                        "file":  "docs/algorithm/results/summary.csv",
+                        "gitBlob":  "17a96e5057e62368454e529cbeff019fe446c03a",
+                        "bytes":  3084,
+                        "sha256":  "27f7d4722872bca9591805cfc83a037fc8c8694273033d4c3827c914e00d49d5",
+                        "rows":  31,
+                        "columns":  24,
+                        "emptyCells":  3,
+                        "recordsWithEmptyCells":  1
+                    },
+                    {
+                        "file":  "docs/algorithm/results/round-2/scores.csv",
+                        "gitBlob":  "2a623fe0be84e132ae11cad745997d19b7429044",
+                        "bytes":  69082,
+                        "sha256":  "69301e53e097b43e2e5d71af623c4e30d0515e4fb80ef3106247374abbf3892f",
+                        "rows":  219,
+                        "columns":  37,
+                        "emptyCells":  1011,
+                        "recordsWithEmptyCells":  219
+                    },
+                    {
+                        "file":  "docs/algorithm/results/round-2/summary.csv",
+                        "gitBlob":  "79331702ea5ea7627b131656889d95891498b043",
+                        "bytes":  5125,
+                        "sha256":  "17a3f2376af872123d9eed71769f85b9c7d0df634a903fb9aa9934933d0a853a",
+                        "rows":  31,
+                        "columns":  29,
+                        "emptyCells":  18,
+                        "recordsWithEmptyCells":  12
+                    },
+                    {
+                        "file":  "docs/algorithm/results/round-2/comparison.csv",
+                        "gitBlob":  "c36a4bc715023c0659e5f68a80eb66263f8bd3a6",
+                        "bytes":  34810,
+                        "sha256":  "a9e31a981ee9030d8f8f03cfb36f255bdc3682e62823b6689a185dfd95ea84d2",
+                        "rows":  219,
+                        "columns":  16,
+                        "emptyCells":  528,
+                        "recordsWithEmptyCells":  219
+                    }
+                ],
+    "outputs":  [
+                    {
+                        "file":  "repeat-1/scores.csv",
+                        "gitBlob":  "",
+                        "bytes":  69082,
+                        "sha256":  "69301e53e097b43e2e5d71af623c4e30d0515e4fb80ef3106247374abbf3892f",
+                        "rows":  219,
+                        "columns":  37,
+                        "emptyCells":  1011,
+                        "recordsWithEmptyCells":  219
+                    },
+                    {
+                        "file":  "repeat-1/summary.csv",
+                        "gitBlob":  "",
+                        "bytes":  5125,
+                        "sha256":  "17a3f2376af872123d9eed71769f85b9c7d0df634a903fb9aa9934933d0a853a",
+                        "rows":  31,
+                        "columns":  29,
+                        "emptyCells":  18,
+                        "recordsWithEmptyCells":  12
+                    },
+                    {
+                        "file":  "repeat-1/comparison.csv",
+                        "gitBlob":  "",
+                        "bytes":  34810,
+                        "sha256":  "a9e31a981ee9030d8f8f03cfb36f255bdc3682e62823b6689a185dfd95ea84d2",
+                        "rows":  219,
+                        "columns":  16,
+                        "emptyCells":  528,
+                        "recordsWithEmptyCells":  219
+                    },
+                    {
+                        "file":  "repeat-2/scores.csv",
+                        "gitBlob":  "",
+                        "bytes":  69082,
+                        "sha256":  "69301e53e097b43e2e5d71af623c4e30d0515e4fb80ef3106247374abbf3892f",
+                        "rows":  219,
+                        "columns":  37,
+                        "emptyCells":  1011,
+                        "recordsWithEmptyCells":  219
+                    },
+                    {
+                        "file":  "repeat-2/summary.csv",
+                        "gitBlob":  "",
+                        "bytes":  5125,
+                        "sha256":  "17a3f2376af872123d9eed71769f85b9c7d0df634a903fb9aa9934933d0a853a",
+                        "rows":  31,
+                        "columns":  29,
+                        "emptyCells":  18,
+                        "recordsWithEmptyCells":  12
+                    },
+                    {
+                        "file":  "repeat-2/comparison.csv",
+                        "gitBlob":  "",
+                        "bytes":  34810,
+                        "sha256":  "a9e31a981ee9030d8f8f03cfb36f255bdc3682e62823b6689a185dfd95ea84d2",
+                        "rows":  219,
+                        "columns":  16,
+                        "emptyCells":  528,
+                        "recordsWithEmptyCells":  219
+                    }
+                ],
+    "comparisons":  [
+                        {
+                            "pair":  "history",
+                            "file":  "repeat-1/scores.csv",
+                            "result":  "BYTE_IDENTICAL"
+                        },
+                        {
+                            "pair":  "history",
+                            "file":  "repeat-1/summary.csv",
+                            "result":  "BYTE_IDENTICAL"
+                        },
+                        {
+                            "pair":  "history",
+                            "file":  "repeat-1/comparison.csv",
+                            "result":  "BYTE_IDENTICAL"
+                        },
+                        {
+                            "pair":  "history",
+                            "file":  "repeat-2/scores.csv",
+                            "result":  "BYTE_IDENTICAL"
+                        },
+                        {
+                            "pair":  "repeats",
+                            "file":  "scores.csv",
+                            "result":  "BYTE_IDENTICAL"
+                        },
+                        {
+                            "pair":  "history",
+                            "file":  "repeat-2/summary.csv",
+                            "result":  "BYTE_IDENTICAL"
+                        },
+                        {
+                            "pair":  "repeats",
+                            "file":  "summary.csv",
+                            "result":  "BYTE_IDENTICAL"
+                        },
+                        {
+                            "pair":  "history",
+                            "file":  "repeat-2/comparison.csv",
+                            "result":  "BYTE_IDENTICAL"
+                        },
+                        {
+                            "pair":  "repeats",
+                            "file":  "comparison.csv",
+                            "result":  "BYTE_IDENTICAL"
+                        }
+                    ],
+    "commands":  [
+                     {
+                         "name":  "git-head",
+                         "command":  "\"C:\\Program Files\\Git\\cmd\\git.exe\" rev-parse HEAD",
+                         "log":  "git-head.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "git-status",
+                         "command":  "\"C:\\Program Files\\Git\\cmd\\git.exe\" status --porcelain",
+                         "log":  "git-status.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "conda-version",
+                         "command":  "\u003cconda.exe\u003e --version",
+                         "log":  "conda-version.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "conda-envs",
+                         "command":  "\u003cconda.exe\u003e env list --json",
+                         "log":  "conda-envs.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "conda-activate",
+                         "command":  "\u003cconda.exe\u003e shell.powershell activate \u003cenv\u003e",
+                         "log":  "conda-activate.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "vswhere",
+                         "command":  "\"C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe\" -latest -version [17.0,18.0) -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -format json -utf8",
+                         "log":  "vswhere.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "vcvars64",
+                         "command":  "cmd.exe -\u003e \u003cvs\u003e/VC/Auxiliary/Build/vcvars64.bat",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "cmake-version",
+                         "command":  "\u003cenv\u003e\\Library\\bin\\cmake.exe --version",
+                         "log":  "cmake-version.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "ctest-version",
+                         "command":  "\u003cenv\u003e\\Library\\bin\\ctest.exe --version",
+                         "log":  "ctest-version.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "ninja-version",
+                         "command":  "\u003cenv\u003e\\Library\\bin\\ninja.exe --version",
+                         "log":  "ninja-version.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "qt_env_check-configure",
+                         "command":  "\u003cenv\u003e\\Library\\bin\\cmake.exe -S \u003crepo\u003e\\tools\\qt_env_check -B \u003crepo\u003e\\build\\a-verification\\runs\\20261201-170741-All-3411d9bc\\qt-build -G Ninja -DCMAKE_BUILD_TYPE=Release \"-DCMAKE_CXX_COMPILER:FILEPATH=\u003cvs\u003e\\VC\\Tools\\MSVC\\14.41.34120\\bin\\Hostx64\\x64\\cl.exe\" -DCMAKE_MAKE_PROGRAM:FILEPATH=\u003cenv\u003e\\Library\\bin\\ninja.exe -DQt6_DIR:PATH=\u003cenv\u003e\\Library\\lib\\cmake\\Qt6 -DCMAKE_PREFIX_PATH:PATH=\u003cenv\u003e/Library",
+                         "log":  "qt_env_check-configure.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "qt_env_check-build",
+                         "command":  "\u003cenv\u003e\\Library\\bin\\cmake.exe --build \u003crepo\u003e\\build\\a-verification\\runs\\20261201-170741-All-3411d9bc\\qt-build --parallel 4",
+                         "log":  "qt_env_check-build.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "qt-check",
+                         "command":  "\u003crepo\u003e\\build\\a-verification\\runs\\20261201-170741-All-3411d9bc\\qt-build\\qt_env_check.exe --check -platform windows",
+                         "log":  "qt-check.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "threat_assessment_check-configure",
+                         "command":  "\u003cenv\u003e\\Library\\bin\\cmake.exe -S \u003crepo\u003e\\tools\\threat_assessment_check -B \u003crepo\u003e\\build\\a-verification\\runs\\20261201-170741-All-3411d9bc\\a2-build -G Ninja -DCMAKE_BUILD_TYPE=Release \"-DCMAKE_CXX_COMPILER:FILEPATH=\u003cvs\u003e\\VC\\Tools\\MSVC\\14.41.34120\\bin\\Hostx64\\x64\\cl.exe\" -DCMAKE_MAKE_PROGRAM:FILEPATH=\u003cenv\u003e\\Library\\bin\\ninja.exe -DBUILD_TESTING=ON",
+                         "log":  "threat_assessment_check-configure.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "threat_assessment_check-build",
+                         "command":  "\u003cenv\u003e\\Library\\bin\\cmake.exe --build \u003crepo\u003e\\build\\a-verification\\runs\\20261201-170741-All-3411d9bc\\a2-build --parallel 4",
+                         "log":  "threat_assessment_check-build.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "ctest-list",
+                         "command":  "\u003cenv\u003e\\Library\\bin\\ctest.exe --test-dir \u003crepo\u003e\\build\\a-verification\\runs\\20261201-170741-All-3411d9bc\\a2-build -N",
+                         "log":  "ctest-list.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "ctest-round-1",
+                         "command":  "\u003cenv\u003e\\Library\\bin\\ctest.exe --test-dir \u003crepo\u003e\\build\\a-verification\\runs\\20261201-170741-All-3411d9bc\\a2-build --no-tests=error --timeout 60 --output-on-failure --output-junit \u003crepo\u003e\\build\\a-verification\\runs\\20261201-170741-All-3411d9bc\\ctest-round-1.xml",
+                         "log":  "ctest-round-1.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "ctest-round-2",
+                         "command":  "\u003cenv\u003e\\Library\\bin\\ctest.exe --test-dir \u003crepo\u003e\\build\\a-verification\\runs\\20261201-170741-All-3411d9bc\\a2-build --no-tests=error --timeout 60 --output-on-failure --output-junit \u003crepo\u003e\\build\\a-verification\\runs\\20261201-170741-All-3411d9bc\\ctest-round-2.xml",
+                         "log":  "ctest-round-2.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "ctest-round-3",
+                         "command":  "\u003cenv\u003e\\Library\\bin\\ctest.exe --test-dir \u003crepo\u003e\\build\\a-verification\\runs\\20261201-170741-All-3411d9bc\\a2-build --no-tests=error --timeout 60 --output-on-failure --output-junit \u003crepo\u003e\\build\\a-verification\\runs\\20261201-170741-All-3411d9bc\\ctest-round-3.xml",
+                         "log":  "ctest-round-3.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "history-blob-1",
+                         "command":  "\"C:\\Program Files\\Git\\cmd\\git.exe\" rev-parse HEAD:docs/algorithm/results/scores.csv",
+                         "log":  "history-blob-1.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "history-blob-2",
+                         "command":  "\"C:\\Program Files\\Git\\cmd\\git.exe\" rev-parse HEAD:docs/algorithm/results/summary.csv",
+                         "log":  "history-blob-2.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "history-blob-3",
+                         "command":  "\"C:\\Program Files\\Git\\cmd\\git.exe\" rev-parse HEAD:docs/algorithm/results/round-2/scores.csv",
+                         "log":  "history-blob-3.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "history-blob-4",
+                         "command":  "\"C:\\Program Files\\Git\\cmd\\git.exe\" rev-parse HEAD:docs/algorithm/results/round-2/summary.csv",
+                         "log":  "history-blob-4.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "history-blob-5",
+                         "command":  "\"C:\\Program Files\\Git\\cmd\\git.exe\" rev-parse HEAD:docs/algorithm/results/round-2/comparison.csv",
+                         "log":  "history-blob-5.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "history-diff",
+                         "command":  "\"C:\\Program Files\\Git\\cmd\\git.exe\" diff --quiet HEAD -- docs/algorithm/results",
+                         "log":  "history-diff.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "experiment-1",
+                         "command":  "\u003crepo\u003e\\build\\a-verification\\runs\\20261201-170741-All-3411d9bc\\a2-build\\a2_experiments.exe \u003crepo\u003e\\build\\a-verification\\runs\\20261201-170741-All-3411d9bc\\repeat-1-incomplete",
+                         "log":  "experiment-1.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "comparison-1",
+                         "command":  "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File \u003crepo\u003e\\tools\\threat_assessment_check\\compare_rounds.ps1 -RoundOneScores \u003crepo\u003e\\docs\\algorithm\\results\\scores.csv -RoundTwoScores \u003crepo\u003e\\build\\a-verification\\runs\\20261201-170741-All-3411d9bc\\repeat-1-incomplete\\scores.csv -OutputCsv \u003crepo\u003e\\build\\a-verification\\runs\\20261201-170741-All-3411d9bc\\repeat-1-incomplete\\comparison.csv",
+                         "log":  "comparison-1.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "experiment-2",
+                         "command":  "\u003crepo\u003e\\build\\a-verification\\runs\\20261201-170741-All-3411d9bc\\a2-build\\a2_experiments.exe \u003crepo\u003e\\build\\a-verification\\runs\\20261201-170741-All-3411d9bc\\repeat-2-incomplete",
+                         "log":  "experiment-2.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     },
+                     {
+                         "name":  "comparison-2",
+                         "command":  "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File \u003crepo\u003e\\tools\\threat_assessment_check\\compare_rounds.ps1 -RoundOneScores \u003crepo\u003e\\docs\\algorithm\\results\\scores.csv -RoundTwoScores \u003crepo\u003e\\build\\a-verification\\runs\\20261201-170741-All-3411d9bc\\repeat-2-incomplete\\scores.csv -OutputCsv \u003crepo\u003e\\build\\a-verification\\runs\\20261201-170741-All-3411d9bc\\repeat-2-incomplete\\comparison.csv",
+                         "log":  "comparison-2.log",
+                         "exitCode":  0,
+                         "state":  "PASS"
+                     }
+                 ],
+    "errors":  [
+
+               ],
+    "exitCode":  0
+}
