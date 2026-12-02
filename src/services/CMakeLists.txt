@@ -70,6 +70,14 @@ target_link_libraries(radar_simulation_command_responder PUBLIC
 if(MSVC)
     target_compile_options(radar_simulation_command_responder PRIVATE /utf-8 /W4)
 endif()
+
+# E02 联调用的仿真雷达命令端；由根工程 add_subdirectory(src/services) 构建。
+add_executable(simulation_radar_fixture
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../tools/simulation_radar_fixture/main.cpp)
+target_link_libraries(simulation_radar_fixture PRIVATE radar_simulation_command_responder)
+if(MSVC)
+    target_compile_options(simulation_radar_fixture PRIVATE /utf-8 /W4)
+endif()
 if(MSVC)
     target_compile_options(radar_simulation_adapter PRIVATE /utf-8 /W4)
 endif()

@@ -1,5 +1,7 @@
 #include "services/simulation_command_responder.h"
 
+#include <QThread>
+
 namespace drone::services {
 namespace {
 
@@ -76,8 +78,11 @@ bool SimulationCommandResponder::handleAndSend(radar::network::RadarService& ser
         return false;
     }
 
-    for (const qint8 code : feedback.acks) {
-        if (!service.sendAck(kStandbyCommandId, frame.header.sequence, code, error)) {
+    for (std::size_t i = 0; i < feedback.acks.size(); ++i) {
+        if (i > 0 && config_.finalAckDelayMs > 0) {
+            QThread::msleep(static_cast<unsigned long>(config_.finalAckDelayMs));
+        }
+        if (!service.sendAck(kStandbyCommandId, frame.header.sequence, feedback.acks[i], error)) {
             return false;
         }
     }

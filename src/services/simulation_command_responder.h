@@ -31,6 +31,10 @@ enum class AckMode {
 
 struct ResponderConfig {
     AckMode mode = AckMode::AckSuccess;
+    // 演示用：第一条 ACK 与最终 ACK 之间的延时。默认 0，表示立即发送。
+    // 非 0 时会阻塞调用线程（RadarService 所在线程），仅用于肉眼观察，
+    // 不建议在生产/高频场景使用。
+    int finalAckDelayMs = 0;
 };
 
 struct CommandFeedback {
