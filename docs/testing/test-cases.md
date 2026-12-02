@@ -105,6 +105,7 @@ E02 本机 Mock 和真实本机 UDP 集成均已执行；完整系统验收尚�
 | `config_demo_smoke` | Passed | 模拟服务启动、点击待机和状态切换 |
 | `config_demo_service` | Passed | ACK 0 后成功、失败、仅 ACK 0、无应答、传输错误、重发成功 |
 | `config_panel_scenarios` | Passed | 六种模拟场景从服务贯通到状态文字、按钮和历史表 |
+| `config_udp_local_port` | Passed | 固定本地 UDP 端口启动，并输出实际本地端口 |
 | `config_udp_ack0` 至 `config_udp_retry-success` | Passed | 六种真实本机 UDP fixture 场景贯通到配置窗口 |
 
 这些结果证明 E02 的控制器、UI、B API 适配器和本机 UDP fixture 行为。以下范围仍未验证：
