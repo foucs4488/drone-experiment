@@ -3,7 +3,7 @@
 本文面向 E02 配置程序联调，说明 C 侧对 0x1003 待机命令的状态行为、
 ACK 模式与测试证据。协议未规定的部分标注为「团队假设」或「待确认」。
 
-整合分支另将 `0x1004` 搜索接入同一响应器与客户端。两种命令均沿用六种应答逻辑，`RadarSimulator` 将常用方式对应到 `--ack` 参数。文中的表格保留原待机行为。场景结束后，新搜索命令在本机仿真返回失败，重启仿真可加载场景。
+整合分支另将 `0x1004` 搜索接入同一响应器与客户端。两种命令均沿用应答逻辑，`RadarSimulator` 将常用方式对应到 `--ack` 参数。文中的表格保留原待机行为。场景结束后，新搜索命令在本机仿真返回失败，重启仿真可加载场景。
 
 相关代码：
 
@@ -49,7 +49,7 @@ ACK 模式与测试证据。协议未规定的部分标注为「团队假设」�
 
 ## 2. ACK 模式
 
-`SimulationCommandResponder` 支持 6 种模式，供 E02 复现不同联调场景。
+`SimulationCommandResponder` 支持 7 种模式，供 E02 复现不同联调场景。
 
 | 模式 | ACK 序列 | 是否执行状态机 | 用途 |
 |---|---|---|---|
@@ -58,6 +58,7 @@ ACK 模式与测试证据。协议未规定的部分标注为「团队假设」�
 | `AckFailure` | `-1` | 否 | 强制失败演示 |
 | `ZeroThenSuccess` | `0` → `1/-1` | 是 | 收到后执行完成 |
 | `ZeroThenFailure` | `0` → `-1` | 否 | 收到但执行失败 |
+| `RetrySuccess` | 首次无，重发后 `1/-1` | 重发时执行 | 重发一次后成功 |
 | `NoAck` | 无 | 否 | 超时/重发测试 |
 
 - `AckSuccess` / `ZeroThenSuccess` 的第二个值由状态机决定：
@@ -100,11 +101,32 @@ service.onCommand = [&](const radar::protocol::Frame& frame) {
 
 这样避免 C 重复实现 B 的 UDP 测试端，也避免 B 猜状态机行为。
 
-### 2.3 测试证据
+### 2.3 仿真端启动参数
+
+`tools/simulation_radar_fixture` 提供可直接启动的本机 UDP 仿真端。
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `--port` | `0` | 仿真端本地端口；0 自动分配并打印 |
+| `--peer-port` | `0` | 兼容旧启动脚本；ACK 直接发回命令来源端口 |
+| `--ack-mode` | `success` | 见 2 节模式表，含 `retry-success` |
+| `--ack-delay-ms` | `0` | 第一条与最终 ACK 的延时；仅演示用 |
+| `--initial-state` | `standby` | `initializing` / `standby` / `search` / `tracking` |
+
+示例：
+
+```bat
+simulation_radar_fixture --port 16280 --peer-port 16281 ^
+  --ack-mode retry-success --initial-state search
+```
+
+`--ack-delay-ms` 非 0 时，仿真端用定时器延后发送终态 ACK，服务停止会取消该定时器。
+
+### 2.4 测试证据
 
 `tests/unit/services/simulation_command_responder_test.cpp`：
 
-- 非 0x1003 不处理
+- 处理 0x1003 和 0x1004，其他命令保持未接入
 - `AckSuccess` 正常 / 初始化拒绝
 - `AckZeroOnly` 不改变状态
 - `AckFailure` 不执行
@@ -121,9 +143,11 @@ service.onCommand = [&](const radar::protocol::Frame& frame) {
 | E02 要求 | C 侧实现 | 证据 |
 |---|---|---|
 | C-1 状态行为 | 第 1 节转换表 | 状态机 39 checks |
-| C-2 ACK 0/1/-1 可控 | 第 2 节六种模式 | responder 30 checks |
+| C-2 ACK 0/1/-1 可控 | 第 2 节七种模式 | responder 单测 |
 | C-2 收到但不执行 | `AckZeroOnly` | 测试：状态保持 Search |
 | C-2 收到后执行完成 | `ZeroThenSuccess` | 测试：`[0, 1]` + 状态待机 |
+| 重发一次后成功 | `RetrySuccess` | 测试：首次无 ACK，重发后 `[1]` |
+| 搜索/跟踪转待机 | `--initial-state search/tracking` | 测试：ACK `1`，转待机 |
 | C-3 接口文档 | 本文 | — |
 
 ---

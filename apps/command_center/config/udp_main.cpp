@@ -28,12 +28,12 @@ using radar::network::RadarService;
 
 class LocalRadar {
 public:
-    bool start(quint16 port, bool checking) {
+    bool start(quint16 peerPort, quint16 localPort, bool checking) {
         auto *context = new QObject;
         context->moveToThread(&worker_);
         QObject::connect(&worker_, &QThread::finished, context, &QObject::deleteLater);
         QObject::connect(&worker_, &QThread::started, context,
-                         [this, context, port, checking] {
+                         [this, context, peerPort, localPort, checking] {
             service_ = new RadarService(context);
             QObject::connect(service_, &RadarService::serviceStopped,
                              &worker_, &QThread::quit, Qt::DirectConnection);
@@ -41,7 +41,9 @@ public:
                 service_->setRetryPolicy(300, 3);
             }
             const QHostAddress loopback(QHostAddress::LocalHost);
-            started_ = service_->start(loopback, 0, loopback, port, &error_);
+            started_ = service_->start(loopback, localPort, loopback, peerPort,
+                                       &error_);
+            assignedLocalPort_ = service_->localPort();
             ready_.release();
         });
         worker_.start();
@@ -65,11 +67,15 @@ public:
     }
 
     RadarService *service() const { return service_; }
+    quint16 localPort() const {
+        return assignedLocalPort_;
+    }
     QString error() const {
         return initialized_ ? error_ : QStringLiteral("启动本机 UDP 超时");
     }
 
 private:
+    quint16 assignedLocalPort_ = 0;
     QSemaphore ready_;
     QThread worker_;
     RadarService *service_ = nullptr;
@@ -205,18 +211,28 @@ int main(int argc, char **argv) {
     const QCommandLineOption portOption(
         QStringLiteral("port"), QStringLiteral("Local fixture destination port"),
         QStringLiteral("port"), QStringLiteral("42031"));
+    const QCommandLineOption localPortOption(
+        QStringLiteral("local-port"),
+        QStringLiteral("Configuration endpoint local port; 0 chooses a free port"),
+        QStringLiteral("local-port"), QStringLiteral("0"));
     const QCommandLineOption checkOption(
         QStringLiteral("check"), QStringLiteral("Run an offscreen panel check"),
         QStringLiteral("scenario"));
     const QCommandLineOption fixtureOption(
         QStringLiteral("fixture"), QStringLiteral("Fixture executable used for --check"),
         QStringLiteral("path"));
-    parser.addOptions({portOption, checkOption, fixtureOption});
+    const QCommandLineOption verifyPortsOption(
+        QStringLiteral("verify-ports"),
+        QStringLiteral("Validate that local and peer ports are distinct and nonzero"));
+    parser.addOptions({portOption, localPortOption, checkOption, fixtureOption,
+                       verifyPortsOption});
     parser.process(app);
 
     Fixture fixture;
     bool validPort = false;
     auto port = parser.value(portOption).toUShort(&validPort);
+    bool validLocalPort = false;
+    const auto localPort = parser.value(localPortOption).toUShort(&validLocalPort);
     const bool checking = parser.isSet(checkOption);
     const auto scenario = parser.value(checkOption);
     const auto expected = expectation(scenario);
@@ -226,14 +242,22 @@ int main(int argc, char **argv) {
     } else if (checking || parser.isSet(fixtureOption)) {
         validPort = false;
     }
-    if (!validPort || port == 0 || !parser.positionalArguments().isEmpty()) {
+    if (!validPort || port == 0 || !validLocalPort
+        || !parser.positionalArguments().isEmpty()) {
         std::cerr << "Invalid UDP configuration. Use --help.\n";
         return 2;
     }
 
     LocalRadar radar;
-    if (!radar.start(port, checking)) {
+    if (!radar.start(port, localPort, checking)) {
         std::cerr << radar.error().toUtf8().constData() << '\n';
+        return 1;
+    }
+    std::cout << "LOCAL_PORT " << radar.localPort() << " PEER_PORT " << port
+              << std::endl;
+    if (parser.isSet(verifyPortsOption)
+        && (radar.localPort() == 0 || radar.localPort() == port)) {
+        std::cerr << "Invalid local or peer port assignment.\n";
         return 1;
     }
 

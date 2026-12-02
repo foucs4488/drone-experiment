@@ -43,8 +43,21 @@ ctest --test-dir build/e02 --output-on-failure
 再启动配置程序：
 
 ```powershell
-.\build\e02\apps\command_center\config\radar_config_udp_demo.exe --port 42031
+.\build\e02\apps\command_center\config\radar_config_udp_demo.exe `
+  --port 42031 --local-port 42032
 ```
+
+`--port` 是仿真端端口，`--local-port` 是配置端本地 UDP 端口。
+
+演示时建议使用固定端口 `42031` 和 `42032`，启动前确认端口空闲。若省略
+`--local-port` 或设置为 `0`，系统会动态分配端口，程序启动后打印：
+
+```text
+LOCAL_PORT <实际端口> PEER_PORT <仿真端端口>
+```
+
+固定端口方案先启动仿真端，再启动配置端；动态端口方案先启动配置端，
+再把打印出的 `LOCAL_PORT` 配置给 C 的仿真端。
 
 自动测试：
 
@@ -67,6 +80,37 @@ ctest --test-dir build/config --output-on-failure
 | 首次重发成功 | 首发无应答，第一次重发收到 ACK 1 | 执行成功，重发次数 1 |
 
 Mock 模式的重发次数是固定模拟值；本机 UDP 模式使用 B 的真实发送、ACK 关联和重发逻辑。
+
+### 3.1 连接 C 的本机仿真雷达
+
+C 提供的 `simulation_radar_fixture` 可以和配置窗口分别启动：
+
+```powershell
+# 终端一：C 仿真端
+.\build\e02\src\services\simulation_radar_fixture.exe `
+  --port 16280 --ack-mode zero-then-success --ack-delay-ms 300
+
+# 终端二：E 配置端
+.\build\e02\apps\command_center\config\radar_config_udp_demo.exe `
+  --port 16280 --local-port 16281 --verify-ports
+```
+
+预期配置端输出：
+
+```text
+LOCAL_PORT 16281 PEER_PORT 16280
+```
+
+仿真端支持的 `--ack-mode` 包括：
+
+- `success`
+- `zero-only`
+- `zero-then-success`
+- `zero-then-failure`
+- `no-ack`
+- `retry-success`
+
+`--initial-state` 可用于验证 `standby`、`search`、`tracking` 和 `initializing` 状态。演示时使用 `--ack-delay-ms 300`，便于观察 ACK 0 到最终结果的过渡。
 
 ## 4. 状态含义
 

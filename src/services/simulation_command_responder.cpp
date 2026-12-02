@@ -1,5 +1,7 @@
 #include "services/simulation_command_responder.h"
 
+#include <QTimer>
+
 namespace drone::services {
 namespace {
 
@@ -63,6 +65,19 @@ CommandFeedback SimulationCommandResponder::handle(const radar::protocol::Frame&
         feedback.acks.push_back(0);
         feedback.acks.push_back(-1);
         break;
+
+    case AckMode::RetrySuccess: {
+        const auto key = std::pair{id, frame.header.sequence};
+        if (retryCommand_ != key) {
+            retryCommand_ = key;
+            break;
+        }
+        retryCommand_.reset();
+        feedback.executed = true;
+        feedback.result = machine_.execute(command);
+        feedback.acks.push_back(protocolCode(feedback.result));
+        break;
+    }
     }
 
     return feedback;
@@ -79,8 +94,26 @@ bool SimulationCommandResponder::handleAndSend(radar::network::RadarService& ser
         return false;
     }
 
-    for (const qint8 code : feedback.acks) {
-        if (!service.sendAck(frame.header.messageId, frame.header.sequence, code, error)) {
+    const auto id = frame.header.messageId;
+    const auto sequence = frame.header.sequence;
+    for (std::size_t i = 0; i < feedback.acks.size(); ++i) {
+        const qint8 code = feedback.acks[i];
+        if (i > 0 && config_.finalAckDelayMs > 0) {
+            auto *timer = new QTimer(&service);
+            timer->setSingleShot(true);
+            QObject::connect(&service, &radar::network::RadarService::serviceStopped, timer, [timer] {
+                timer->stop();
+                timer->deleteLater();
+            });
+            QObject::connect(timer, &QTimer::timeout, &service, [&service, timer, id, sequence, code] {
+                QString sendError;
+                if (!service.sendAck(id, sequence, code, &sendError)) {
+                    qWarning("Delayed simulation ACK failed: %s", qPrintable(sendError));
+                }
+                timer->deleteLater();
+            });
+            timer->start(config_.finalAckDelayMs);
+        } else if (!service.sendAck(id, sequence, code, error)) {
             return false;
         }
     }

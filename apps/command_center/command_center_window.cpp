@@ -76,6 +76,7 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort) {
             track.receivedAtMs < old->receivedAtMs) {
             return;
         }
+        linkError_.clear();
         tracks_.insert(track.trackId, track);
         tracksChanged_ = true;
     });

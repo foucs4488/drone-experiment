@@ -29,6 +29,7 @@ class CommandCenterWindow final : public QMainWindow {
 public:
     CommandCenterWindow(quint16 localPort, quint16 radarPort);
     ~CommandCenterWindow() override;
+    bool hasReceivedStatus() const { return status_.has_value(); }
 
 protected:
     void closeEvent(QCloseEvent *event) override;

@@ -48,8 +48,16 @@ struct SimulatorProcess {
 
     bool start(const QString &path, quint16 radar, quint16 center, const QString &mode, int runMs) {
         process.start(path, {"--radar-port", QString::number(radar), "--center-port", QString::number(center),
-                             "--ack", mode, "--exit-after-ms", QString::number(runMs)});
-        return process.waitForStarted(4000);
+                             "--ack", mode, "--ack-delay-ms", "180", "--exit-after-ms", QString::number(runMs)});
+        QByteArray output;
+        const bool ready = process.waitForStarted(5000) && waitUntil([&] {
+            output += process.readAllStandardOutput();
+            return output.startsWith("READY ") || process.state() == QProcess::NotRunning;
+        }, 5500) && output.startsWith("READY ");
+        if (!ready) {
+            std::cerr << "Simulator readiness failed: " << process.readAllStandardError().constData() << '\n';
+        }
+        return ready;
     }
 
     bool exitedNormally() const {
@@ -78,7 +86,6 @@ int main(int argc, char **argv) {
 
     {
         SimulatorProcess simulator;
-        CHECK(simulator.start(simulatorPath, radarPort, centerPort, "normal", 6500));
         radar::app::CommandCenterWindow window(centerPort, radarPort);
         window.show();
         auto *view = window.findChild<radar::ui::RadarView *>();
@@ -91,7 +98,9 @@ int main(int argc, char **argv) {
         auto *history = window.findChild<QTableWidget *>("historyTable");
         auto *tabs = window.findChild<QTabWidget *>();
         CHECK(view && list && detail && state && link && button && search && history && tabs);
-        CHECK(waitUntil([&] { return list->rowCount() >= 4 && state->text().contains(QStringLiteral("搜索")); }, 3500));
+        CHECK(waitUntil([&] { return search->isEnabled(); }, 5000));
+        CHECK(simulator.start(simulatorPath, radarPort, centerPort, "normal", 9500));
+        CHECK(waitUntil([&] { return list->rowCount() >= 4 && state->text().contains(QStringLiteral("搜索")); }, 5000));
         CHECK(view->tracks().size() == list->tracks().size());
         const auto original = list->tracks().first();
         CHECK(waitUntil([&] {
@@ -108,12 +117,20 @@ int main(int argc, char **argv) {
         CHECK(list->selectedTrack() == second.trackId && detail->currentTrackId() == second.trackId);
 
         tabs->setCurrentIndex(1);
+        bool receiptShown = false;
+        QObject historyObserver;
+        QObject::connect(history, &QTableWidget::itemChanged, &historyObserver, [&](const QTableWidgetItem *item) {
+            if (item->row() == 0 && item->column() == 4 && item->text() == QStringLiteral("0")) {
+                receiptShown = true;
+            }
+        });
         button->click();
         CHECK(waitUntil([&] {
             return history->rowCount() == 1 && history->item(0, 4)->text() == QStringLiteral("1") &&
                    state->text().contains(QStringLiteral("待机"));
         }, 3000));
         CHECK(history->item(0, 3)->text() == QStringLiteral("执行成功"));
+        CHECK(receiptShown);
         CHECK(!window.findChild<QPushButton *>("trackButton")->isEnabled());
         CHECK(search->isEnabled());
         search->click();
@@ -123,7 +140,7 @@ int main(int argc, char **argv) {
         }, 3000));
         CHECK(history->item(1, 1)->text() == QStringLiteral("搜索"));
         tabs->setCurrentIndex(0);
-        CHECK(waitUntil([&] { return simulator.exitedNormally() && link->text().contains(QStringLiteral("超时")); }, 10000));
+        CHECK(waitUntil([&] { return simulator.exitedNormally() && link->text().contains(QStringLiteral("超时")); }, 13000));
         CHECK(waitUntil([&] { return list->rowCount() == 0 && detail->currentTrackId() == 0 &&
                                      view->selectedTrack() == 0 && view->tracks().isEmpty(); }, 14000));
         window.close();
@@ -132,12 +149,14 @@ int main(int argc, char **argv) {
     // Immediately close and rebind the same pair of local endpoints.
     { radar::app::CommandCenterWindow fast(centerPort, radarPort); fast.show(); fast.close(); }
     SimulatorProcess silent;
-    CHECK(silent.start(simulatorPath, radarPort, centerPort, "silent", 6500));
     radar::app::CommandCenterWindow again(centerPort, radarPort);
     again.show();
     auto *state = again.findChild<QLabel *>("radarStatus");
     auto *history = again.findChild<QTableWidget *>("historyTable");
-    CHECK(waitUntil([&] { return state->text().contains(QStringLiteral("搜索")); }, 3500));
+    auto *search = again.findChild<QPushButton *>("searchButton");
+    CHECK(waitUntil([&] { return search->isEnabled(); }, 5000));
+    CHECK(silent.start(simulatorPath, radarPort, centerPort, "silent", 9000));
+    CHECK(waitUntil([&] { return state->text().contains(QStringLiteral("搜索")); }, 5000));
     again.findChild<QTabWidget *>()->setCurrentIndex(1);
     again.findChild<QPushButton *>("standbyButton")->click();
     CHECK(waitUntil([&] { return history->rowCount() == 1 &&
@@ -145,7 +164,7 @@ int main(int argc, char **argv) {
     CHECK(history->item(0, 5)->text() == QStringLiteral("3"));
     CHECK(state->text().contains(QStringLiteral("搜索")));
     again.close();
-    CHECK(waitUntil([&] { return silent.exitedNormally(); }, 5000));
+    CHECK(waitUntil([&] { return silent.exitedNormally(); }, 8500));
     std::cout << "Moving tracks, PPI/list selection, standby/search ACKs, expiry, timeout and endpoint restart passed\n";
     return 0;
 }

@@ -30,6 +30,7 @@ std::optional<drone::services::AckMode> ackMode(const QString &name) {
     if (name == QStringLiteral("normal")) return AckMode::ZeroThenSuccess;
     if (name == QStringLiteral("failure")) return AckMode::ZeroThenFailure;
     if (name == QStringLiteral("received-only")) return AckMode::AckZeroOnly;
+    if (name == QStringLiteral("retry-success")) return AckMode::RetrySuccess;
     if (name == QStringLiteral("silent")) return AckMode::NoAck;
     return std::nullopt;
 }
@@ -49,13 +50,14 @@ int main(int argc, char **argv) {
     const QCommandLineOption countOpt("targets", "Number of synthetic targets (1-100)", "count", "8");
     const QCommandLineOption durationOpt("scene-seconds", "Scenario duration (5-86400 s)", "seconds", "300");
     const QCommandLineOption statusOpt("status-hz", "Local status frequency (10 or 50 Hz)", "hz", "50");
-    const QCommandLineOption ackOpt("ack", "normal, failure, received-only or silent", "mode", "normal");
+    const QCommandLineOption ackOpt("ack", "normal, failure, received-only, retry-success or silent", "mode", "normal");
+    const QCommandLineOption ackDelayOpt("ack-delay-ms", "Delay final ACK (0-500 ms)", "ms", "0");
     const QCommandLineOption quitOpt("exit-after-ms", "Exit normally after this many milliseconds (0 disables)", "ms", "0");
-    parser.addOptions({sceneOpt, seedOpt, countOpt, durationOpt, statusOpt, ackOpt, quitOpt});
+    parser.addOptions({sceneOpt, seedOpt, countOpt, durationOpt, statusOpt, ackOpt, ackDelayOpt, quitOpt});
     parser.process(app);
 
     quint16 radarPort = 0, centerPort = 0;
-    bool seedOk = false, countOk = false, durationOk = false, statusOk = false, quitOk = false;
+    bool seedOk = false, countOk = false, durationOk = false, statusOk = false, quitOk = false, ackDelayOk = false;
     const auto kind = sceneKind(parser.value(sceneOpt));
     const auto mode = ackMode(parser.value(ackOpt));
     drone::ScenarioConfig settings;
@@ -64,8 +66,10 @@ int main(int argc, char **argv) {
     const int seconds = parser.value(durationOpt).toInt(&durationOk);
     const int statusHz = parser.value(statusOpt).toInt(&statusOk);
     const int exitAfterMs = parser.value(quitOpt).toInt(&quitOk);
+    const int ackDelayMs = parser.value(ackDelayOpt).toInt(&ackDelayOk);
     if (!ports.read(parser, radarPort, centerPort) || !kind || !mode || !seedOk || !countOk ||
-        !durationOk || !statusOk || !quitOk || settings.targetCount < 1 || settings.targetCount > 100 ||
+        !durationOk || !statusOk || !quitOk || !ackDelayOk || ackDelayMs < 0 || ackDelayMs > 500 ||
+        settings.targetCount < 1 || settings.targetCount > 100 ||
         seconds < 5 || seconds > 86400 || (statusHz != 10 && statusHz != 50) || exitAfterMs < 0) {
         std::cerr << "Invalid simulation options. Use --help.\n";
         return 2;
@@ -90,7 +94,7 @@ int main(int argc, char **argv) {
     lifecycleConfig.seed = scenario.seed;
     drone::TargetLifecycle lifecycle(lifecycleConfig);
     drone::services::SimulationPublisher publisher(service, scenario.radar);
-    drone::services::SimulationCommandResponder responder(machine, {*mode});
+    drone::services::SimulationCommandResponder responder(machine, {*mode, ackDelayMs});
 
     QObject::connect(&service, &radar::network::RadarService::errorOccurred, &app,
                      [](const QString &message) { std::cerr << qPrintable(message) << '\n'; });
@@ -157,7 +161,7 @@ int main(int argc, char **argv) {
     statuses.start(1000 / statusHz);
 
     if (exitAfterMs) {
-        QTimer::singleShot(exitAfterMs, &app, &QCoreApplication::quit);
+        QTimer::singleShot(exitAfterMs, Qt::PreciseTimer, &app, &QCoreApplication::quit);
     }
     std::cout << "READY " << radarPort << " -> " << centerPort << " local UDP; "
               << scenario.name << ", seed=" << scenario.seed << ", targets=" << scenario.targets.size() << std::endl;

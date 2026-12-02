@@ -16,6 +16,8 @@
 
 #include <QString>
 #include <cstdint>
+#include <optional>
+#include <utility>
 #include <vector>
 
 namespace drone::services {
@@ -26,11 +28,15 @@ enum class AckMode {
     AckFailure,       // 强制回 -1，不执行（失败演示）
     ZeroThenSuccess,  // 先回 0，再执行并回 1/-1（收到后执行完成）
     ZeroThenFailure,  // 先回 0，再回 -1，不执行
+    RetrySuccess,     // 首次不回，收到同一序号的第一次重发后执行并回 1/-1
     NoAck,            // 不回，用于超时/重发测试
 };
 
 struct ResponderConfig {
     AckMode mode = AckMode::AckSuccess;
+    // 演示用：第一条 ACK 与最终 ACK 之间的延时。默认 0，表示立即发送。
+    // 非 0 时在服务所属线程排队发送最终 ACK，停服时取消。
+    int finalAckDelayMs = 0;
 };
 
 struct CommandFeedback {
@@ -48,16 +54,20 @@ public:
     // 纯逻辑：不发送、不依赖 socket，便于单测。
     CommandFeedback handle(const radar::protocol::Frame& frame);
 
-    // 处理并发送 ACK；发送失败时返回 false，已发送的应答不回滚。
+    // 处理并发送 ACK。同步发送失败返回 false，延时发送失败会记录日志。
     bool handleAndSend(radar::network::RadarService& service,
                        const radar::protocol::Frame& frame, QString* error = nullptr);
 
-    void setMode(AckMode mode) { config_.mode = mode; }
+    void setMode(AckMode mode) {
+        config_.mode = mode;
+        retryCommand_.reset();
+    }
     AckMode mode() const { return config_.mode; }
 
 private:
     drone::RadarStateMachine& machine_;
     ResponderConfig config_;
+    std::optional<std::pair<quint16, quint8>> retryCommand_;
 };
 
 }  // namespace drone::services

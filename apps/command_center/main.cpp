@@ -27,7 +27,10 @@ int main(int argc, char **argv) {
     radar::app::CommandCenterWindow window(centerPort, radarPort);
     window.show();
     if (quitMs) {
-        QTimer::singleShot(quitMs, &window, &QWidget::close);
+        QTimer::singleShot(quitMs, Qt::PreciseTimer, &window, [&window] {
+            std::cout << "STATUS_RECEIVED " << window.hasReceivedStatus() << std::endl;
+            window.close();
+        });
     }
     return app.exec();
 }
