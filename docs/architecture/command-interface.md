@@ -106,7 +106,7 @@ service.onCommand = [&](const radar::protocol::Frame& frame) {
 | 参数 | 默认 | 说明 |
 |---|---|---|
 | `--port` | `0` | 仿真端本地端口；0 自动分配并打印 |
-| `--peer-port` | `0` | 配置窗口端口；0 时无法发送 ACK |
+| `--peer-port` | `0` | 兼容旧启动脚本；ACK 直接发回命令来源端口 |
 | `--ack-mode` | `success` | 见 2 节模式表，含 `retry-success` |
 | `--ack-delay-ms` | `0` | 第一条与最终 ACK 的延时；仅演示用 |
 | `--initial-state` | `standby` | `initializing` / `standby` / `search` / `tracking` |
