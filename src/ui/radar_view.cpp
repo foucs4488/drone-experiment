@@ -70,9 +70,11 @@ QPointF RadarView::centerPoint() const {
     return QPointF(width() / 2.0, height() / 2.0);
 }
 
-// 半径预留 34px：外圈刻度数字画在圆外，避免被窗口裁掉。
+// 外圈刻度使用四边留白，底部另留量程读数的空间。
 qreal RadarView::circleRadius() const {
-    return std::min(width(), height()) / 2.0 - 34.0;
+    constexpr qreal tickMargin = 34.0;
+    constexpr qreal readoutMargin = 16.0;
+    return std::min(width() / 2.0 - tickMargin, height() / 2.0 - tickMargin - readoutMargin);
 }
 
 float RadarView::ringStep() const {

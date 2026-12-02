@@ -48,6 +48,8 @@ cmake --build build/release --parallel
 | `--scene in-out-range --scene-seconds 45` | 目标从探测范围外进入后离开。前几秒可能没有航迹，状态仍更新。 |
 | `--ack received-only` | 点击待机后先见 ACK `0`，结果为已收到、执行未确认。 |
 | `--ack failure` | 返回 ACK `-1`，操作历史为执行失败。 |
+| `--ack retry-success` | 第一次不应答，第一次重发后执行并回最终 ACK。 |
+| `--ack-delay-ms 300` | 演示 ACK `0` 与终态 ACK 间的 300 ms 间隔，界面和仿真定时器继续运行。 |
 | `--ack silent` | 仍持续发布状态和航迹，命令无应答。默认约四秒后显示超时及三次重发。 |
 | 结束仿真进程 | 指挥中心在约 1.5 秒后显示状态超时，旧航迹从最后一帧起约 13 秒移出，详情随之清空。 |
 
@@ -90,7 +92,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_a
 
 `apps/` 是应用入口。实现位于 `src/`，模块及端到端测试位于 `tests/`，环境与回归脚本位于 `scripts/`。`docs/` 保存需求、分工和验收材料。
 
-## 3. 功能需求和责任人
+## 功能需求和责任人
 | ID | 功能 | 验收结果 | 主责 |
 |---|---|---|---|
 | FR-01 | 雷达仿真 | 多目标位置/速度/方向持续更新 | C |
@@ -110,7 +112,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_a
 | FR-15 | 任务管理/Git | Issue、PR、分支、审查、里程碑可追溯 | B代码集成；E任务看板 |
 | FR-16 | 最终交付 | 需求、设计、代码配置说明、PPT、分工、总结 | E汇总；全员提供材料 |
 
-## 4. 五人分工
+## 五人分工
 以下数字源于项目初始建议。最终贡献比例及投票结果待团队记录，五人组至少需要四人同意。
 | 成员 | 初始比例 | 主责 |
 |---|---:|---|
@@ -130,10 +132,10 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_a
 - E：配置UI、测试计划/验收用例/缺陷回归、任务看板、会议纪要、变更台账、日志汇总、最终文档和PPT。
 - 每个模块开发者必须写自己的单元测试；B执行通信集成测试；E组织系统/回归/验收测试。任何任务不得只有“全体负责”而无唯一最终责任人。
 
-## 6. 敏捷流程和需求变更
+## 敏捷流程和需求变更
 E登记老师原话/来源并创建Issue；受影响模块负责人分析代码、接口、数据字典、测试、工期；B协调跨模块协议/API；全组确认优先级；E更新需求基线/看板/测试用例；开发通过短期分支和PR完成；B集成；E组织回归和验收。每项任务有编号、唯一负责人、依赖、输入输出和验收标准。
 
-## 7. Git分支策略
+## Git 分支策略
 - main：稳定可演示版本。
 - develop：集成分支，由 B 维护。
 - feature/<成员>/<issue>-<topic>：短期功能分支。

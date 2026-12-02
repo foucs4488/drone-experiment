@@ -94,3 +94,16 @@
 - 失败必须建立缺陷编号并关联回归记录。
 - 协议待确认项解除后，由 B 更新 `docs/protocol-issues.md`，E 同步解除或调整测试阻塞。
 - 所有状态更新必须附证据位置，不能只写“已完成”。
+
+## 最终候选实际执行索引
+
+| 需求 | 证据入口 |
+| --- | --- |
+| R-FR-01 / R-FR-02 / B-FR-02 | `target_motion_unit`、`scenario_unit`、`target_lifecycle_unit`、`local_system` |
+| R-FR-03 / R-FR-04 / B-FR-01 | `protocol_unit`、`network_integration`、`simulation_loopback` |
+| R-FR-05 / R-FR-06 / R-FR-07 / B-FR-04 | `target_panel_sync`、`track_aging`、`local_system` |
+| R-FR-08 / B-FR-03 | `config_command_integration`、`config_udp_*`、`local_system` |
+| R-FR-11 / B-FR-05 | A2 固定样本离线复产，实时评估未交付 |
+| R-FR-12 / R-FR-13 / B-FR-06 / B-FR-07 | 高级功能未交付 |
+
+实际执行轮次及输出路径见 [最终验收](../final-delivery/FINAL_ACCEPTANCE_REPORT.md)。上方历史测试设计保持来源和编号不变。
