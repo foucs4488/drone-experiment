@@ -50,6 +50,34 @@ target_link_libraries(radar_simulation_publisher PUBLIC radar_simulation_adapter
 if(MSVC)
     target_compile_options(radar_simulation_publisher PRIVATE /utf-8 /W4)
 endif()
+
+# 独立构建时补上 C-03/C-05 的仿真核心；根工程会复用已有目标。
+if(NOT TARGET radar_simulation_core)
+    add_library(radar_simulation_core STATIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/../simulation/target_motion.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/../simulation/target_lifecycle.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/../simulation/radar_state_machine.cpp)
+    target_include_directories(radar_simulation_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+    target_link_libraries(radar_simulation_core PUBLIC radar_coordinates)
+    if(MSVC)
+        target_compile_options(radar_simulation_core PRIVATE /utf-8 /W4)
+    endif()
+endif()
+
+add_library(radar_simulation_command_responder STATIC simulation_command_responder.cpp)
+target_link_libraries(radar_simulation_command_responder PUBLIC
+    radar_simulation_core radar_network)
+if(MSVC)
+    target_compile_options(radar_simulation_command_responder PRIVATE /utf-8 /W4)
+endif()
+
+# E02 联调用的仿真雷达命令端；由根工程 add_subdirectory(src/services) 构建。
+add_executable(simulation_radar_fixture
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../tools/simulation_radar_fixture/main.cpp)
+target_link_libraries(simulation_radar_fixture PRIVATE radar_simulation_command_responder)
+if(MSVC)
+    target_compile_options(simulation_radar_fixture PRIVATE /utf-8 /W4)
+endif()
 if(MSVC)
     target_compile_options(radar_simulation_adapter PRIVATE /utf-8 /W4)
 endif()
@@ -72,4 +100,13 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME simulation_loopback COMMAND simulation_loopback_test)
     set_tests_properties(simulation_loopback PROPERTIES TIMEOUT 10)
+
+    add_executable(simulation_command_responder_test
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/unit/services/simulation_command_responder_test.cpp)
+    target_link_libraries(simulation_command_responder_test PRIVATE
+        radar_simulation_command_responder)
+    if(MSVC)
+        target_compile_options(simulation_command_responder_test PRIVATE /utf-8 /W4)
+    endif()
+    add_test(NAME simulation_command_responder COMMAND simulation_command_responder_test)
 endif()
