@@ -7,10 +7,13 @@
 #include <QFontMetricsF>
 #include <QPaintEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPen>
+#include <QPolygonF>
 #include <QSizePolicy>
 #include <QWheelEvent>
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace radar::ui {
@@ -101,6 +104,43 @@ void RadarView::setMaxRangeMeters(float meters) {
     update();
 }
 
+// --- S3：目标数据、扫描线、选中 ---
+
+void RadarView::setTracks(const QVector<TrackItem> &tracks) {
+    const quint64 now = SymbolStyle::monotonicNowMs();
+    for (const TrackItem &t : tracks) {
+        SymbolStyle::TrailBuffer &trail = trails_[t.trackId];
+        if (trail.empty() || std::abs(trail.last().distanceM - t.distance) > 0.5f ||
+            std::abs(PpiGeometry::normalizedAzimuth(trail.last().azimuthDeg) -
+                     PpiGeometry::normalizedAzimuth(t.azimuth)) > 0.2f) {
+            trail.add(t.distance, t.azimuth, now);
+        }
+    }
+    tracks_ = tracks;
+    update();
+}
+
+void RadarView::setSweepAzimuth(float azimuthDeg) {
+    sweepAzimuthDeg_ = PpiGeometry::normalizedAzimuth(azimuthDeg);
+    update();
+}
+
+void RadarView::setSweepVisible(bool visible) {
+    if (sweepVisible_ == visible) {
+        return;
+    }
+    sweepVisible_ = visible;
+    update();
+}
+
+void RadarView::setSelectedTrack(quint16 trackId) {
+    if (selectedTrack_ == trackId) {
+        return;
+    }
+    selectedTrack_ = trackId;
+    update();
+}
+
 void RadarView::zoomRange(bool zoomIn) {
     int nearest = 0;
     float bestDiff = std::numeric_limits<float>::max();
@@ -137,6 +177,8 @@ void RadarView::paintEvent(QPaintEvent *event) {
     paintBase(painter);
     paintGrid(painter);
     paintTicks(painter);
+    paintSweep(painter);
+    paintTracks(painter);
     paintProbes(painter);
     paintRangeReadout(painter);
 }
@@ -235,6 +277,169 @@ void RadarView::paintTicks(QPainter &painter) {
             painter.setPen(kText);
             painter.drawText(box, Qt::AlignCenter, QString::number(deg));
         }
+    }
+}
+
+// S3：扫描线。亮线 + 两条渐弱的扫过尾迹；方位角 0 = 正北、顺时针。
+void RadarView::paintSweep(QPainter &painter) {
+    if (!sweepVisible_) {
+        return;
+    }
+    const QPointF center = centerPoint();
+    const QColor sweep(232, 186, 96);
+    painter.setPen(QPen(sweep, 2.0));
+    painter.drawLine(center, mapToScreen(maxRangeM_, sweepAzimuthDeg_));
+    for (int i = 0; i < 2; ++i) {
+        QColor ghost = sweep;
+        ghost.setAlpha(i == 0 ? 80 : 40);
+        painter.setPen(QPen(ghost, i == 0 ? 1.6 : 1.2));
+        painter.drawLine(center, mapToScreen(maxRangeM_, sweepAzimuthDeg_ - 2.0f * (i + 1)));
+    }
+}
+
+// S3：目标符号层。先画尾迹（在下层），再画符号 + 质量弧 + 选中圈 + 批号。
+// 帧龄 = 单调时钟 - receivedAtMs；receivedAtMs 为 0 视为新鲜（不渐隐）。
+void RadarView::paintTracks(QPainter &painter) {
+    if (tracks_.isEmpty()) {
+        return;
+    }
+    const quint64 now = SymbolStyle::monotonicNowMs();
+
+    // 尾迹：超龄点由 TrailBuffer 过滤，颜色随帧龄整体变淡
+    for (const TrackItem &t : tracks_) {
+        if (t.distance > maxRangeM_) {
+            continue;
+        }
+        const quint64 age = (t.receivedAtMs != 0 && now > t.receivedAtMs) ? now - t.receivedAtMs : 0;
+        const float alpha =
+            SymbolStyle::fadeFactor(age, SymbolStyle::kStaleMs, SymbolStyle::kFadeMs);
+        if (alpha <= 0.0f) {
+            continue;
+        }
+        const QVector<SymbolStyle::TrailPoint> live = trails_.value(t.trackId).points(now);
+        if (live.size() < 2) {
+            continue;
+        }
+        QColor trailColor = SymbolStyle::colorForType(t.targetType);
+        trailColor.setAlpha(static_cast<int>(110 * alpha));
+        painter.setPen(QPen(trailColor, 1.4));
+        QPolygonF line;
+        line.reserve(live.size());
+        for (const SymbolStyle::TrailPoint &p : live) {
+            line << mapToScreen(p.distanceM, p.azimuthDeg);
+        }
+        painter.drawPolyline(line);
+    }
+
+    QFont labelFont = painter.font();
+    labelFont.setPixelSize(10);
+    painter.setFont(labelFont);
+
+    for (const TrackItem &t : tracks_) {
+        if (t.distance > maxRangeM_) {
+            continue;
+        }
+        const quint64 age = (t.receivedAtMs != 0 && now > t.receivedAtMs) ? now - t.receivedAtMs : 0;
+        const float alpha =
+            SymbolStyle::fadeFactor(age, SymbolStyle::kStaleMs, SymbolStyle::kFadeMs);
+        if (alpha <= 0.0f) {
+            continue; // 13 s 无更新后不再绘制
+        }
+
+        const QPointF pos = mapToScreen(t.distance, t.azimuth);
+        const float radius = SymbolStyle::symbolRadiusPx(t.targetSize);
+        const SymbolStyle::Shape shape = SymbolStyle::shapeForType(t.targetType);
+        const QColor base = SymbolStyle::colorForType(t.targetType);
+
+        QColor stroke = base;
+        stroke.setAlpha(static_cast<int>(230 * alpha));
+        QColor fill = base;
+        fill.setAlpha(static_cast<int>(210 * alpha));
+
+        // 三角与固定翼按航向旋转（0 度 = 正北，顺时针）
+        painter.save();
+        painter.translate(pos);
+        if (t.heading > 0.0f &&
+            (shape == SymbolStyle::Shape::Triangle || shape == SymbolStyle::Shape::Dart)) {
+            painter.rotate(t.heading);
+        }
+
+        QPainterPath path;
+        switch (shape) {
+        case SymbolStyle::Shape::Triangle:
+            path.moveTo(0.0, -radius);
+            path.lineTo(radius * 0.9, radius * 0.8);
+            path.lineTo(-radius * 0.9, radius * 0.8);
+            path.closeSubpath();
+            break;
+        case SymbolStyle::Shape::Dart:
+            path.moveTo(0.0, -radius * 1.15);
+            path.lineTo(radius * 0.9, 0.0);
+            path.lineTo(0.0, radius * 0.85);
+            path.lineTo(-radius * 0.9, 0.0);
+            path.closeSubpath();
+            break;
+        case SymbolStyle::Shape::Square:
+            path.addRect(QRectF(-radius, -radius, 2.0 * radius, 2.0 * radius));
+            break;
+        case SymbolStyle::Shape::Diamond:
+            path.moveTo(0.0, -radius * 1.2);
+            path.lineTo(radius * 1.2, 0.0);
+            path.lineTo(0.0, radius * 1.2);
+            path.lineTo(-radius * 1.2, 0.0);
+            path.closeSubpath();
+            break;
+        case SymbolStyle::Shape::Rect:
+            path.addRect(QRectF(-radius * 0.9, -radius * 0.7, radius * 1.8, radius * 1.4));
+            break;
+        case SymbolStyle::Shape::Circle:
+        default:
+            path.addEllipse(QPointF(0.0, 0.0), radius, radius);
+            break;
+        }
+        painter.setPen(QPen(stroke, 1.4));
+        painter.setBrush(SymbolStyle::isFilled(t.trackType, t.pointType) ? QBrush(fill)
+                                                                          : Qt::NoBrush);
+        painter.drawPath(path);
+        painter.restore();
+
+        // 质量弧：屏幕坐标（不随航向旋转），跨度 = quality × 3.6°
+        if (t.quality > 0) {
+            const float span = SymbolStyle::qualityArcSpanDeg(t.quality);
+            QColor arcColor = SymbolStyle::qualityColor(t.quality);
+            arcColor.setAlpha(static_cast<int>(200 * alpha));
+            painter.setPen(QPen(arcColor, 1.6));
+            painter.setBrush(Qt::NoBrush);
+            const qreal arcRadius = radius + 4.5;
+            const QRectF arcRect(pos.x() - arcRadius, pos.y() - arcRadius, 2.0 * arcRadius,
+                                 2.0 * arcRadius);
+            // Qt 圆弧角度：0 在 3 点钟方向、逆时针为正；方位 az → az - 90
+            const float start = t.azimuth - 90.0f - span * 0.5f;
+            painter.drawArc(arcRect, static_cast<int>(start * 16.0f),
+                            static_cast<int>(span * 16.0f));
+        }
+
+        // 选中高亮：白色双圈
+        const bool selected = selectedTrack_ != 0 && t.trackId == selectedTrack_;
+        if (selected) {
+            painter.setPen(QPen(QColor(255, 255, 255, 220), 1.6));
+            painter.setBrush(Qt::NoBrush);
+            const qreal selR = radius + 7.0;
+            painter.drawEllipse(pos, selR, selR);
+            painter.setPen(QPen(QColor(255, 255, 255, 120), 1.0));
+            painter.drawEllipse(pos, selR + 3.0, selR + 3.0);
+        }
+
+        // 批号
+        QFont tagFont = painter.font();
+        tagFont.setPixelSize(10);
+        tagFont.setBold(selected);
+        painter.setFont(tagFont);
+        QColor tagColor = selected ? QColor(255, 255, 255) : QColor(150, 206, 190);
+        tagColor.setAlpha(static_cast<int>(230 * alpha));
+        painter.setPen(tagColor);
+        painter.drawText(QRectF(pos.x() + radius + 6.0, pos.y() - radius - 6.0, 44.0, 14.0),
+                         Qt::AlignLeft | Qt::AlignVCenter, QString::number(t.trackId));
     }
 }
 
