@@ -43,8 +43,21 @@ ctest --test-dir build/e02 --output-on-failure
 再启动配置程序：
 
 ```powershell
-.\build\e02\apps\command_center\config\radar_config_udp_demo.exe --port 42031
+.\build\e02\apps\command_center\config\radar_config_udp_demo.exe `
+  --port 42031 --local-port 42032
 ```
+
+`--port` 是仿真端端口，`--local-port` 是配置端本地 UDP 端口。
+
+演示时建议使用固定端口 `42031` 和 `42032`，启动前确认端口空闲。若省略
+`--local-port` 或设置为 `0`，系统会动态分配端口，程序启动后打印：
+
+```text
+LOCAL_PORT <实际端口> PEER_PORT <仿真端端口>
+```
+
+固定端口方案先启动仿真端，再启动配置端；动态端口方案先启动配置端，
+再把打印出的 `LOCAL_PORT` 配置给 C 的仿真端。
 
 自动测试：
 

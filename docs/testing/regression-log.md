@@ -30,6 +30,7 @@
 | REG-20261201-002 | 六种模拟场景 UI 全链路验收 | 待提交 | 配置面板与模拟服务 | CFG-001/005/006/010 的 Mock 路径 | Passed（Mock） | E02 CTest 5/5；历史表包含命令、请求、状态、ACK、重发和说明 |
 | REG-20261201-003 | B API 与 B+E02 UDP 联调分支预审 | `7f5e706`、`063dc91` | B 网络/API、E 适配器、fixture、根 CMake | 36 项 CTest 和六个配置 UDP 场景 | Passed | 短路径 worktree 首跑及三轮复跑均 36/36；见 B+E02 预审日志 |
 | REG-20261202-001 | E02 真实适配器、根 CMake 与六个 UDP 场景集成 | B API `f4a7e5f` + E02 集成提交 | `radar_config_ui`、适配器、fixture、根构建 | 38 项 CTest、六种配置 UDP 场景 | Passed | 根工程 CTest 38/38；配置 UI 全链路通过 |
+| REG-20261202-002 | E02 本地端口固定与输出 | E02 真实集成基线 | `radar_config_udp_demo` 启动参数 | `config_udp_local_port` | Passed | 指定空闲本地端口启动成功，标准输出包含 `LOCAL_PORT <指定端口>` |
 
 ## 3. 说明
 
@@ -40,4 +41,5 @@
 - REG-20261201-002 是 UI 全链路 Mock 验证，仍不替代 B 的真实 UDP fixture 场景。
 - REG-20261201-003 来自未合并的 B 分支，仅证明候选代码可构建和测试，不代表已进入 `develop` 或通过正式 PR 审查。
 - REG-20261202-001 记录 B Standby API 合入后的 E02 真实本机 UDP 集成结果，不等同于完整系统或真实设备验收。
+- REG-20261202-002 验证端口参数和实际端口输出；尚未执行 C 独立仿真端联调。
 - 五位成员的独立环境确认及 E 组织的详细系统验收待团队执行。

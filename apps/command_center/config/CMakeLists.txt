@@ -36,4 +36,11 @@ if(BUILD_TESTING AND TARGET radar_config_udp_demo)
         set_tests_properties(config_udp_${scenario} PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 12)
     endforeach()
+    add_test(NAME config_udp_local_port COMMAND radar_config_udp_demo
+        --check ack0-success
+        --fixture $<TARGET_FILE:radar_config_fixture>
+        --local-port 0
+        --verify-ports)
+    set_tests_properties(config_udp_local_port PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 12)
 endif()
