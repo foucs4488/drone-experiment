@@ -71,3 +71,9 @@ worker 复用 `0x1003` 的编解码与来源、命令 ID、序号匹配。每个
 本机联调可运行 `radar_config_fixture --port 42031 --scenario ack0-success`。应用对端地址配置为 `127.0.0.1:42031`。支持 `ack0`、`ack0-success`、`ack-fail`、`ack0-only`、`no-ack`、`retry-success`。`ack0` 与 `ack0-only` 均只返回 ACK `0`，`retry-success` 在首次重发时回 ACK `1`。运行 `ctest -R config_command_integration --output-on-failure` 可验证全部模式及错误来源、命令冲突、取消和重启。
 
 本机演示用两个通信服务交换两条合成航迹、周期状态和待机命令。接收端分别验证收到确认、成功应答和后续待机状态。50 Hz 是演示默认值，10 Hz 也有测试。演示与构建方法见根目录 README。组员的仿真、显示与配置模块接入后进行系统验收。
+
+### 两个应用的本机接口
+
+`RadarSimulator` 和 `CommandCenter` 以固定的本机地址和可配端口交换 `0x3001`、`0x3002`、`0x1003`、`0x1004`、`0xF000`。`RadarCommandClient::sendSearch()` 复用队列与重发逻辑，搜索任务类型为 `1`。收到 `0` 后只等待终态。`1` 和 `-1` 才是终态结果，其他 ACK 结果不改变状态。跟踪与撤收的底层线格式保留，配置页保持禁用。`0x1006` 依原文忽略，仿真通过本机可执行程序启动。
+
+默认状态频率为 50 Hz，`--status-hz 10` 选择另一组本机设定。协议设备标识溢出、状态频率冲突及校验模式 1/2 保持在 [待确认台账](../protocol-issues.md)。

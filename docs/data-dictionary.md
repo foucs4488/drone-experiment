@@ -58,9 +58,9 @@ GroupingResult（C）：分组ID、目标ID列表、约束检查、分配依据�
 
 参数用途标记为 `CourseSimulationDisplayUncalibrated`，仅用于课程仿真展示，未经真实数据校准，不可作为真实打击决策依据。字段与批配置错误的详细语义见 [接口契约](algorithm/integration-contract.md)。
 
-## B 的协议层对象（暂定）
+## B 的协议层对象
 
-`TrackData` 和 `StatusData` 是协议编解码使用的暂定对象，与 C/D/E 的公共业务接口和时间戳语义尚需各负责人确认。字段及报文实现状态见 `docs/protocol/protocol-mapping.md`；不得将无校验联调视为完整协议兼容。
+`TrackData` 和 `StatusData` 是 B 的协议对象。C08 的 `toTrackData` 和 `toStatusData` 转换 C 快照，D 的 `RadarDataAdapter` 消费解码结果及帧元数据。字段和报文状态见 [协议映射](protocol/protocol-mapping.md)。
 
 ## B–D 帧元数据
 
@@ -76,9 +76,13 @@ GroupingResult（C）：分组ID、目标ID列表、约束检查、分配依据�
 
 界面展示的接收时刻使用本机墙钟，由 D 另行记录。接口及迁移顺序见 [协议映射](protocol/protocol-mapping.md)。
 
-## 第一周公共数据模型与显示层（C / D）
+## C 模型与 D 显示对象
 
-- `drone::TargetTrack` / `drone::RadarStatus`：C 的 C++17 业务对象，定义见 `src/models/`。与 B 的 wire-level 对象尚未建立正式映射。航迹外层雷达位置及惯导标志由 B 的报文层保留，不能假设属于 C 的单航迹 DTO。
-- `radar::ui::TrackItem` / `StatusItem`：D 的展示对象；由适配层转换 B 的字段。现有回调适配器使用 QElapsedTimer 补充时间戳。迁移到 B–D 信号后，帧龄使用 FrameMeta.receivedAtMs 及同一单调时钟。A 的离线虚拟时钟有独立原点。
-- 角度：协议允许方位 360°，C 的内部方位范围为 [0,360)。跨层转换和无效值语义由 B/C/D 确认。原始距离是斜距；PPI 的距离显示约定尚需明确。
+- `drone::TargetTrack` / `drone::RadarStatus` 定义于 `src/models/`。C08 发布航迹时从场景补雷达位置及惯导标志。`TargetTrack::receivedAtMs` 是内部元数据。
+- `radar::ui::TrackItem` / `StatusItem` 由适配层转换 B 的字段。帧龄采用 `FrameMeta::receivedAtMs`。`receivedWallMs` 是 GUI 记录的墙钟，用于展示接收时刻。
+- 方位以正北为零、顺时针。协议允许 360°，C 内部使用 `[0,360)`。PPI 显示斜距，C 按水平距与探测范围比较。
 - A2 的合成样本编号、来源枚举和虚拟时间是独立课堂实验契约，不是协议航迹字段的直接映射。
+
+## 本机命令结果
+
+`network::CommandSubmission` 持有本地排队状态、`requestId`、拒绝原因和错误文本。`network::CommandResult` 持有同一 `requestId`、`Standby` 或 `Search`、等待状态、可空 `ackValue`、重发数与说明。线格式以命令 ID 和 8 位序号匹配 ACK。E `CommandRecord::submittedAtMs` 为提交时的本机墙钟毫秒，操作历史随窗口存在。见 [接口审查](final-delivery/02-interface-review.md)。
