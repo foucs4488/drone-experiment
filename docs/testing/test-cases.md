@@ -96,7 +96,24 @@ ACK 的界面语义固定如下：
 
 ## 9. 当前执行状态
 
-所有详细用例当前均为 `Not Run`。以下用例属于 `Blocked`，不能通过伪造输入或默认值绕过：
+E02 本机 Mock 和真实本机 UDP 集成均已执行；完整系统验收尚未执行。实际验证结果如下：
+
+| 验证项 | 实际结果 | 覆盖范围 |
+|---|---|---|
+| `config_controller` | Passed | 提交、重复拒绝、ACK 0/1/-1、全部终态、未知 requestId、历史、重绑定 |
+| `config_panel` | Passed | 待机按钮、发送中状态、Busy 时按钮保持禁用、协议未确认控件禁用 |
+| `config_demo_smoke` | Passed | 模拟服务启动、点击待机和状态切换 |
+| `config_demo_service` | Passed | ACK 0 后成功、失败、仅 ACK 0、无应答、传输错误、重发成功 |
+| `config_panel_scenarios` | Passed | 六种模拟场景从服务贯通到状态文字、按钮和历史表 |
+| `config_udp_ack0` 至 `config_udp_retry-success` | Passed | 六种真实本机 UDP fixture 场景贯通到配置窗口 |
+
+这些结果证明 E02 的控制器、UI、B API 适配器和本机 UDP fixture 行为。以下范围仍未验证：
+
+- 与 C 的完整雷达仿真程序联调；
+- 真实雷达或正式网络设备；
+- 完整指挥中心中的长期运行和外部验收。
+
+以下用例属于 `Blocked`，不能通过伪造输入或默认值绕过：
 
 - 涉及 IP 配置与反馈：CFG-008。
 - 涉及静默区反馈 ID：CFG-009 的反馈部分。
