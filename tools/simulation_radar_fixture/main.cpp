@@ -37,6 +37,9 @@ drone::services::AckMode parseMode(const QString& value, bool* ok) {
     if (value == QStringLiteral("zero-then-failure")) {
         return drone::services::AckMode::ZeroThenFailure;
     }
+    if (value == QStringLiteral("retry-success")) {
+        return drone::services::AckMode::RetrySuccess;
+    }
     if (value == QStringLiteral("no-ack")) {
         return drone::services::AckMode::NoAck;
     }
@@ -66,7 +69,7 @@ int main(int argc, char** argv) {
     const QCommandLineOption modeOption(
         QStringLiteral("ack-mode"),
         QStringLiteral("zero-only | success | failure | zero-then-success | "
-                       "zero-then-failure | no-ack"),
+                       "zero-then-failure | retry-success | no-ack"),
         QStringLiteral("mode"), QStringLiteral("success"));
     const QCommandLineOption delayOption(
         QStringLiteral("ack-delay-ms"),
@@ -74,7 +77,7 @@ int main(int argc, char** argv) {
         QStringLiteral("ms"), QStringLiteral("0"));
     const QCommandLineOption stateOption(
         QStringLiteral("initial-state"),
-        QStringLiteral("initializing | standby (default standby)."),
+        QStringLiteral("initializing | standby | search | tracking (default standby)."),
         QStringLiteral("state"), QStringLiteral("standby"));
 
     parser.addOption(portOption);
@@ -114,6 +117,13 @@ int main(int argc, char** argv) {
     const QString initialState = parser.value(stateOption);
     if (initialState == QStringLiteral("standby")) {
         machine.completeInitialization();
+    } else if (initialState == QStringLiteral("search")) {
+        machine.completeInitialization();
+        machine.execute(drone::RadarCommand{drone::RadarCommandType::Search, 0});
+    } else if (initialState == QStringLiteral("tracking")) {
+        machine.completeInitialization();
+        machine.execute(drone::RadarCommand{drone::RadarCommandType::Search, 0});
+        machine.execute(drone::RadarCommand{drone::RadarCommandType::Track, 1});
     } else if (initialState != QStringLiteral("initializing")) {
         std::cerr << "invalid --initial-state\n";
         return 1;

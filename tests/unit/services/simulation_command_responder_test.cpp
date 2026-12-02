@@ -174,6 +174,39 @@ int main() {
         checkTrue("tracking: standby", machine.state() == RadarWorkState::Standby);
     }
 
+    // 11. RetrySuccess：首次不回，重发后成功
+    {
+        RadarStateMachine machine;
+        machine.completeInitialization();
+        machine.execute(drone::RadarCommand{drone::RadarCommandType::Search, 0});
+        SimulationCommandResponder responder(machine, configOf(AckMode::RetrySuccess));
+        const radar::protocol::Frame frame = standbyFrame(11);
+
+        const CommandFeedback first = responder.handle(frame);
+        checkTrue("retry: first no ack", first.acks.empty());
+        checkTrue("retry: first not executed", !first.executed);
+        checkTrue("retry: stays search", machine.state() == RadarWorkState::Search);
+
+        const CommandFeedback second = responder.handle(frame);
+        checkTrue("retry: second ack 1", acksEqual(second.acks, {1}));
+        checkTrue("retry: second executed", second.executed);
+        checkTrue("retry: standby", machine.state() == RadarWorkState::Standby);
+    }
+
+    // 12. RetrySuccess：重发后仍拒绝（初始化）
+    {
+        RadarStateMachine machine;
+        SimulationCommandResponder responder(machine, configOf(AckMode::RetrySuccess));
+        const radar::protocol::Frame frame = standbyFrame(12);
+
+        const CommandFeedback first = responder.handle(frame);
+        checkTrue("retry init: first no ack", first.acks.empty());
+        const CommandFeedback second = responder.handle(frame);
+        checkTrue("retry init: second ack -1", acksEqual(second.acks, {-1}));
+        checkTrue("retry init: state unchanged",
+                  machine.state() == RadarWorkState::Initializing);
+    }
+
     std::printf("\n%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

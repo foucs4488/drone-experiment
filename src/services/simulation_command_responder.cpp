@@ -62,6 +62,18 @@ CommandFeedback SimulationCommandResponder::handle(const radar::protocol::Frame&
         feedback.acks.push_back(0);
         feedback.acks.push_back(-1);
         break;
+
+    case AckMode::RetrySuccess:
+        // 首次收到不回；同一报文序号的第一次重发才执行并回 1/-1。
+        if (!retrySequence_ || *retrySequence_ != frame.header.sequence) {
+            retrySequence_ = frame.header.sequence;
+            break;
+        }
+        retrySequence_.reset();
+        feedback.executed = true;
+        feedback.result = machine_.execute(command);
+        feedback.acks.push_back(protocolCode(feedback.result));
+        break;
     }
 
     return feedback;

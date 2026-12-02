@@ -56,6 +56,7 @@ ACK 模式与测试证据。协议未规定的部分标注为「团队假设」�
 | `AckFailure` | `-1` | 否 | 强制失败演示 |
 | `ZeroThenSuccess` | `0` → `1/-1` | 是 | 收到后执行完成 |
 | `ZeroThenFailure` | `0` → `-1` | 否 | 收到但执行失败 |
+| `RetrySuccess` | 首次无，重发后 `1/-1` | 重发时执行 | 重发一次后成功 |
 | `NoAck` | 无 | 否 | 超时/重发测试 |
 
 - `AckSuccess` / `ZeroThenSuccess` 的第二个值由状态机决定：
@@ -98,7 +99,28 @@ service.onCommand = [&](const radar::protocol::Frame& frame) {
 
 这样避免 C 重复实现 B 的 UDP 测试端，也避免 B 猜状态机行为。
 
-### 2.3 测试证据
+### 2.3 仿真端启动参数
+
+`tools/simulation_radar_fixture` 提供可直接启动的本机 UDP 仿真端。
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `--port` | `0` | 仿真端本地端口；0 自动分配并打印 |
+| `--peer-port` | `0` | 配置窗口端口；0 时无法发送 ACK |
+| `--ack-mode` | `success` | 见 2 节模式表，含 `retry-success` |
+| `--ack-delay-ms` | `0` | 第一条与最终 ACK 的延时；仅演示用 |
+| `--initial-state` | `standby` | `initializing` / `standby` / `search` / `tracking` |
+
+示例：
+
+```bat
+simulation_radar_fixture --port 16280 --peer-port 16281 ^
+  --ack-mode retry-success --initial-state search
+```
+
+`--ack-delay-ms` 非 0 时会阻塞仿真端线程，只用于肉眼观察。
+
+### 2.4 测试证据
 
 `tests/unit/services/simulation_command_responder_test.cpp`：
 
@@ -122,6 +144,8 @@ service.onCommand = [&](const radar::protocol::Frame& frame) {
 | C-2 ACK 0/1/-1 可控 | 第 2 节六种模式 | responder 30 checks |
 | C-2 收到但不执行 | `AckZeroOnly` | 测试：状态保持 Search |
 | C-2 收到后执行完成 | `ZeroThenSuccess` | 测试：`[0, 1]` + 状态待机 |
+| 重发一次后成功 | `RetrySuccess` | 测试：首次无 ACK，重发后 `[1]` |
+| 搜索/跟踪转待机 | `--initial-state search/tracking` | 测试：ACK `1`，转待机 |
 | C-3 接口文档 | 本文 | — |
 
 ---

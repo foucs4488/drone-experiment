@@ -16,6 +16,7 @@
 
 #include <QString>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace drone::services {
@@ -26,6 +27,7 @@ enum class AckMode {
     AckFailure,       // 强制回 -1，不执行（失败演示）
     ZeroThenSuccess,  // 先回 0，再执行并回 1/-1（收到后执行完成）
     ZeroThenFailure,  // 先回 0，再回 -1，不执行
+    RetrySuccess,     // 首次不回，收到同一序号的第一次重发后执行并回 1/-1
     NoAck,            // 不回，用于超时/重发测试
 };
 
@@ -56,12 +58,16 @@ public:
     bool handleAndSend(radar::network::RadarService& service,
                        const radar::protocol::Frame& frame, QString* error = nullptr);
 
-    void setMode(AckMode mode) { config_.mode = mode; }
+    void setMode(AckMode mode) {
+        config_.mode = mode;
+        retrySequence_.reset();
+    }
     AckMode mode() const { return config_.mode; }
 
 private:
     drone::RadarStateMachine& machine_;
     ResponderConfig config_;
+    std::optional<quint8> retrySequence_;
 };
 
 }  // namespace drone::services
