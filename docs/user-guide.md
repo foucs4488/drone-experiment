@@ -81,6 +81,37 @@ ctest --test-dir build/config --output-on-failure
 
 Mock 模式的重发次数是固定模拟值；本机 UDP 模式使用 B 的真实发送、ACK 关联和重发逻辑。
 
+### 3.1 连接 C 的本机仿真雷达
+
+C 提供的 `simulation_radar_fixture` 可以和配置窗口分别启动：
+
+```powershell
+# 终端一：C 仿真端
+.\build\e02\src\services\simulation_radar_fixture.exe `
+  --port 16280 --ack-mode zero-then-success --ack-delay-ms 300
+
+# 终端二：E 配置端
+.\build\e02\apps\command_center\config\radar_config_udp_demo.exe `
+  --port 16280 --local-port 16281 --verify-ports
+```
+
+预期配置端输出：
+
+```text
+LOCAL_PORT 16281 PEER_PORT 16280
+```
+
+仿真端支持的 `--ack-mode` 包括：
+
+- `success`
+- `zero-only`
+- `zero-then-success`
+- `zero-then-failure`
+- `no-ack`
+- `retry-success`
+
+`--initial-state` 可用于验证 `standby`、`search`、`tracking` 和 `initializing` 状态。演示时使用 `--ack-delay-ms 300`，便于观察 ACK 0 到最终结果的过渡。
+
 ## 4. 状态含义
 
 | 状态 | 含义 |
