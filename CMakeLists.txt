@@ -76,6 +76,9 @@ endif()
 # D adapter requires radar_network to have been declared above.
 add_subdirectory(src/ui)
 
+# C simulation publishing reuses the root protocol, network, and coordinate targets.
+add_subdirectory(src/services)
+
 # E configuration module uses a short build path to stay within MSVC limits.
 add_subdirectory(src/config)
 
