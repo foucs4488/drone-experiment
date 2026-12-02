@@ -1,4 +1,4 @@
-# D 的显示模块（S1 适配层 + S2 PPI 底图）。
+# D 的显示模块（S1 适配层 + S2 PPI 底图 + S3 目标符号层）。
 # 可独立配置（cmake -S src/ui -B build/ui），也可由 B 在根 CMake 里用
 # add_subdirectory(src/ui) 引入；本文件不改动 B 的 src/protocol、src/network 与根 CMakeLists.txt。
 
@@ -12,8 +12,8 @@ endif()
 
 find_package(Qt6 6.12 REQUIRED COMPONENTS Widgets)
 
-# --- S2：PPI 底图（只依赖 Qt Widgets，不依赖 B 的网络库） ---
-add_library(radar_ui STATIC radar_view.cpp)
+# --- S2+S3+S4：PPI 底图、目标符号层、目标列表/详情（只依赖 Qt Widgets，不依赖 B 的网络库） ---
+add_library(radar_ui STATIC radar_view.cpp target_list.cpp target_detail.cpp)
 set_target_properties(radar_ui PROPERTIES AUTOMOC ON)
 target_include_directories(radar_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(radar_ui PUBLIC Qt6::Widgets)
@@ -59,9 +59,41 @@ if(MSVC)
     target_compile_options(ppi_demo PRIVATE /utf-8)
 endif()
 
+add_executable(symbol_demo demo/symbol_demo.cpp)
+target_link_libraries(symbol_demo PRIVATE radar_ui)
+if(MSVC)
+    target_compile_options(symbol_demo PRIVATE /utf-8)
+endif()
+
+add_executable(target_panel_demo demo/target_panel_demo.cpp)
+target_link_libraries(target_panel_demo PRIVATE radar_ui)
+if(MSVC)
+    target_compile_options(target_panel_demo PRIVATE /utf-8)
+endif()
+
 if(BUILD_TESTING)
     set(PPI_GEOMETRY_TEST "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/ui/ppi_geometry_test.cpp")
     add_executable(ppi_geometry_test "${PPI_GEOMETRY_TEST}")
     target_link_libraries(ppi_geometry_test PRIVATE radar_ui)
     add_test(NAME ppi_geometry COMMAND ppi_geometry_test)
+
+    set(SYMBOL_STYLE_TEST "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/ui/symbol_style_test.cpp")
+    add_executable(symbol_style_test "${SYMBOL_STYLE_TEST}")
+    target_link_libraries(symbol_style_test PRIVATE radar_ui)
+    add_test(NAME symbol_style COMMAND symbol_style_test)
+
+    set(TARGET_MODEL_TEST "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/ui/target_model_test.cpp")
+    add_executable(target_model_test "${TARGET_MODEL_TEST}")
+    target_link_libraries(target_model_test PRIVATE radar_ui)
+    if(MSVC)
+        target_compile_options(target_model_test PRIVATE /utf-8)
+    endif()
+    add_test(NAME target_model COMMAND target_model_test)
+
+    add_executable(track_aging_test ../../tests/ui/track_aging_test.cpp)
+    target_link_libraries(track_aging_test PRIVATE radar_ui)
+    add_test(NAME track_aging COMMAND track_aging_test)
+    add_test(NAME target_panel_sync COMMAND target_panel_demo --check-sync)
+    set_tests_properties(track_aging target_panel_sync PROPERTIES
+        TIMEOUT 10 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
