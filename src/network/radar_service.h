@@ -47,9 +47,9 @@ signals:
 
 private:
     friend class RadarCommandClient;
-    Q_SIGNAL void standbyUpdated(radar::network::CommandResult result);
+    Q_SIGNAL void commandUpdated(radar::network::CommandResult result);
     Q_SIGNAL void commandSessionStopped(quint64 session);
-    void submitStandby(quint64 requestId, quint64 session);
+    void submitCommand(radar::network::CommandType type, quint64 requestId, quint64 session);
     void receive(const QByteArray &bytes, const QHostAddress &source, quint16 port);
     void reportError(const QString &error);
     void finishDispatch();

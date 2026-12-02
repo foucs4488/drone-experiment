@@ -52,15 +52,27 @@ ResponderConfig configOf(AckMode mode) {
 }  // namespace
 
 int main() {
-    // 1. 非 0x1003 不处理
+    // 跟踪命令仍未接入本机配置链路。
     {
         RadarStateMachine machine;
         SimulationCommandResponder responder(machine);
         radar::protocol::Frame frame = standbyFrame();
-        frame.header.messageId = 0x1004;
+        frame.header.messageId = 0x1005;
         const CommandFeedback feedback = responder.handle(frame);
         checkTrue("other command: not handled", !feedback.handled);
         checkTrue("other command: no acks", feedback.acks.empty());
+    }
+
+    {
+        RadarStateMachine machine(RadarWorkState::Standby);
+        SimulationCommandResponder responder(machine, configOf(AckMode::ZeroThenSuccess));
+        auto frame = standbyFrame();
+        frame.header.messageId = 0x1004;
+        frame.payload[0] = char(1);
+        const auto feedback = responder.handle(frame);
+        checkTrue("search: accepted and executed", feedback.handled && feedback.executed);
+        checkTrue("search: receipt and success ACK", acksEqual(feedback.acks, {0, 1}));
+        checkTrue("search: state changed", machine.state() == RadarWorkState::Search);
     }
 
     // 2. AckSuccess：待机 -> 待机，回 1

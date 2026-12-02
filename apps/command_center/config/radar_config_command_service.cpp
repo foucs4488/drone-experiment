@@ -44,23 +44,33 @@ ConfigCommandState mapState(network::CommandState value) {
 } // namespace
 
 RadarConfigCommandService::RadarConfigCommandService(
-    radar::network::RadarCommandClient &client, QObject *parent)
-    : IConfigCommandService(parent), client_(&client) {
+    radar::network::RadarCommandClient &client, QObject *parent, bool searchEnabled)
+    : IConfigCommandService(parent), client_(&client), searchEnabled_(searchEnabled) {
     qRegisterMetaType<ConfigResult>();
     connect(&client, &radar::network::RadarCommandClient::commandUpdated,
             this, [this](const radar::network::CommandResult &result) {
-        emit commandUpdated({result.requestId, ConfigCommandType::Standby,
+        const auto command = result.command == network::CommandType::Search ? ConfigCommandType::Search
+                                                                            : ConfigCommandType::Standby;
+        emit commandUpdated({result.requestId, command,
                              mapState(result.state), result.ackValue,
                              result.retryCount, result.error});
     });
 }
 
 SubmitResult RadarConfigCommandService::sendStandby() {
+    return send(ConfigCommandType::Standby);
+}
+
+SubmitResult RadarConfigCommandService::sendSearch() {
+    return searchEnabled_ ? send(ConfigCommandType::Search) : IConfigCommandService::sendSearch();
+}
+
+SubmitResult RadarConfigCommandService::send(ConfigCommandType type) {
     if (!client_) {
         return {false, 0, SubmitRejection::ServiceUnavailable,
                 QStringLiteral("通信服务不可用")};
     }
-    const auto submission = client_->sendStandby();
+    const auto submission = type == ConfigCommandType::Search ? client_->sendSearch() : client_->sendStandby();
     return {submission.accepted, submission.requestId,
             mapRejection(submission.rejection), submission.error};
 }

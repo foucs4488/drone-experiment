@@ -91,20 +91,25 @@ bool CommandManager::setRetryPolicy(int timeoutMs, int retries) {
     timeoutMs_=timeoutMs; retries_=retries; return true;
 }
 CommandManager::StandbyStart CommandManager::startStandby(Report report, QString *error) {
+    return startSimple(CommandType::Standby, std::move(report), error);
+}
+
+CommandManager::StartResult CommandManager::startSimple(CommandType type, Report report, QString *error) {
     if (pending()) {
-        *error = QStringLiteral("command already pending");
-        return StandbyStart::Busy;
+        if (error) *error = QStringLiteral("command already pending");
+        return StartResult::Busy;
     }
     auto lease = reserveSequence(transport_, timeoutMs_, std::nullopt, nextSequence_);
     if (!lease) {
-        *error = QStringLiteral("all command sequence numbers are in use or cooling down");
-        return StandbyStart::Busy;
+        if (error) *error = QStringLiteral("all command sequence numbers are in use or cooling down");
+        return StartResult::Busy;
     }
-    constexpr quint16 id = 0x1003;
-    auto bytes = protocol::makeSimpleCommand(id, 0, lease->sequence, error);
+    const bool search = type == CommandType::Search;
+    const quint16 id = search ? 0x1004 : 0x1003;
+    auto bytes = protocol::makeSimpleCommand(id, search ? 1 : 0, lease->sequence, error);
     Pending command{std::move(bytes), id, lease->sequence, 0, {}, std::move(report),
                     std::move(lease->release)};
-    return startReserved(std::move(command), error) ? StandbyStart::Started : StandbyStart::TransportError;
+    return startReserved(std::move(command), error) ? StartResult::Started : StartResult::TransportError;
 }
 
 bool CommandManager::start(const QByteArray &bytes, QString *error) {
@@ -136,6 +141,7 @@ bool CommandManager::startReserved(Pending command, QString *error) {
 }
 void CommandManager::acceptAck(const protocol::CommandAck &ack) {
     if (!pending_ || ack.commandId!=pending_->id || ack.sequence!=pending_->seq) return;
+    if (ack.result < -1 || ack.result > 1) return;
     if (ack.result == 0) {
         if (!pending_->ack) {
             pending_->ack = 0;

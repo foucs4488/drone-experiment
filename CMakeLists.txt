@@ -109,5 +109,30 @@ if(TARGET radar_network AND TARGET radar_config_fixture AND
     add_subdirectory(apps/command_center/config)
 endif()
 
+add_executable(RadarSimulator apps/radar_simulator/main.cpp)
+target_link_libraries(RadarSimulator PRIVATE radar_simulation_core radar_simulation_publisher
+    radar_simulation_command_responder)
+
+add_library(command_center_window STATIC apps/command_center/command_center_window.cpp)
+target_include_directories(command_center_window PUBLIC apps/command_center)
+target_link_libraries(command_center_window PUBLIC radar_models radar_ui_adapter
+    radar_config_ui radar_config_udp_adapter)
+add_executable(CommandCenter apps/command_center/main.cpp)
+target_link_libraries(CommandCenter PRIVATE command_center_window)
+if(MSVC)
+    target_compile_options(command_center_window PRIVATE /utf-8)
+endif()
+
+if(BUILD_TESTING)
+    add_executable(local_system_test tests/integration/services/local_system_test.cpp)
+    target_link_libraries(local_system_test PRIVATE command_center_window)
+    if(MSVC)
+        target_compile_options(local_system_test PRIVATE /utf-8)
+    endif()
+    add_dependencies(local_system_test RadarSimulator)
+    add_test(NAME local_system COMMAND local_system_test $<TARGET_FILE:RadarSimulator>)
+    set_tests_properties(local_system PROPERTIES TIMEOUT 55 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+
 # A remains a separate offline classroom-fixture experiment.
 add_subdirectory(tools/threat_assessment_check)

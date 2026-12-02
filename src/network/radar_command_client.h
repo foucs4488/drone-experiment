@@ -17,12 +17,14 @@ class RadarCommandClient : public QObject {
 public:
     explicit RadarCommandClient(RadarService *service, QObject *parent = nullptr);
     [[nodiscard]] CommandSubmission sendStandby();
+    [[nodiscard]] CommandSubmission sendSearch();
 
 signals:
     void commandUpdated(radar::network::CommandResult result);
 
 private:
-    Q_SIGNAL void standbyRequested(quint64 requestId, quint64 session);
+    Q_SIGNAL void commandRequested(radar::network::CommandType type, quint64 requestId, quint64 session);
+    CommandSubmission send(CommandType type);
     void deliverResult(CommandResult result);
     void cancelActive();
 

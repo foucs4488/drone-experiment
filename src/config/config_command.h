@@ -15,7 +15,7 @@ enum class SubmitRejection {
 };
 
 enum class ConfigCommandType {
-    Standby
+    Standby, Search
 };
 
 enum class ConfigCommandState {

@@ -21,13 +21,14 @@ RequestId allocateRequestId() {
 RadarCommandClient::RadarCommandClient(RadarService *service, QObject *parent)
     : QObject(parent) {
     qRegisterMetaType<CommandResult>();
+    qRegisterMetaType<CommandType>();
     if (!service) {
         return;
     }
     session_ = service->commandSession_;
-    requestConnection_ = connect(this, &RadarCommandClient::standbyRequested,
-                                 service, &RadarService::submitStandby, Qt::QueuedConnection);
-    connect(service, &RadarService::standbyUpdated,
+    requestConnection_ = connect(this, &RadarCommandClient::commandRequested,
+                                 service, &RadarService::submitCommand, Qt::QueuedConnection);
+    connect(service, &RadarService::commandUpdated,
             this, &RadarCommandClient::deliverResult, Qt::QueuedConnection);
     connect(service, &RadarService::commandSessionStopped, this, [this](quint64 session) {
         if (activeSession_ == session) {
@@ -38,6 +39,14 @@ RadarCommandClient::RadarCommandClient(RadarService *service, QObject *parent)
 }
 
 CommandSubmission RadarCommandClient::sendStandby() {
+    return send(CommandType::Standby);
+}
+
+CommandSubmission RadarCommandClient::sendSearch() {
+    return send(CommandType::Search);
+}
+
+CommandSubmission RadarCommandClient::send(CommandType type) {
     Q_ASSERT(QThread::currentThread() == thread());
     const auto id = allocateRequestId();
     if (active_.requestId != 0) {
@@ -48,16 +57,17 @@ CommandSubmission RadarCommandClient::sendStandby() {
         return {false, id, SubmitRejection::ServiceUnavailable, QStringLiteral("service is not running")};
     }
     if (!requestConnection_) {
-        return {false, id, SubmitRejection::QueueError, QStringLiteral("cannot queue standby command")};
+        return {false, id, SubmitRejection::QueueError, QStringLiteral("cannot queue radar command")};
     }
     active_.requestId = id;
+    active_.command = type;
     activeSession_ = session;
-    emit standbyRequested(id, session);
+    emit commandRequested(type, id, session);
     return {true, id, SubmitRejection::None, {}};
 }
 
 void RadarCommandClient::deliverResult(CommandResult result) {
-    if (active_.requestId == 0 || result.requestId != active_.requestId) {
+    if (active_.requestId == 0 || result.requestId != active_.requestId || result.command != active_.command) {
         return;
     }
     if (result.state == CommandState::Sending || result.state == CommandState::ReceivedByRadar) {

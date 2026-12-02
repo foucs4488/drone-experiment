@@ -22,6 +22,7 @@ private slots:
     void applyState(radar::config::ConfigCommandState state, const QString &message);
     void rebuildHistory();
     void showRejection(radar::config::SubmitRejection rejection, const QString &error);
+    void updateControls();
 
 private:
     ConfigController *controller_ = nullptr;
@@ -29,6 +30,7 @@ private:
     QLabel *statusLabel_ = nullptr;
     QLabel *errorLabel_ = nullptr;
     QPushButton *standbyButton_ = nullptr;
+    QPushButton *searchButton_ = nullptr;
     QTableWidget *historyTable_ = nullptr;
 };
 

@@ -18,13 +18,16 @@ if(NOT TARGET radar_config_core)
 endif()
 
 if(TARGET radar_network AND TARGET radar_config_fixture)
-    add_executable(radar_config_udp_demo
+    add_library(radar_config_udp_adapter STATIC
         "${CMAKE_CURRENT_LIST_DIR}/radar_config_command_service.h"
         "${CMAKE_CURRENT_LIST_DIR}/radar_config_command_service.cpp"
-        "${CMAKE_CURRENT_LIST_DIR}/udp_main.cpp"
     )
-    target_link_libraries(radar_config_udp_demo PRIVATE radar_config_ui radar_network)
+    target_include_directories(radar_config_udp_adapter PUBLIC "${CMAKE_CURRENT_LIST_DIR}")
+    target_link_libraries(radar_config_udp_adapter PUBLIC radar_config_core radar_network)
+    add_executable(radar_config_udp_demo "${CMAKE_CURRENT_LIST_DIR}/udp_main.cpp")
+    target_link_libraries(radar_config_udp_demo PRIVATE radar_config_ui radar_config_udp_adapter)
     if(MSVC)
+        target_compile_options(radar_config_udp_adapter PRIVATE /utf-8)
         target_compile_options(radar_config_udp_demo PRIVATE /utf-8)
     endif()
 endif()

@@ -69,6 +69,8 @@ int main(int argc,char **argv) {
     CHECK(manager.start(protocol::makeSimpleCommand(0x1003, 0, 11), &err));
     manager.acceptAck(protocol::CommandAck{0x1003, 7, 1});
     manager.acceptAck(protocol::CommandAck{0x1004, 11, 1});
+    manager.acceptAck(protocol::CommandAck{0x1003, 11, 2});
+    manager.acceptAck(protocol::CommandAck{0x1003, 11, -2});
     CHECK(manager.pending() && !failed);
     manager.acceptAck(protocol::CommandAck{0x1003, 11, -1});
     CHECK(!manager.pending() && failed);

@@ -19,7 +19,7 @@ struct CommandSubmission {
     QString error;
 };
 
-enum class CommandType { Standby };
+enum class CommandType { Standby, Search };
 enum class CommandState {
     Sending, ReceivedByRadar, Succeeded, Failed,
     ResultUnconfirmed, Timeout, TransportError, Busy, Cancelled
@@ -37,3 +37,4 @@ struct CommandResult {
 } // namespace radar::network
 
 Q_DECLARE_METATYPE(radar::network::CommandResult)
+Q_DECLARE_METATYPE(radar::network::CommandType)

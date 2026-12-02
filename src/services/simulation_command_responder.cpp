@@ -4,6 +4,7 @@ namespace drone::services {
 namespace {
 
 constexpr quint16 kStandbyCommandId = 0x1003;
+constexpr quint16 kSearchCommandId = 0x1004;
 
 qint8 protocolCode(const drone::CommandResult& result) {
     return static_cast<qint8>(drone::protocolResultCode(result.status));
@@ -18,8 +19,9 @@ SimulationCommandResponder::SimulationCommandResponder(drone::RadarStateMachine&
 CommandFeedback SimulationCommandResponder::handle(const radar::protocol::Frame& frame) {
     CommandFeedback feedback;
 
-    if (frame.header.messageId != kStandbyCommandId) {
-        return feedback;  // 不处理其他命令
+    const auto id = frame.header.messageId;
+    if (id != kStandbyCommandId && id != kSearchCommandId) {
+        return feedback;
     }
     feedback.handled = true;
 
@@ -29,7 +31,8 @@ CommandFeedback SimulationCommandResponder::handle(const radar::protocol::Frame&
         return feedback;
     }
 
-    const drone::RadarCommand command{drone::RadarCommandType::Standby, 0};
+    const drone::RadarCommand command{id == kSearchCommandId ? drone::RadarCommandType::Search
+                                                             : drone::RadarCommandType::Standby, 0};
 
     switch (config_.mode) {
     case AckMode::AckZeroOnly:
@@ -71,13 +74,13 @@ bool SimulationCommandResponder::handleAndSend(radar::network::RadarService& ser
     const CommandFeedback feedback = handle(frame);
     if (!feedback.handled) {
         if (error) {
-            *error = QStringLiteral("not a 0x1003 standby command");
+            *error = QStringLiteral("unsupported simulation command");
         }
         return false;
     }
 
     for (const qint8 code : feedback.acks) {
-        if (!service.sendAck(kStandbyCommandId, frame.header.sequence, code, error)) {
+        if (!service.sendAck(frame.header.messageId, frame.header.sequence, code, error)) {
             return false;
         }
     }

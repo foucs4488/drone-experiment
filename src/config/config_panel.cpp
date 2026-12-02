@@ -57,6 +57,8 @@ QString commandText(ConfigCommandType command) {
     switch (command) {
     case ConfigCommandType::Standby:
         return QStringLiteral("待机");
+    case ConfigCommandType::Search:
+        return QStringLiteral("搜索");
     }
     return QStringLiteral("未知命令");
 }
@@ -91,8 +93,9 @@ ConfigPanel::ConfigPanel(ConfigController *controller, QWidget *parent)
     standbyButton_ = new QPushButton(QStringLiteral("待机"), this);
     standbyButton_->setObjectName(QStringLiteral("standbyButton"));
     controlLayout->addWidget(standbyButton_, 0, 0);
-    addDisabledControl(controlLayout, 0, 1, QStringLiteral("搜索"),
-                       QStringLiteral("searchButton"));
+    searchButton_ = new QPushButton(QStringLiteral("搜索"), this);
+    searchButton_->setObjectName(QStringLiteral("searchButton"));
+    controlLayout->addWidget(searchButton_, 0, 1);
     addDisabledControl(controlLayout, 0, 2, QStringLiteral("跟踪 / 取消跟踪"),
                        QStringLiteral("trackButton"));
     addDisabledControl(controlLayout, 0, 3, QStringLiteral("展开 / 撤收"),
@@ -125,14 +128,16 @@ ConfigPanel::ConfigPanel(ConfigController *controller, QWidget *parent)
 
     connect(standbyButton_, &QPushButton::clicked,
             controller_, &ConfigController::requestStandby);
+    connect(searchButton_, &QPushButton::clicked, controller_, &ConfigController::requestSearch);
     connect(controller_, &ConfigController::stateChanged,
             this, &ConfigPanel::applyState);
-    connect(controller_, &ConfigController::busyChanged,
-            this, [this](bool busy) { standbyButton_->setEnabled(!busy); });
+    connect(controller_, &ConfigController::busyChanged, this, &ConfigPanel::updateControls);
+    connect(controller_, &ConfigController::capabilitiesChanged, this, &ConfigPanel::updateControls);
     connect(controller_, &ConfigController::submissionRejected,
             this, &ConfigPanel::showRejection);
     connect(controller_, &ConfigController::historyChanged,
             this, &ConfigPanel::rebuildHistory);
+    updateControls();
 }
 
 ConfigPanel::~ConfigPanel() {
@@ -177,7 +182,13 @@ void ConfigPanel::rebuildHistory() {
 void ConfigPanel::showRejection(SubmitRejection rejection, const QString &error) {
     statusLabel_->setText(rejectionText(rejection));
     errorLabel_->setText(error);
+    updateControls();
+}
+
+void ConfigPanel::updateControls() {
     standbyButton_->setEnabled(!controller_->busy());
+    searchButton_->setEnabled(!controller_->busy() && controller_->supportsSearch());
+    searchButton_->setToolTip(controller_->supportsSearch() ? QString() : QStringLiteral("此联调服务未启用搜索"));
 }
 
 } // namespace radar::config

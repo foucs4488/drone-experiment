@@ -14,6 +14,10 @@ public:
     ~IConfigCommandService() override = default;
 
     virtual SubmitResult sendStandby() = 0;
+    virtual bool supportsSearch() const { return false; }
+    virtual SubmitResult sendSearch() {
+        return {false, 0, SubmitRejection::ServiceUnavailable, QStringLiteral("Search is unavailable")};
+    }
 
 signals:
     void commandUpdated(radar::config::ConfigResult result);

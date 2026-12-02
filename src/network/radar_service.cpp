@@ -65,10 +65,10 @@ bool RadarService::sendCommand(const QByteArray &frame, QString *error) {
     return canSend(error) && commands_.start(frame, error);
 }
 
-void RadarService::submitStandby(quint64 requestId, quint64 session) {
-    const auto report = [this, requestId](CommandState state, std::optional<qint8> ack,
+void RadarService::submitCommand(CommandType type, quint64 requestId, quint64 session) {
+    const auto report = [this, type, requestId](CommandState state, std::optional<qint8> ack,
                                           int retries, const QString &error) {
-        emit standbyUpdated({requestId, CommandType::Standby, state, ack, retries, error});
+        emit commandUpdated({requestId, type, state, ack, retries, error});
     };
     if (session != commandSession_->load() || !isRunning()) {
         report(CommandState::Cancelled, {}, 0, QStringLiteral("service stopped"));
@@ -82,16 +82,16 @@ void RadarService::submitStandby(quint64 requestId, quint64 session) {
     const auto dispatch = qScopeGuard([this] { finishDispatch(); });
     report(CommandState::Sending, {}, 0, {});
     QString error;
-    const auto started = commands_.startStandby(report, &error);
+    const auto started = commands_.startSimple(type, report, &error);
     if (session != commandSession_->load()) {
-        if (started == CommandManager::StandbyStart::Started) {
+        if (started == CommandManager::StartResult::Started) {
             commands_.cancelPending();
         } else {
             report(CommandState::Cancelled, {}, 0, QStringLiteral("service stopped"));
         }
-    } else if (started == CommandManager::StandbyStart::Busy) {
+    } else if (started == CommandManager::StartResult::Busy) {
         report(CommandState::Busy, {}, 0, error);
-    } else if (started == CommandManager::StandbyStart::TransportError) {
+    } else if (started == CommandManager::StartResult::TransportError) {
         report(CommandState::TransportError, {}, 0, error);
     }
 }
