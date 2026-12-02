@@ -76,6 +76,27 @@ endif()
 # D adapter requires radar_network to have been declared above.
 add_subdirectory(src/ui)
 
+add_library(radar_simulation_core STATIC
+    src/simulation/scenario.cpp
+    src/simulation/target_motion.cpp
+    src/simulation/target_lifecycle.cpp
+    src/simulation/radar_state_machine.cpp)
+target_link_libraries(radar_simulation_core PUBLIC radar_coordinates)
+if(MSVC)
+    target_compile_options(radar_simulation_core PRIVATE /utf-8)
+endif()
+
+if(BUILD_TESTING)
+    foreach(component target_motion scenario target_lifecycle radar_state_machine)
+        add_executable(${component}_test tests/unit/simulation/${component}_test.cpp)
+        target_link_libraries(${component}_test PRIVATE radar_simulation_core)
+        if(MSVC)
+            target_compile_options(${component}_test PRIVATE /utf-8)
+        endif()
+        add_test(NAME ${component}_unit COMMAND ${component}_test)
+    endforeach()
+endif()
+
 # C simulation publishing reuses the root protocol, network, and coordinate targets.
 add_subdirectory(src/services)
 
