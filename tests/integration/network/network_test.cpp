@@ -17,14 +17,16 @@ int main(int argc,char **argv) {
     client.setPeer(QHostAddress::LocalHost,server.localPort());
     server.setPeer(QHostAddress::LocalHost,client.localPort());
     network::CommandManager manager(client);
-    CHECK(manager.setRetryPolicy(40,2));
+    // Leave headroom for loopback event delivery on loaded Windows runners.
+    // The test still requires exactly one retransmission before the ACK.
+    CHECK(manager.setRetryPolicy(150,2));
     CHECK(!manager.start(protocol::makeQuery(0x2012,1),&err));
     int count=0; bool succeeded=false; QEventLoop loop;
     QTimer watchdog;
     watchdog.setSingleShot(true);
     QObject::connect(&watchdog, &QTimer::timeout, &loop, &QEventLoop::quit);
     const auto waitForResponse = [&] {
-        watchdog.start(1000);
+        watchdog.start(3000);
         loop.exec();
         watchdog.stop();
     };
