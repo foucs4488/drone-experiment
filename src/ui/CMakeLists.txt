@@ -24,12 +24,27 @@ endif()
 
 # --- S1：适配层（依赖 B 的 radar_network，需先定义该 target） ---
 if(TARGET radar_network)
-    add_library(radar_ui_adapter STATIC radar_data_adapter.cpp)
+    add_library(radar_ui_adapter STATIC radar_data_adapter.cpp radar_service_host.cpp)
     set_target_properties(radar_ui_adapter PROPERTIES AUTOMOC ON)
     target_include_directories(radar_ui_adapter PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(radar_ui_adapter PUBLIC radar_ui radar_network)
     if(MSVC)
         target_compile_options(radar_ui_adapter PRIVATE /utf-8)
+    endif()
+endif()
+
+# --- S1.5 验收：双订阅 / 解绑（含排队旧消息）/ 反复关窗（T1~T3） ---
+if(BUILD_TESTING AND TARGET radar_network)
+    set(ADAPTER_SIGNAL_TEST ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/ui/adapter_signal_test.cpp)
+    if(EXISTS ${ADAPTER_SIGNAL_TEST})
+        add_executable(adapter_signal_test ${ADAPTER_SIGNAL_TEST})
+        target_link_libraries(adapter_signal_test PRIVATE radar_ui_adapter)
+        if(MSVC)
+            target_compile_options(adapter_signal_test PRIVATE /utf-8)
+        endif()
+        add_test(NAME ui_adapter_signals COMMAND adapter_signal_test)
+        set_tests_properties(ui_adapter_signals PROPERTIES TIMEOUT 150
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     endif()
 endif()
 
