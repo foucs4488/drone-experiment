@@ -10,12 +10,12 @@
 
 当前仓库存在两套 `FR-xx` 编号：
 
-- `README.md` 的 FR-01 至 FR-16；
+- 早期 README 的 FR-01 至 FR-16，现已收录在 [早期需求索引](../requirements/legacy-readme-requirements.md)；
 - `docs/requirements.md` 的 FR-01 至 FR-12。
 
 两套编号中同一个 `FR-xx` 指向不同功能，例如 README 的 `FR-01` 是雷达仿真，而需求基线 V0.2 的 `FR-01` 是协议映射。为避免误关联，本矩阵使用来源限定编号：
 
-- `R-FR-xx`：`README.md` 中的需求；
+- `R-FR-xx`：早期 README 中的需求；
 - `B-FR-xx`：`docs/requirements.md` 中的需求基线。
 
 该冲突需要在组会上确认唯一需求编号规则。确认前不得把两个 `FR-xx` 静默合并。

@@ -305,7 +305,7 @@ speed = hypot(horizontalSpeedMps, verticalSpeedMps)
 | 状态机 C-06/C-07 | 39 | 0 failures |
 | 适配层 C-08 | 70 | 0 failures |
 | 本机回环 C-08 | 1 项集成 | 通过 |
-| 分组 C-09/C-10/C-11 | 33 | 0 failures |
+| 分组 C-09/C-10/C-11（成员独立分支历史记录） | 33 | 原文记录 0 failures，当前正式工程未注册该测试 |
 
 编译：MSVC 19.44，`/std:c++17 /W4 /utf-8`，无警告。
 
@@ -320,7 +320,7 @@ speed = hypot(horizontalSpeedMps, verticalSpeedMps)
 | 机扫 / 相扫 | 待确认 | 取消跟踪统一回搜索 |
 | 生命周期阈值 | 团队假设 | 全部可配 |
 | 场景参数范围 | 团队假设 | 可配 |
-| 分组约束 | 团队假设 | 见 `target-grouping.md` |
+| 分组约束 | 团队假设 | 见成员 C 的独立历史设计分支 |
 
 ---
 

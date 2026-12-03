@@ -7,6 +7,7 @@
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QLocalSocket>
 #include <QTimer>
 
 #include <algorithm>
@@ -40,9 +41,11 @@ std::optional<drone::services::AckMode> ackMode(const QString &name) {
 int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("RadarSimulator"));
+    QCoreApplication::setApplicationVersion(QStringLiteral(RADAR_VERSION));
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Local classroom radar simulator"));
     parser.addHelpOption();
+    parser.addVersionOption();
     const radar::app::LoopbackOptions ports;
     ports.addTo(parser);
     const QCommandLineOption sceneOpt("scene", "straight-line, crossing or in-out-range", "name", "crossing");
@@ -53,7 +56,9 @@ int main(int argc, char **argv) {
     const QCommandLineOption ackOpt("ack", "normal, failure, received-only, retry-success or silent", "mode", "normal");
     const QCommandLineOption ackDelayOpt("ack-delay-ms", "Delay final ACK (0-500 ms)", "ms", "0");
     const QCommandLineOption quitOpt("exit-after-ms", "Exit normally after this many milliseconds (0 disables)", "ms", "0");
-    parser.addOptions({sceneOpt, seedOpt, countOpt, durationOpt, statusOpt, ackOpt, ackDelayOpt, quitOpt});
+    QCommandLineOption controllerOpt("local-controller", "Name of a local lifetime socket", "name");
+    controllerOpt.setFlags(QCommandLineOption::HiddenFromHelp);
+    parser.addOptions({sceneOpt, seedOpt, countOpt, durationOpt, statusOpt, ackOpt, ackDelayOpt, quitOpt, controllerOpt});
     parser.process(app);
 
     quint16 radarPort = 0, centerPort = 0;
@@ -85,6 +90,18 @@ int main(int argc, char **argv) {
     if (!service.start(QHostAddress::LocalHost, radarPort, QHostAddress::LocalHost, centerPort, &error)) {
         std::cerr << "Simulator bind failed: " << qPrintable(error) << '\n';
         return 1;
+    }
+    QLocalSocket controller;
+    if (parser.isSet(controllerOpt)) {
+        controller.connectToServer(parser.value(controllerOpt), QIODevice::ReadOnly);
+        if (!controller.waitForConnected(1000)) {
+            std::cerr << "Local controller connection failed: " << qPrintable(controller.errorString()) << '\n';
+            return 1;
+        }
+        QObject::connect(&controller, &QLocalSocket::disconnected, &app, &QCoreApplication::quit);
+        if (controller.state() != QLocalSocket::ConnectedState) {
+            return 0;
+        }
     }
     drone::RadarStateMachine machine;
     machine.completeInitialization();

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=OUC Radar Workbench
+Name[zh_CN]=雷达监测工作台
+Exec=/opt/ouc-radar-workbench/bin/CommandCenter
+Icon=ouc-radar-workbench
+Terminal=false
+Categories=Education;Science;

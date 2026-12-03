@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(DroneExperiment LANGUAGES CXX)
+project(DroneExperiment VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -113,12 +113,49 @@ add_executable(RadarSimulator apps/radar_simulator/main.cpp)
 target_link_libraries(RadarSimulator PRIVATE radar_simulation_core radar_simulation_publisher
     radar_simulation_command_responder)
 
-add_library(command_center_window STATIC apps/command_center/command_center_window.cpp)
+add_library(command_center_window STATIC
+    apps/command_center/command_center_window.cpp
+    apps/command_center/simulation_panel.cpp
+    apps/command_center/simulation_panel.h)
+set_target_properties(command_center_window PROPERTIES AUTOMOC ON)
 target_include_directories(command_center_window PUBLIC apps/command_center)
 target_link_libraries(command_center_window PUBLIC radar_models radar_ui_adapter
     radar_config_ui radar_config_udp_adapter)
 add_executable(CommandCenter apps/command_center/main.cpp)
 target_link_libraries(CommandCenter PRIVATE command_center_window)
+if(WIN32)
+    set_target_properties(CommandCenter PROPERTIES WIN32_EXECUTABLE TRUE)
+    target_sources(CommandCenter PRIVATE packaging/windows/command_center.rc)
+endif()
+target_compile_definitions(CommandCenter PRIVATE RADAR_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(RadarSimulator PRIVATE RADAR_VERSION="${PROJECT_VERSION}")
+if(APPLE)
+    set_target_properties(CommandCenter PROPERTIES
+        MACOSX_BUNDLE TRUE
+        MACOSX_BUNDLE_GUI_IDENTIFIER cn.edu.ouc.RadarWorkbench
+        MACOSX_BUNDLE_ICON_FILE OUCRadarWorkbench.icns
+        MACOSX_BUNDLE_BUNDLE_NAME "OUC Radar Workbench"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
+    install(TARGETS CommandCenter BUNDLE DESTINATION .)
+    install(TARGETS RadarSimulator RUNTIME DESTINATION CommandCenter.app/Contents/MacOS)
+elseif(UNIX)
+    include(GNUInstallDirs)
+    install(TARGETS CommandCenter RadarSimulator RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+    option(RADAR_DEPLOY_QT "Install Qt beside the Linux applications" OFF)
+    if(RADAR_DEPLOY_QT)
+        set_target_properties(CommandCenter RadarSimulator PROPERTIES
+            INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
+        qt_generate_deploy_app_script(
+            TARGET CommandCenter
+            OUTPUT_SCRIPT radar_deploy_script
+            NO_TRANSLATIONS
+            EXCLUDE_PLUGIN_TYPES generic iconengines imageformats networkinformation tls)
+        install(SCRIPT "${radar_deploy_script}")
+    endif()
+else()
+    install(TARGETS CommandCenter RadarSimulator RUNTIME DESTINATION .)
+endif()
 if(MSVC)
     target_compile_options(command_center_window PRIVATE /utf-8)
 endif()
@@ -132,6 +169,15 @@ if(BUILD_TESTING)
     add_dependencies(local_system_test RadarSimulator)
     add_test(NAME local_system COMMAND local_system_test $<TARGET_FILE:RadarSimulator>)
     set_tests_properties(local_system PROPERTIES TIMEOUT 55 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(workspace_test tests/ui/workspace_test.cpp)
+    target_link_libraries(workspace_test PRIVATE command_center_window)
+    if(MSVC)
+        target_compile_options(workspace_test PRIVATE /utf-8)
+    endif()
+    add_dependencies(workspace_test RadarSimulator)
+    add_test(NAME workspace COMMAND workspace_test)
+    set_tests_properties(workspace PROPERTIES TIMEOUT 35 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
 # A remains a separate offline classroom-fixture experiment.

@@ -4,7 +4,7 @@
 
 #include <QGridLayout>
 #include <QLabel>
-#include <QPalette>
+#include <QSizePolicy>
 
 namespace radar::ui {
 
@@ -14,36 +14,43 @@ const char *kFieldNames[] = {"批号",   "类型",   "尺寸",   "状态",   "�
                              "速度",   "航向",   "强度",   "位置",   "帧龄"};
 constexpr int kFieldCount = static_cast<int>(sizeof(kFieldNames) / sizeof(kFieldNames[0]));
 
-const QColor kNameColor(110, 150, 140);
-const QColor kValueColor(226, 236, 232);
 } // namespace
 
 TargetDetail::TargetDetail(QWidget *parent) : QWidget(parent) {
     auto *grid = new QGridLayout(this);
-    grid->setContentsMargins(10, 8, 10, 8);
-    grid->setHorizontalSpacing(12);
-    grid->setVerticalSpacing(6);
+    grid->setContentsMargins(2, 0, 2, 2);
+    grid->setHorizontalSpacing(7);
+    grid->setVerticalSpacing(4);
     grid->setColumnStretch(1, 1);
+    grid->setColumnStretch(3, 1);
+    const auto addSection = [this, grid](int row, const QString &text) {
+        auto *title = new QLabel(text, this);
+        title->setObjectName(QStringLiteral("minor"));
+        QFont font = title->font();
+        font.setBold(true);
+        title->setFont(font);
+        grid->addWidget(title, row, 0, 1, 4);
+    };
+    addSection(0, QStringLiteral("识别与质量"));
+    addSection(5, QStringLiteral("位置与运动"));
+    constexpr int rows[] = {1, 1, 2, 2, 3, 3, 4, 6, 6, 7, 7, 8, 8, 9, 4};
+    constexpr int columns[] = {0, 2, 0, 2, 0, 2, 0, 0, 2, 0, 2, 0, 2, 0, 2};
 
     names_.reserve(kFieldCount);
     values_.reserve(kFieldCount);
     for (int i = 0; i < kFieldCount; ++i) {
         auto *name = new QLabel(QString::fromUtf8(kFieldNames[i]), this);
         auto *value = new QLabel(QStringLiteral("—"), this);
-        QPalette namePal = name->palette();
-        namePal.setColor(QPalette::WindowText, kNameColor);
-        name->setPalette(namePal);
-        QPalette valuePal = value->palette();
-        valuePal.setColor(QPalette::WindowText, kValueColor);
-        value->setPalette(valuePal);
-        QFont valueFont = value->font();
-        valueFont.setBold(true);
-        value->setFont(valueFont);
-        grid->addWidget(name, i, 0, Qt::AlignRight);
-        grid->addWidget(value, i, 1, Qt::AlignLeft);
+        name->setProperty("detailRole", "name");
+        value->setProperty("detailRole", "value");
+        value->setTextFormat(Qt::PlainText);
+        value->setWordWrap(true);
+        grid->addWidget(name, rows[i], columns[i], Qt::AlignLeft);
+        grid->addWidget(value, rows[i], columns[i] + 1, 1, i == 13 ? 3 : 1);
         names_.append(name);
         values_.append(value);
     }
+    grid->setRowStretch(10, 1);
     clearTrack();
 }
 

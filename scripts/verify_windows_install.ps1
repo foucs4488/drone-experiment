@@ -1,0 +1,122 @@
+#Requires -Version 5.1
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$Installer,
+    [ValidateRange(5,900)][int]$SoakSeconds = 120
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$installerPath = (Resolve-Path -LiteralPath $Installer).Path
+$packageDir = Split-Path -Parent $installerPath
+$id = [guid]::NewGuid().ToString('N').Substring(0, 8)
+$run = (New-Item -ItemType Directory -Path (Join-Path $packageDir "verification-$id")).FullName
+$installPath = Join-Path $run 'installed'
+$registryKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OUC Radar Workbench'
+$productKey = 'HKCU:\Software\OUC Radar Lab\Workbench'
+$startMenu = [Environment]::GetFolderPath('Programs')
+$shell = New-Object -ComObject WScript.Shell
+$shortcutName = -join (0x96F7,0x8FBE,0x76D1,0x6D4B,0x5DE5,0x4F5C,0x53F0 | ForEach-Object { [char]$_ })
+$shortcutPath = Join-Path $startMenu "$shortcutName\$shortcutName.lnk"
+'Install validation with only Windows system directories in PATH' | Set-Content -LiteralPath (Join-Path $run 'summary.txt')
+if ((Test-Path -LiteralPath $registryKey) -or (Test-Path -LiteralPath $productKey) -or
+    (Test-Path -LiteralPath $shortcutPath)) { throw 'An existing installation is registered for this Windows user.' }
+
+function Note([string]$message) {
+    $message | Add-Content -LiteralPath (Join-Path $run 'summary.txt')
+    Write-Output $message
+}
+
+function Confirm-Exit($process, [int]$waitMs, [string]$label) {
+    $null = $process.Handle
+    if (!$process.WaitForExit($waitMs)) { throw "$label exceeded its wait time." }
+    if ($process.ExitCode -ne 0) { throw "$label exited with code $($process.ExitCode)." }
+}
+
+$processEnvironment = @{}
+foreach ($name in @('PATH','QT_PLUGIN_PATH','QT_QPA_PLATFORM_PLUGIN_PATH','QT_QPA_PLATFORM','CONDA_PREFIX')) {
+    $processEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+    [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+}
+$env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+$env:QT_QPA_PLATFORM = 'windows'
+$installedByTest = $false
+try {
+    $setup = Start-Process -FilePath $installerPath -ArgumentList @('/S', "/D=$installPath") -WindowStyle Hidden -PassThru
+    Confirm-Exit $setup 90000 'NSIS install'
+    $registration = Get-ItemProperty -LiteralPath $registryKey
+    if ($registration.InstallLocation -ne $installPath) { throw 'Installed path differs from the isolated test path.' }
+    $installedByTest = $true
+    $center = Join-Path $installPath 'CommandCenter.exe'
+    $simulator = Join-Path $installPath 'RadarSimulator.exe'
+    $shortcut = $shell.CreateShortcut($shortcutPath)
+    if (!(Test-Path -LiteralPath $shortcutPath -PathType Leaf) -or $shortcut.TargetPath -ne $center) {
+        throw 'Start menu shortcut did not resolve to the installed executable.'
+    }
+    Note "PASS install, app registration, and Start menu target ($($registration.DisplayVersion))"
+
+    $radar = [Net.Sockets.UdpClient]::new(0)
+    $monitor = [Net.Sockets.UdpClient]::new(0)
+    $ports = @('--radar-port', $radar.Client.LocalEndPoint.Port, '--center-port', $monitor.Client.LocalEndPoint.Port)
+    $radar.Dispose()
+    $monitor.Dispose()
+    foreach ($seconds in @($SoakSeconds, 3)) {
+        $name = if ($seconds -eq $SoakSeconds) { 'soak' } else { 'restart' }
+        $centerOut = Join-Path $run "$name-center.txt"
+        $centerErr = Join-Path $run "$name-center-error.txt"
+        $radarOut = Join-Path $run "$name-radar.txt"
+        $radarErr = Join-Path $run "$name-radar-error.txt"
+        $image = Join-Path $run "$name.png"
+        $radarProcess = $null
+        $centerProcess = $null
+        try {
+            $watch = [Diagnostics.Stopwatch]::StartNew()
+            $centerArgs = @{FilePath=$shortcut.TargetPath; WindowStyle='Normal'; PassThru=$true
+                ArgumentList=($ports + @('--exit-after-ms', ($seconds * 1000 + 900), '--screenshot', ('"{0}"' -f $image)))
+                RedirectStandardOutput=$centerOut; RedirectStandardError=$centerErr}
+            $centerProcess = Start-Process @centerArgs
+            $null = $centerProcess.Handle
+            Start-Sleep -Milliseconds 350
+            $radarArgs = @{FilePath=$simulator; WindowStyle='Hidden'; PassThru=$true
+                ArgumentList=($ports + @('--exit-after-ms', ($seconds * 1000)))
+                RedirectStandardOutput=$radarOut; RedirectStandardError=$radarErr}
+            $radarProcess = Start-Process @radarArgs
+            $null = $radarProcess.Handle
+            Confirm-Exit $centerProcess (($seconds + 15) * 1000) 'Installed CommandCenter'
+            $elapsed = $watch.Elapsed.TotalSeconds
+            Confirm-Exit $radarProcess 15000 'Installed RadarSimulator'
+            if (!(Test-Path -LiteralPath $image -PathType Leaf) -or
+                (Get-Content -LiteralPath $centerOut -Raw) -notmatch 'STATUS_RECEIVED 1' -or
+                (Get-Content -LiteralPath $radarOut -Raw) -notmatch '(?m)^READY ' -or
+                (Get-Item -LiteralPath $centerErr).Length -gt 0 -or (Get-Item -LiteralPath $radarErr).Length -gt 0) {
+                throw "Installed applications did not confirm UDP readiness in $name."
+            }
+            Note ('PASS installed apps {0}, {1:F2} s, receipt=1, both exit=0' -f $name, $elapsed)
+        } finally {
+            foreach ($owned in @($centerProcess, $radarProcess)) {
+                if ($owned -and !$owned.HasExited) { $owned.Kill(); $owned.WaitForExit() }
+            }
+        }
+    }
+} finally {
+    try {
+        if ($installedByTest) {
+            $uninstall = Start-Process -FilePath (Join-Path $installPath 'Uninstall.exe') -ArgumentList '/S' -WindowStyle Hidden -PassThru
+            Confirm-Exit $uninstall 30000 'NSIS uninstall bootstrapper'
+            $uninstallTimer = [Diagnostics.Stopwatch]::StartNew()
+            while ((Test-Path -LiteralPath $installPath) -and $uninstallTimer.ElapsedMilliseconds -lt 10000) {
+                Start-Sleep -Milliseconds 100
+            }
+            if ((Test-Path -LiteralPath $registryKey) -or
+                (Test-Path -LiteralPath $shortcutPath) -or (Test-Path -LiteralPath $installPath)) {
+                throw 'Uninstall did not remove the test installation, shortcut, and program registration.'
+            }
+            Note 'PASS isolated installation uninstalled'
+        }
+    } finally {
+        foreach ($name in $processEnvironment.Keys) {
+            [Environment]::SetEnvironmentVariable($name, $processEnvironment[$name], 'Process')
+        }
+    }
+}
+Write-Output $run

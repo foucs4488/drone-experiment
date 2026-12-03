@@ -136,17 +136,27 @@ int main(int argc, char** argv) {
                 continue;
             }
 
+            const auto previousState = machine.state();
             const drone::services::CommandFeedback feedback = responder.handle(*frame);
+            const auto newState = machine.state();
             const QHostAddress targetAddress = datagram.senderAddress();
             const quint16 targetPort = static_cast<quint16>(datagram.senderPort());
             const quint8 sequence = frame->header.sequence;
+            qInfo().noquote() << QStringLiteral("command 0x1003 seq=%1 state=%2->%3 acks=%4")
+                .arg(sequence).arg(static_cast<int>(previousState), 0, 16)
+                .arg(static_cast<int>(newState), 0, 16).arg(feedback.acks.size());
 
             for (std::size_t i = 0; i < feedback.acks.size(); ++i) {
                 const qint8 code = feedback.acks[i];
                 const auto send = [&socket, targetAddress, targetPort, sequence, code] {
                     const QByteArray bytes =
                         radar::protocol::makeAck(0x1003, sequence, code);
-                    socket.writeDatagram(bytes, targetAddress, targetPort);
+                    if (socket.writeDatagram(bytes, targetAddress, targetPort) != bytes.size()) {
+                        qWarning().noquote() << QStringLiteral("ack seq=%1 send failed: %2")
+                            .arg(sequence).arg(socket.errorString());
+                    } else {
+                        qInfo().noquote() << QStringLiteral("ack seq=%1 result=%2").arg(sequence).arg(code);
+                    }
                 };
                 if (i > 0 && delayMs > 0) {
                     QTimer::singleShot(delayMs, &socket, send);

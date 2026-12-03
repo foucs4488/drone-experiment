@@ -4,7 +4,8 @@ param(
     [ValidateSet('All', 'Env', 'A', 'B', 'C', 'D', 'E')]
     [string]$Module = 'All',
     [string]$CondaExe,
-    [switch]$ShowWindow
+    [switch]$ShowWindow,
+    [switch]$CleanBuild
 )
 
 Set-StrictMode -Version Latest
@@ -187,6 +188,9 @@ function Build-Week1 {
         $hash.Dispose()
     }
     $script:build = Join-Path $root "build/week1-verification/msvc-x64-$key"
+    if ($CleanBuild) {
+        $script:build = Join-Path $root "build/clean-$($runId.Substring($runId.Length - 8))"
+    }
     New-Item -ItemType Directory -Path $build -Force | Out-Null
     try {
         $script:buildLock = [IO.File]::Open((Join-Path $build '.verify.lock'), 'OpenOrCreate', 'Write', 'None')
@@ -263,7 +267,7 @@ function Test-Documents {
         throw 'E detailed cases contain duplicate IDs or omit part of the 35-case baseline.'
     }
     $requirementsToCases = @{}
-    foreach ($source in @{ R = 'README.md'; B = 'docs/requirements.md' }.GetEnumerator()) {
+    foreach ($source in @{ R = 'docs/requirements/legacy-readme-requirements.md'; B = 'docs/requirements.md' }.GetEnumerator()) {
         $requirements = Get-Content -Raw -LiteralPath (Join-Path $root $source.Value) -Encoding UTF8
         $expected = @([regex]::Matches($requirements, '(?m)^\| (FR-\d{2}) \|') |
             ForEach-Object { "$($source.Key)-$($_.Groups[1].Value)" })

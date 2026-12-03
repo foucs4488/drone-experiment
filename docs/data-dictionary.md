@@ -86,3 +86,15 @@ GroupingResult（C）：分组ID、目标ID列表、约束检查、分配依据�
 ## 本机命令结果
 
 `network::CommandSubmission` 持有本地排队状态、`requestId`、拒绝原因和错误文本。`network::CommandResult` 持有同一 `requestId`、`Standby` 或 `Search`、等待状态、可空 `ackValue`、重发数与说明。线格式以命令 ID 和 8 位序号匹配 ACK。E `CommandRecord::submittedAtMs` 为提交时的本机墙钟毫秒，操作历史随窗口存在。见 [接口审查](final-delivery/02-interface-review.md)。
+
+## 工作台本地派生值
+
+| 字段 | 类型与来源 | 含义 |
+| --- | --- | --- |
+| 状态帧、航迹帧累计数 | `quint32`；适配器收到并解析的帧 | 单个工作台会话累加，按无符号整数回绕 |
+| 每秒帧数 | `double`；计数差除以单调时间差 | 为本机实际收到且解析的帧率 |
+| 异常事件 | `quint32`；服务错误、绑定失败或被忽略的空批号 | 本机事件总数，未知协议丢包总数无值 |
+| 过期移除 | `quint32`；工作台快照缓存移除 | 轨迹从最后接收起满 13 秒后移除的次数 |
+| 复核状态 | 点型、连续丢失数及帧龄 | 3 秒起「停止更新」，此前外推点或连续丢失大于零为「外推／丢失」，其他为「检测点」 |
+| 场景偏好 | QSettings 配置项 `scenario/kind`、`targets`、`seed`、`seconds` | 分别为场景枚举字符串、1–100、uint32、5–86400 秒；由子进程报告 READY 后记录 |
+| 窗口偏好 | QSettings 字节数组 `window/geometry`、`ppiSplit`、`sidebarSplit` | 窗口几何与分隔条大小，由 Qt 保存 |

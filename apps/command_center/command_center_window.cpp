@@ -1,5 +1,7 @@
 #include "command_center_window.h"
 
+#include "simulation_panel.h"
+#include "workspace_theme.h"
 #include "config/config_panel.h"
 #include "config/radar_config_command_service.h"
 #include "network/radar_command_client.h"
@@ -7,18 +9,65 @@
 #include "ui/target_detail.h"
 #include "ui/target_list.h"
 
+#include <QButtonGroup>
 #include <QCloseEvent>
+#include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
+#include <QFrame>
+#include <QHeaderView>
 #include <QHBoxLayout>
+#include <QKeySequence>
 #include <QLabel>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QSettings>
+#include <QSignalBlocker>
 #include <QSplitter>
-#include <QTabWidget>
+#include <QStackedWidget>
+#include <QStyle>
+#include <QTableWidget>
+#include <QTextDocument>
+#include <QToolButton>
 #include <QVBoxLayout>
+
+#include <utility>
 
 namespace radar::app {
 namespace {
 
 constexpr quint64 kHeartbeatTimeoutMs = 1500;
 constexpr quint64 kDropTrackMs = ui::SymbolStyle::kStaleMs + ui::SymbolStyle::kFadeMs;
+constexpr qint64 kMaxLogBytes = 2 * 1024 * 1024;
+
+QLabel *label(QWidget *parent, const QString &text, const QString &name = {}) {
+    auto *widget = new QLabel(text, parent);
+    widget->setObjectName(name);
+    widget->setTextFormat(Qt::PlainText);
+    return widget;
+}
+
+QFrame *section(QWidget *parent, const QString &title) {
+    auto *frame = new QFrame(parent);
+    frame->setObjectName(QStringLiteral("surface"));
+    auto *layout = new QVBoxLayout(frame);
+    layout->setContentsMargins(12, 10, 12, 10);
+    layout->setSpacing(8);
+    layout->addWidget(label(frame, title, QStringLiteral("sectionTitle")));
+    return frame;
+}
+
+void tableCell(QTableWidget *table, int row, int col, const QString &text) {
+    auto *item = table->item(row, col);
+    if (!item) {
+        item = new QTableWidgetItem;
+        table->setItem(row, col, item);
+    }
+    if (item->text() != text) {
+        item->setText(text);
+    }
+}
 
 QString workState(quint8 state) {
     switch (state) {
@@ -32,58 +81,251 @@ QString workState(quint8 state) {
 
 } // namespace
 
-CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort) {
-    setWindowTitle(QStringLiteral("CommandCenter · 雷达监测仿真"));
-    resize(1240, 820);
+CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, QSettings *settings)
+    : settings_(settings) {
+    setWindowTitle(QStringLiteral("雷达监测工作台 · CommandCenter"));
+    resize(1320, 840);
+    setMinimumSize(820, 540);
     auto *root = new QWidget(this);
+    root->setObjectName(QStringLiteral("workspace"));
+    root->setStyleSheet(workspaceStyle());
     auto *layout = new QVBoxLayout(root);
-    linkLabel_ = new QLabel(QStringLiteral("正在打开本机 UDP"), root);
-    linkLabel_->setObjectName(QStringLiteral("linkStatus"));
-    linkLabel_->setTextFormat(Qt::PlainText);
-    radarLabel_ = new QLabel(QStringLiteral("等待雷达状态"), root);
-    radarLabel_->setObjectName(QStringLiteral("radarStatus"));
-    layout->addWidget(linkLabel_);
-    layout->addWidget(radarLabel_);
+    layout->setContentsMargins(14, 12, 14, 12);
+    layout->setSpacing(10);
 
-    auto *tabs = new QTabWidget(root);
-    auto *splitter = new QSplitter(Qt::Horizontal, tabs);
-    view_ = new ui::RadarView(splitter);
-    auto *sidebar = new QWidget(splitter);
-    auto *sidebarLayout = new QVBoxLayout(sidebar);
-    list_ = new ui::TargetList(sidebar);
-    detail_ = new ui::TargetDetail(sidebar);
-    sidebarLayout->addWidget(list_);
-    sidebarLayout->addWidget(detail_, 1);
-    splitter->addWidget(view_);
+    auto *top = new QFrame(root);
+    top->setObjectName(QStringLiteral("topBar"));
+    auto *topLayout = new QHBoxLayout(top);
+    topLayout->setContentsMargins(16, 10, 16, 10);
+    auto *brand = new QVBoxLayout;
+    brand->setSpacing(2);
+    brand->addWidget(label(top, QStringLiteral("雷达监测工作台"), QStringLiteral("productName")));
+    brand->addWidget(label(top, QStringLiteral("中国海洋大学 · 教学仿真"), QStringLiteral("minor")));
+    topLayout->addLayout(brand);
+    topLayout->addStretch();
+    auto *stateLayout = new QVBoxLayout;
+    stateLayout->setSpacing(3);
+    linkLabel_ = label(top, QStringLiteral("正在打开本机 UDP"), QStringLiteral("linkStatus"));
+    linkLabel_->setWordWrap(true);
+    radarLabel_ = label(top, QStringLiteral("等待雷达状态"), QStringLiteral("radarStatus"));
+    radarLabel_->setWordWrap(true);
+    linkLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    radarLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    stateLayout->addWidget(linkLabel_);
+    stateLayout->addWidget(radarLabel_);
+    topLayout->addLayout(stateLayout, 1);
+    layout->addWidget(top);
+
+    auto *pages = new QStackedWidget(root);
+    pages->setObjectName(QStringLiteral("workspacePages"));
+    auto *navigation = new QFrame(root);
+    navigation->setObjectName(QStringLiteral("navigation"));
+    auto *navigationLayout = new QVBoxLayout(navigation);
+    navigationLayout->setContentsMargins(7, 8, 7, 8);
+    navigationLayout->setSpacing(5);
+    auto *navigationGroup = new QButtonGroup(navigation);
+    const QStringList pageNames{QStringLiteral("实时态势"), QStringLiteral("仿真配置"),
+                                QStringLiteral("航迹复核"), QStringLiteral("运行监控")};
+    for (int page = 0; page < pageNames.size(); ++page) {
+        auto *entry = new QToolButton(navigation);
+        entry->setObjectName(QStringLiteral("workspaceNavigation"));
+        entry->setCheckable(true);
+        entry->setText(pageNames.at(page));
+        const auto shortcut = QStringLiteral("Ctrl+%1").arg(page + 1);
+        entry->setShortcut(QKeySequence(shortcut));
+        entry->setToolTip(QStringLiteral("%1 (%2)").arg(entry->text(), shortcut));
+        entry->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        navigationGroup->addButton(entry, page);
+        navigationLayout->addWidget(entry);
+    }
+    navigationLayout->addStretch();
+    connect(navigationGroup, &QButtonGroup::idClicked, pages, &QStackedWidget::setCurrentIndex);
+    connect(pages, &QStackedWidget::currentChanged, navigation, [navigationGroup](int page) {
+        if (auto *entry = navigationGroup->button(page)) {
+            entry->setChecked(true);
+        }
+    });
+    auto *workArea = new QHBoxLayout;
+    workArea->setSpacing(10);
+    workArea->addWidget(navigation);
+    workArea->addWidget(pages, 1);
+    layout->addLayout(workArea, 1);
+
+    auto *splitter = new QSplitter(Qt::Horizontal, pages);
+    ppiLayout_ = splitter;
+    splitter->setChildrenCollapsible(false);
+    splitter->setHandleWidth(9);
+    auto *radar = section(splitter, QStringLiteral("PPI · 平面态势"));
+    openSetup_ = new QPushButton(QStringLiteral("设置并启动仿真"), radar);
+    openSetup_->setObjectName(QStringLiteral("openSetup"));
+    qobject_cast<QVBoxLayout *>(radar->layout())->addWidget(openSetup_, 0, Qt::AlignLeft);
+    connect(openSetup_, &QPushButton::clicked, pages, [pages] { pages->setCurrentIndex(1); });
+    view_ = new ui::RadarView(radar);
+    view_->setAccessibleName(QStringLiteral("实时雷达态势"));
+    radar->layout()->addWidget(view_);
+    auto *sidebar = new QSplitter(Qt::Vertical, splitter);
+    sidebarLayout_ = sidebar;
+    sidebar->setChildrenCollapsible(false);
+    sidebar->setHandleWidth(9);
+    auto *listSection = section(sidebar, QStringLiteral("航迹列表"));
+    list_ = new ui::TargetList(listSection);
+    list_->setAccessibleName(QStringLiteral("实时航迹列表"));
+    list_->setMaximumHeight(QWIDGETSIZE_MAX);
+    trackCountLabel_ = label(listSection, QStringLiteral("等待航迹数据"), QStringLiteral("minor"));
+    listSection->layout()->addWidget(trackCountLabel_);
+    listSection->layout()->addWidget(list_);
+    auto *detailSection = section(sidebar, QStringLiteral("航迹详情"));
+    auto *detailScroll = new QScrollArea(detailSection);
+    detailScroll->setWidgetResizable(true);
+    detailScroll->viewport()->setObjectName(QStringLiteral("detailViewport"));
+    detail_ = new ui::TargetDetail(detailScroll);
+    detail_->setObjectName(QStringLiteral("detailContent"));
+    detailScroll->setWidget(detail_);
+    detailSection->layout()->addWidget(detailScroll);
+    sidebar->addWidget(listSection);
+    sidebar->addWidget(detailSection);
+    sidebar->setStretchFactor(0, 3);
+    sidebar->setStretchFactor(1, 2);
+    splitter->addWidget(radar);
     splitter->addWidget(sidebar);
-    splitter->setStretchFactor(0, 2);
-    splitter->setStretchFactor(1, 1);
-    tabs->addTab(splitter, QStringLiteral("实时航迹"));
-    panel_ = new config::ConfigPanel(&config_, tabs);
+    splitter->setSizes({740, 505});
+    splitter->setStretchFactor(0, 3);
+    splitter->setStretchFactor(1, 2);
+    if (settings_) {
+        splitter->restoreState(settings_->value(QStringLiteral("window/ppiSplit")).toByteArray());
+        sidebar->restoreState(settings_->value(QStringLiteral("window/sidebarSplit")).toByteArray());
+    }
+    pages->addWidget(splitter);
+
+    auto *configuration = new QWidget(pages);
+    configuration->setObjectName(QStringLiteral("configurationPage"));
+    auto *configurationLayout = new QVBoxLayout(configuration);
+    configurationLayout->setContentsMargins(0, 0, 0, 0);
+    auto *scenario = section(configuration, QStringLiteral("仿真参数"));
+    simulatorPanel_ = new SimulationPanel(localPort, radarPort, settings, scenario);
+    scenario->layout()->addWidget(simulatorPanel_);
+    configurationLayout->addWidget(scenario);
+    auto *commands = section(configuration, QStringLiteral("雷达命令与操作历史"));
+    panel_ = new config::ConfigPanel(&config_, commands);
     panel_->showUdpSimulationMode();
-    tabs->addTab(panel_, QStringLiteral("仿真配置"));
-    layout->addWidget(tabs, 1);
+    commands->layout()->addWidget(panel_);
+    configurationLayout->addWidget(commands, 1);
+    auto *configurationScroll = new QScrollArea(pages);
+    configurationScroll->setWidgetResizable(true);
+    configurationScroll->viewport()->setObjectName(QStringLiteral("configurationViewport"));
+    configurationScroll->setWidget(configuration);
+    pages->addWidget(configurationScroll);
+
+    auto *review = section(pages, QStringLiteral("航迹数据质量"));
+    reviewSummary_ = label(review, QStringLiteral("等待航迹数据"), QStringLiteral("reviewSummary"));
+    review->layout()->addWidget(reviewSummary_);
+    auto *explanation = label(review, QStringLiteral("按航迹批号查看数据来源、质量、帧龄与连续丢失。选中航迹会同步到实时态势。"),
+                              QStringLiteral("minor"));
+    explanation->setWordWrap(true);
+    review->layout()->addWidget(explanation);
+    reviewTable_ = new QTableWidget(0, 5, review);
+    reviewTable_->setObjectName(QStringLiteral("reviewTable"));
+    reviewTable_->setHorizontalHeaderLabels({QStringLiteral("批号"), QStringLiteral("数据状态"),
+        QStringLiteral("质量"), QStringLiteral("最后接收"), QStringLiteral("连续丢失")});
+    reviewTable_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    reviewTable_->verticalHeader()->hide();
+    reviewTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    reviewTable_->setSelectionMode(QAbstractItemView::SingleSelection);
+    reviewTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    reviewTable_->setAlternatingRowColors(true);
+    reviewTable_->setShowGrid(false);
+    review->layout()->addWidget(reviewTable_);
+    reviewSelection_ = label(review, QStringLiteral("可选择一条航迹"), QStringLiteral("minor"));
+    reviewSelection_->setWordWrap(true);
+    review->layout()->addWidget(reviewSelection_);
+    pages->addWidget(review);
+
+    auto *monitor = section(pages, QStringLiteral("本机通信"));
+    auto *endpoints = label(monitor, QStringLiteral("接收 127.0.0.1:%1   ·   仿真 127.0.0.1:%2")
+                            .arg(localPort).arg(radarPort), QStringLiteral("minor"));
+    monitor->layout()->addWidget(endpoints);
+    rates_ = label(monitor, QStringLiteral("等待首个统计窗口"), QStringLiteral("receiveRates"));
+    counters_ = label(monitor, {}, QStringLiteral("receiveCounters"));
+    counters_->setWordWrap(true);
+    monitor->layout()->addWidget(rates_);
+    monitor->layout()->addWidget(counters_);
+    auto *countNote = label(monitor, QStringLiteral("接收指标统计已解析帧。线协议未提供可验证的独立丢包总数。"),
+                            QStringLiteral("minor"));
+    countNote->setWordWrap(true);
+    monitor->layout()->addWidget(countNote);
+    auto *logTitle = label(monitor, QStringLiteral("运行日志"), QStringLiteral("sectionTitle"));
+    monitor->layout()->addWidget(logTitle);
+    eventLog_ = new QPlainTextEdit(monitor);
+    eventLog_->setObjectName(QStringLiteral("eventLog"));
+    eventLog_->setReadOnly(true);
+    eventLog_->document()->setMaximumBlockCount(250);
+    monitor->layout()->addWidget(eventLog_);
+    if (settings) {
+        const QString path = QFileInfo(settings->fileName()).absolutePath();
+        if (!path.isEmpty() && QDir().mkpath(path)) {
+            logFile_.setFileName(QDir(path).filePath(QStringLiteral("command-center.log")));
+            (void)logFile_.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text);
+        }
+        auto *logPath = label(monitor, logFile_.isOpen() ? QStringLiteral("日志文件 · command-center.log")
+            : QStringLiteral("日志文件不可写，可在本页查看本次会话。"), QStringLiteral("minor"));
+        logPath->setWordWrap(true);
+        logPath->setToolTip(logFile_.fileName());
+        monitor->layout()->addWidget(logPath);
+    }
+    pages->addWidget(monitor);
     setCentralWidget(root);
 
     connect(view_, &ui::RadarView::trackClicked, this, [this](quint16 id) { showSelection(id); });
     connect(list_, &ui::TargetList::targetSelected, this, [this](quint16 id) { showSelection(id); });
+    connect(reviewTable_, &QTableWidget::itemSelectionChanged, this, [this] {
+        const auto rows = reviewTable_->selectionModel()->selectedRows();
+        showSelection(rows.isEmpty() ? 0 : reviewTable_->item(rows.first().row(), 0)->text().toUShort());
+    });
+    connect(simulatorPanel_, &SimulationPanel::eventLogged, this, &CommandCenterWindow::logEvent);
+    connect(&config_, &config::ConfigController::stateChanged, this,
+            [this](config::ConfigCommandState state, const QString &message) {
+        if (!message.isEmpty()) {
+            logEvent(QStringLiteral("WARN"), message);
+        } else if (state == config::ConfigCommandState::Succeeded) {
+            logEvent(QStringLiteral("INFO"), QStringLiteral("雷达确认执行命令 · ACK 1"));
+        }
+    });
     connect(&telemetry_, &ui::RadarDataAdapter::trackArrived, this, [this](const ui::TrackItem &track) {
         if (track.trackId == 0) {
-            linkError_ = QStringLiteral("已忽略未分配批号的航迹");
+            ++errorCount_;
+            const auto error = QStringLiteral("已忽略未分配批号的航迹");
+            if (linkError_ != error) {
+                logEvent(QStringLiteral("WARN"), error);
+            }
+            linkError_ = error;
             return;
         }
         if (auto old = tracks_.constFind(track.trackId); old != tracks_.cend() &&
             track.receivedAtMs < old->receivedAtMs) {
             return;
         }
-        linkError_.clear();
         tracks_.insert(track.trackId, track);
         tracksChanged_ = true;
     });
     connect(&telemetry_, &ui::RadarDataAdapter::statusArrived, this,
-            [this](const ui::StatusItem &status) { status_ = status; });
+            [this](const ui::StatusItem &status) {
+        if (!status_ || status_->state != status.state) {
+            logEvent(QStringLiteral("INFO"), QStringLiteral("雷达状态 · %1").arg(workState(status.state)));
+        }
+        if (linkError_ == QStringLiteral("已忽略未分配批号的航迹")) {
+            linkError_.clear();
+        }
+        status_ = status;
+    });
     connect(&telemetry_, &ui::RadarDataAdapter::linkIssue, this,
-            [this](const QString &text) { linkError_ = text; });
+            [this](const QString &text) {
+        ++errorCount_;
+        linkError_ = text;
+        if (lastErrorLogged_ != text) {
+            logEvent(QStringLiteral("ERROR"), text);
+            lastErrorLogged_ = text;
+        }
+    });
     connect(&telemetry_, &ui::RadarDataAdapter::linkRecovered, this, [this] { linkError_.clear(); });
     connect(&host_, &ui::RadarServiceHost::serviceReady, this, [this](network::RadarService *service) {
         telemetry_.attach(service);
@@ -94,6 +336,8 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort) {
     connect(&host_, &ui::RadarServiceHost::serviceDown, this, [this] {
         if (!host_.lastError().isEmpty()) {
             linkError_ = host_.lastError();
+            ++errorCount_;
+            logEvent(QStringLiteral("ERROR"), linkError_);
         }
         stopNetwork();
         refresh();
@@ -101,6 +345,9 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort) {
     auto *render = new QTimer(this);
     connect(render, &QTimer::timeout, this, [this] { refresh(); });
     render->start(50);
+    startedAt_ = ui::SymbolStyle::monotonicNowMs();
+    lastRatesAt_ = startedAt_;
+    logEvent(QStringLiteral("INFO"), endpoints->text());
     host_.start(QHostAddress::LocalHost, localPort, QHostAddress::LocalHost, radarPort, &linkError_);
 }
 
@@ -118,17 +365,96 @@ void CommandCenterWindow::stopNetwork() {
 }
 
 void CommandCenterWindow::closeEvent(QCloseEvent *event) {
+    if (settings_) {
+        settings_->setValue(QStringLiteral("window/ppiSplit"), ppiLayout_->saveState());
+        settings_->setValue(QStringLiteral("window/sidebarSplit"), sidebarLayout_->saveState());
+    }
+    simulatorPanel_->stop();
     stopNetwork();
     QMainWindow::closeEvent(event);
 }
 
 void CommandCenterWindow::showSelection(quint16 trackId) {
+    selectedTrack_ = tracks_.contains(trackId) ? trackId : 0;
+    trackId = selectedTrack_;
     view_->setSelectedTrack(trackId);
     list_->setSelectedTrack(trackId);
     if (const auto *track = list_->trackAt(trackId)) {
         detail_->setTrack(*track);
     } else {
         detail_->clearTrack();
+    }
+    const QSignalBlocker block(reviewTable_);
+    if (trackId) {
+        for (int row = 0; row < reviewTable_->rowCount(); ++row) {
+            if (reviewTable_->item(row, 0)->text().toUShort() == trackId) {
+                if (!reviewTable_->selectionModel()->isRowSelected(row, {})) {
+                    reviewTable_->selectRow(row);
+                }
+                reviewSelection_->setText(QStringLiteral("当前航迹 %1 · 详情见实时态势").arg(trackId));
+                return;
+            }
+        }
+    }
+    reviewTable_->clearSelection();
+    reviewSelection_->setText(trackId ? QStringLiteral("当前航迹 %1 · 详情见实时态势").arg(trackId)
+                                      : QStringLiteral("可选择一条航迹"));
+}
+
+void CommandCenterWindow::updateReview(quint64 now) {
+    const QSignalBlocker block(reviewTable_);
+    reviewTable_->setRowCount(tracks_.size());
+    int row = 0, detected = 0, extrapolated = 0, aging = 0;
+    for (const auto &track : std::as_const(tracks_)) {
+        const auto age = track.receivedAtMs <= now ? now - track.receivedAtMs : 0;
+        QString state;
+        if (age >= ui::SymbolStyle::kStaleMs) {
+            state = QStringLiteral("停止更新");
+            ++aging;
+        } else if (track.lostCount || track.pointType) {
+            state = QStringLiteral("外推 / 丢失");
+            ++extrapolated;
+        } else {
+            state = QStringLiteral("检测点");
+            ++detected;
+        }
+        tableCell(reviewTable_, row, 0, QString::number(track.trackId));
+        tableCell(reviewTable_, row, 1, state);
+        tableCell(reviewTable_, row, 2, QStringLiteral("%1 / 100").arg(track.quality));
+        tableCell(reviewTable_, row, 3, QStringLiteral("%1 s 前").arg(age / 1000.0, 0, 'f', 1));
+        tableCell(reviewTable_, row, 4, QString::number(track.lostCount));
+        ++row;
+    }
+    reviewSummary_->setText(QStringLiteral("检测点 %1   ·   外推／丢失 %2   ·   停止更新 %3")
+                             .arg(detected).arg(extrapolated).arg(aging));
+    trackCountLabel_->setText(tracks_.isEmpty() ? QStringLiteral("暂无航迹 · 等待仿真上报")
+        : QStringLiteral("%1 条航迹 · %2 条外推或停止更新").arg(tracks_.size()).arg(extrapolated + aging));
+    showSelection(selectedTrack_);
+}
+
+void CommandCenterWindow::updateMonitor(quint64 now) {
+    const auto tracks = telemetry_.trackCount();
+    const auto statuses = telemetry_.statusCount();
+    if (now - lastRatesAt_ >= 1000) {
+        const double seconds = (now - lastRatesAt_) / 1000.0;
+        rates_->setText(QStringLiteral("状态 %1 帧/s    航迹 %2 帧/s")
+            .arg((statuses - previousStatuses_) / seconds, 0, 'f', 1)
+            .arg((tracks - previousTracks_) / seconds, 0, 'f', 1));
+        previousTracks_ = tracks;
+        previousStatuses_ = statuses;
+        lastRatesAt_ = now;
+    }
+    counters_->setText(QStringLiteral("运行 %1 s    状态帧 %2    航迹帧 %3    异常事件 %4    过期移除 %5")
+        .arg((now - startedAt_) / 1000).arg(statuses).arg(tracks).arg(errorCount_).arg(expiredCount_));
+}
+
+void CommandCenterWindow::logEvent(const QString &level, const QString &message) {
+    const auto line = QStringLiteral("%1  %2  %3")
+        .arg(QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss.zzz")), level, message);
+    eventLog_->appendPlainText(line);
+    if (logFile_.isOpen() && logFile_.size() < kMaxLogBytes) {
+        logFile_.write((QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd ")) + line + '\n').toUtf8());
+        logFile_.flush();
     }
 }
 
@@ -137,6 +463,7 @@ void CommandCenterWindow::refresh() {
     for (auto it = tracks_.begin(); it != tracks_.end();) {
         if (it->receivedAtMs <= now && now - it->receivedAtMs >= kDropTrackMs) {
             it = tracks_.erase(it);
+            ++expiredCount_;
             tracksChanged_ = true;
         } else {
             ++it;
@@ -146,8 +473,16 @@ void CommandCenterWindow::refresh() {
         const auto snapshot = tracks_.values();
         view_->setTracks(snapshot);
         list_->setTracks(snapshot);
-        showSelection(list_->selectedTrack());
+        showSelection(selectedTrack_);
         tracksChanged_ = false;
+    }
+    if (now - lastSummaryAt_ >= 500) {
+        updateReview(now);
+        updateMonitor(now);
+        if (!tracksChanged_ && !tracks_.isEmpty()) {
+            list_->setTracks(tracks_.values());
+        }
+        lastSummaryAt_ = now;
     }
 
     const bool current = status_ && status_->receivedAtMs <= now &&
@@ -159,6 +494,17 @@ void CommandCenterWindow::refresh() {
     } else {
         linkLabel_->setText(status_ ? QStringLiteral("状态超时 · 检查仿真进程与端口")
                                    : QStringLiteral("等待状态 · 请启动仿真并检查两端端口"));
+    }
+    const QString linkState = !linkError_.isEmpty() ? QStringLiteral("通信异常") : current
+        ? QStringLiteral("收到雷达状态") : status_ ? QStringLiteral("雷达状态超时") : QStringLiteral("等待状态");
+    if (linkState != lastLinkState_) {
+        openSetup_->setVisible(!current);
+        const bool warning = !linkError_.isEmpty() || (!current && status_.has_value());
+        linkLabel_->setProperty("warning", warning);
+        linkLabel_->style()->unpolish(linkLabel_);
+        linkLabel_->style()->polish(linkLabel_);
+        logEvent(warning ? QStringLiteral("WARN") : QStringLiteral("INFO"), linkState);
+        lastLinkState_ = linkState;
     }
     if (current) {
         QStringList faults;

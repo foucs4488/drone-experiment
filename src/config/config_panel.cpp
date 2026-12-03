@@ -78,11 +78,10 @@ QPushButton *addDisabledControl(QGridLayout *layout, int row, int column,
 ConfigPanel::ConfigPanel(ConfigController *controller, QWidget *parent)
     : QWidget(parent), controller_(controller) {
     auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
 
     modeLabel_ = new QLabel(QStringLiteral("模拟模式：未连接真实通信服务"), this);
     modeLabel_->setObjectName(QStringLiteral("simulationBanner"));
-    modeLabel_->setStyleSheet(QStringLiteral(
-        "background:#fff3cd;color:#664d03;padding:8px;border:1px solid #ffe69c;"));
     layout->addWidget(modeLabel_);
 
     statusLabel_ = new QLabel(QStringLiteral("未发送"), this);
@@ -112,6 +111,7 @@ ConfigPanel::ConfigPanel(ConfigController *controller, QWidget *parent)
 
     errorLabel_ = new QLabel(this);
     errorLabel_->setObjectName(QStringLiteral("errorLabel"));
+    errorLabel_->setTextFormat(Qt::PlainText);
     errorLabel_->setWordWrap(true);
     layout->addWidget(errorLabel_);
 
@@ -122,7 +122,12 @@ ConfigPanel::ConfigPanel(ConfigController *controller, QWidget *parent)
          QStringLiteral("请求"), QStringLiteral("状态"),
          QStringLiteral("ACK"), QStringLiteral("重发"),
          QStringLiteral("说明")});
-    historyTable_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    historyTable_->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    historyTable_->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Stretch);
+    historyTable_->verticalHeader()->hide();
+    historyTable_->setAlternatingRowColors(true);
+    historyTable_->setShowGrid(false);
+    historyTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
     historyTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     layout->addWidget(historyTable_, 1);
 
@@ -175,7 +180,9 @@ void ConfigPanel::rebuildHistory() {
                 ? QString::number(*record.ackValue) : QStringLiteral("—")));
         historyTable_->setItem(row, 5,
             new QTableWidgetItem(QString::number(record.retryCount)));
-        historyTable_->setItem(row, 6, new QTableWidgetItem(record.error));
+        auto *description = new QTableWidgetItem(record.error);
+        description->setToolTip(record.error);
+        historyTable_->setItem(row, 6, description);
     }
 }
 

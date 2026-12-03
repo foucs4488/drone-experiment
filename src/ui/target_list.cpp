@@ -19,7 +19,7 @@ enum Column {
     ColCount
 };
 
-const char *kHeaders[ColCount] = {"批号", "类型", "距离", "方位", "速度", "质量", "状态"};
+const char *kHeaders[ColCount] = {"批号", "类型", "距离", "方位", "速度 m/s", "质量", "状态"};
 } // namespace
 
 TargetList::TargetList(QWidget *parent) : QTableWidget(parent) {
@@ -34,11 +34,18 @@ TargetList::TargetList(QWidget *parent) : QTableWidget(parent) {
     setSelectionBehavior(QAbstractItemView::SelectRows);
     setSelectionMode(QAbstractItemView::SingleSelection);
     setEditTriggers(QAbstractItemView::NoEditTriggers);
-    setAlternatingRowColors(false);
+    setAlternatingRowColors(true);
+    setShowGrid(false);
+    setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
     verticalHeader()->setVisible(false);
+    verticalHeader()->setDefaultSectionSize(30);
     horizontalHeader()->setStretchLastSection(true);
-    horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-    setMinimumWidth(330);
+    horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+    const int widths[ColCount] = {42, 64, 62, 60, 76, 46, 70};
+    for (int column = 0; column < ColCount; ++column) {
+        setColumnWidth(column, widths[column]);
+    }
+    setMinimumWidth(300);
     setMaximumHeight(300);
 
     connect(this, &QTableWidget::itemSelectionChanged, this, &TargetList::onSelectionChanged);
@@ -49,25 +56,35 @@ void TargetList::setTracks(const QVector<TrackItem> &tracks) {
     tracks_ = tracks;
     updating_ = true;
     setRowCount(static_cast<int>(tracks_.size()));
+    const auto now = SymbolStyle::monotonicNowMs();
     for (int row = 0; row < tracks_.size(); ++row) {
         const TrackItem &t = tracks_[row];
-        auto makeItem = [](const QString &text) {
-            auto *item = new QTableWidgetItem(text);
-            item->setTextAlignment(Qt::AlignCenter);
-            return item;
+        auto setCell = [this, row](int column, const QString &text) {
+            auto *cell = item(row, column);
+            if (!cell) {
+                cell = new QTableWidgetItem;
+                cell->setTextAlignment(Qt::AlignCenter);
+                setItem(row, column, cell);
+            }
+            if (cell->text() != text) {
+                cell->setText(text);
+            }
         };
         QString state = QString::fromUtf8(SymbolStyle::trackStateName(t.trackType));
-        if (t.lostCount > 0) {
-            state += QStringLiteral(" 丢%1").arg(t.lostCount);
+        if (t.receivedAtMs && t.receivedAtMs <= now && now - t.receivedAtMs >= SymbolStyle::kStaleMs) {
+            state = QStringLiteral("停止更新");
+        } else if (t.lostCount > 0) {
+            state = QStringLiteral("丢失 %1").arg(t.lostCount);
+        } else if (t.pointType != 0) {
+            state = QStringLiteral("外推");
         }
-        setItem(row, ColId, makeItem(QString::number(t.trackId)));
-        setItem(row, ColType, makeItem(QString::fromUtf8(SymbolStyle::typeName(t.targetType))));
-        setItem(row, ColDistance, makeItem(SymbolStyle::formatDistanceText(t.distance)));
-        setItem(row, ColAzimuth,
-                makeItem(QStringLiteral("%1°").arg(t.azimuth, 0, 'f', 1)));
-        setItem(row, ColSpeed, makeItem(QStringLiteral("%1 m/s").arg(t.speed, 0, 'f', 1)));
-        setItem(row, ColQuality, makeItem(QString::number(t.quality)));
-        setItem(row, ColState, makeItem(state));
+        setCell(ColId, QString::number(t.trackId));
+        setCell(ColType, QString::fromUtf8(SymbolStyle::typeName(t.targetType)));
+        setCell(ColDistance, SymbolStyle::formatDistanceText(t.distance));
+        setCell(ColAzimuth, QStringLiteral("%1°").arg(t.azimuth, 0, 'f', 1));
+        setCell(ColSpeed, QString::number(t.speed, 'f', 1));
+        setCell(ColQuality, QString::number(t.quality));
+        setCell(ColState, state);
     }
     // 保持原选中（若目标仍在）
     int keepRow = -1;
@@ -79,9 +96,9 @@ void TargetList::setTracks(const QVector<TrackItem> &tracks) {
             }
         }
     }
-    if (keepRow >= 0) {
+    if (keepRow >= 0 && !selectionModel()->isRowSelected(keepRow, {})) {
         selectRow(keepRow);
-    } else {
+    } else if (keepRow < 0) {
         clearSelection();
         selectedTrack_ = 0;
     }
@@ -123,12 +140,8 @@ void TargetList::onSelectionChanged() {
     if (updating_) {
         return;
     }
-    const int row = currentRow();
-    if (row < 0 || row >= tracks_.size()) {
-        selectedTrack_ = 0;
-        return;
-    }
-    selectedTrack_ = tracks_[row].trackId;
+    const auto rows = selectionModel()->selectedRows();
+    selectedTrack_ = rows.isEmpty() ? 0 : tracks_[rows.first().row()].trackId;
     emit targetSelected(selectedTrack_);
 }
 

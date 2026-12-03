@@ -10,7 +10,7 @@
 #include <QMouseEvent>
 #include <QProcess>
 #include <QPushButton>
-#include <QTabWidget>
+#include <QStackedWidget>
 #include <QTimer>
 #include <QUdpSocket>
 
@@ -96,7 +96,7 @@ int main(int argc, char **argv) {
         auto *button = window.findChild<QPushButton *>("standbyButton");
         auto *search = window.findChild<QPushButton *>("searchButton");
         auto *history = window.findChild<QTableWidget *>("historyTable");
-        auto *tabs = window.findChild<QTabWidget *>();
+        auto *tabs = window.findChild<QStackedWidget *>("workspacePages");
         CHECK(view && list && detail && state && link && button && search && history && tabs);
         CHECK(waitUntil([&] { return search->isEnabled(); }, 5000));
         CHECK(simulator.start(simulatorPath, radarPort, centerPort, "normal", 9500));
@@ -157,7 +157,7 @@ int main(int argc, char **argv) {
     CHECK(waitUntil([&] { return search->isEnabled(); }, 5000));
     CHECK(silent.start(simulatorPath, radarPort, centerPort, "silent", 9000));
     CHECK(waitUntil([&] { return state->text().contains(QStringLiteral("搜索")); }, 5000));
-    again.findChild<QTabWidget *>()->setCurrentIndex(1);
+    again.findChild<QStackedWidget *>("workspacePages")->setCurrentIndex(1);
     again.findChild<QPushButton *>("standbyButton")->click();
     CHECK(waitUntil([&] { return history->rowCount() == 1 &&
                                 history->item(0, 3)->text() == QStringLiteral("未收到雷达应答"); }, 6000));

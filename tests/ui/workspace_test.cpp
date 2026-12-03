@@ -1,0 +1,156 @@
+#include "command_center_window.h"
+#include "ui/radar_view.h"
+#include "ui/target_list.h"
+
+#include <QApplication>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QEventLoop>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSettings>
+#include <QStackedWidget>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <QUdpSocket>
+
+#include <iostream>
+
+namespace {
+
+template<typename Predicate>
+bool waitFor(Predicate predicate, int ms = 5000) {
+    QElapsedTimer elapsed;
+    elapsed.start();
+    while (!predicate() && elapsed.elapsed() < ms) {
+        QEventLoop step;
+        QTimer::singleShot(25, &step, &QEventLoop::quit);
+        step.exec();
+    }
+    return predicate();
+}
+
+void settle() {
+    QEventLoop loop;
+    QTimer::singleShot(180, &loop, &QEventLoop::quit);
+    loop.exec();
+}
+
+} // namespace
+
+#define CHECK(condition) do { if (!(condition)) { std::cerr << "Failed at line " << __LINE__ \
+    << ": " #condition "\n"; return 1; } } while (false)
+
+int main(int argc, char **argv) {
+    QApplication app(argc, argv);
+    app.setStyle(QStringLiteral("Fusion"));
+    app.setQuitOnLastWindowClosed(false);
+    QTemporaryDir temp;
+    CHECK(temp.isValid());
+    QSettings settings(temp.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    QUdpSocket radarReserve, centerReserve;
+    CHECK(radarReserve.bind(QHostAddress::LocalHost, 0, QAbstractSocket::DontShareAddress));
+    CHECK(centerReserve.bind(QHostAddress::LocalHost, 0, QAbstractSocket::DontShareAddress));
+    const auto radarPort = radarReserve.localPort();
+    const auto centerPort = centerReserve.localPort();
+    radarReserve.close();
+    centerReserve.close();
+
+    const QString captureDirectory = qEnvironmentVariable("RADAR_WORKSPACE_CAPTURE");
+    if (!captureDirectory.isEmpty()) {
+        CHECK(QDir().mkpath(captureDirectory));
+    }
+    {
+        radar::app::CommandCenterWindow window(centerPort, radarPort, &settings);
+        if (!captureDirectory.isEmpty() && qEnvironmentVariableIsSet("RADAR_WORKSPACE_COMPACT")) {
+            window.resize(900, 600);
+        }
+        window.show();
+        auto *tabs = window.findChild<QStackedWidget *>("workspacePages");
+        auto *start = window.findChild<QPushButton *>("startSimulator");
+        auto *stop = window.findChild<QPushButton *>("stopSimulator");
+        auto *seed = window.findChild<QLineEdit *>("scenarioSeed");
+        auto *status = window.findChild<QLabel *>("simulatorProcessStatus");
+        auto *rates = window.findChild<QLabel *>("receiveRates");
+        auto *link = window.findChild<QLabel *>("linkStatus");
+        auto *review = window.findChild<QTableWidget *>("reviewTable");
+        auto *history = window.findChild<QTableWidget *>("historyTable");
+        auto *events = window.findChild<QPlainTextEdit *>("eventLog");
+        auto *list = window.findChild<radar::ui::TargetList *>();
+        auto *view = window.findChild<radar::ui::RadarView *>();
+        CHECK(tabs && start && stop && seed && status && rates && link && review &&
+              history && events && list && view);
+        const auto capture = [&](int page, const QString &name) {
+            if (captureDirectory.isEmpty()) {
+                return true;
+            }
+            tabs->setCurrentIndex(page);
+            settle();
+            const auto pixmap = window.grab();
+            std::cout << qPrintable(name) << ' ' << pixmap.width() << 'x' << pixmap.height()
+                      << " dpr=" << pixmap.devicePixelRatio() << ' '
+                      << qPrintable(QApplication::platformName()) << '\n';
+            return pixmap.save(QDir(captureDirectory).filePath(name + QStringLiteral(".png")));
+        };
+        auto *openSetup = window.findChild<QPushButton *>("openSetup");
+        CHECK(openSetup && openSetup->isVisible());
+        openSetup->click();
+        CHECK(tabs->currentIndex() == 1);
+        seed->setText(QStringLiteral("4294967296"));
+        start->click();
+        CHECK(status->text().contains(QStringLiteral("整数")) && !stop->isEnabled());
+        seed->setText(QStringLiteral("2026"));
+        start->click();
+        CHECK(waitFor([&] { return window.hasReceivedStatus() && review->rowCount() == 8; }));
+        CHECK(openSetup->isHidden());
+        CHECK(settings.value(QStringLiteral("scenario/seed")).toUInt() == 2026);
+
+        tabs->setCurrentIndex(2);
+        review->selectRow(2);
+        const auto id = review->item(2, 0)->text().toUShort();
+        CHECK(id != 0 && list->selectedTrack() == id && view->selectedTrack() == id);
+        CHECK(capture(0, QStringLiteral("live")));
+        CHECK(capture(2, QStringLiteral("track-review")));
+        CHECK(waitFor([&] { return rates->text().contains(QStringLiteral("帧/s")); }));
+        CHECK(events->toPlainText().contains(QStringLiteral("雷达状态")));
+        tabs->setCurrentIndex(1);
+        auto *standby = window.findChild<QPushButton *>("standbyButton");
+        auto *search = window.findChild<QPushButton *>("searchButton");
+        CHECK(standby && search && standby->isEnabled());
+        standby->click();
+        CHECK(waitFor([&] { return history->rowCount() == 1 &&
+                                   history->item(0, 4)->text() == QStringLiteral("1"); }));
+        search->click();
+        CHECK(waitFor([&] { return history->rowCount() == 2 &&
+                                   history->item(1, 4)->text() == QStringLiteral("1"); }));
+        CHECK(capture(1, QStringLiteral("configuration")));
+        CHECK(capture(3, QStringLiteral("monitor")));
+        stop->click();
+        CHECK(waitFor([&] { return start->isEnabled() &&
+                                   status->text().contains(QStringLiteral("正常退出")); }));
+        CHECK(waitFor([&] { return link->text().contains(QStringLiteral("超时")); }));
+        CHECK(capture(0, QStringLiteral("disconnected")));
+        CHECK(radarReserve.bind(QHostAddress::LocalHost, radarPort, QAbstractSocket::DontShareAddress));
+        start->click();
+        CHECK(waitFor([&] { return start->isEnabled() &&
+                                   status->text().contains(QStringLiteral("端口占用")); }));
+        radarReserve.close();
+        start->click();
+        CHECK(waitFor([&] { return status->text().contains(QStringLiteral("已绑定")); }));
+        window.close();
+        CHECK(settings.contains(QStringLiteral("window/ppiSplit")) &&
+              settings.contains(QStringLiteral("window/sidebarSplit")));
+    }
+    CHECK(radarReserve.bind(QHostAddress::LocalHost, radarPort, QAbstractSocket::DontShareAddress));
+    {
+        radar::app::CommandCenterWindow next(centerPort, radarPort, &settings);
+        auto *seed = next.findChild<QLineEdit *>("scenarioSeed");
+        CHECK(seed && seed->text() == QStringLiteral("2026"));
+        next.findChild<QPushButton *>("restoreSimulationDefaults")->click();
+        CHECK(seed->text() == QStringLiteral("42") && !settings.contains(QStringLiteral("scenario/seed")));
+        next.close();
+    }
+    std::cout << "Managed simulator, selection, telemetry, settings, ACK history, disconnect and port conflicts passed\n";
+}
