@@ -69,6 +69,14 @@ bool UdpTransport::send(const QByteArray &data, QString *error) {
     if (error) error->clear();
     if (peer_.isNull() || peerPort_==0) { if(error) *error="peer not configured"; return false; }
     if (data.isEmpty() || data.size()>65507) { if(error) *error="invalid UDP datagram size"; return false; }
+    if (socket_.localAddress().protocol() == QAbstractSocket::IPv4Protocol) {
+        bool ipv4Peer = false;
+        (void)peer_.toIPv4Address(&ipv4Peer);
+        if (!ipv4Peer) {
+            if (error) *error = QStringLiteral("IPv6 destination on an IPv4 UDP socket");
+            return false;
+        }
+    }
     if (socket_.writeDatagram(data,peer_,peerPort_)!=data.size()) { if(error) *error=socket_.errorString(); return false; }
     return true;
 }
