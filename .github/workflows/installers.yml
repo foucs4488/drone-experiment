@@ -35,7 +35,12 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build xvfb xauth libgl1 libgl-dev libegl1 libegl-dev +            libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 +            libxcb-render-util0 libxcb-xinerama0 libfontconfig1 libfreetype6 libdbus-1-3 fonts-noto-cjk
+          packages=(
+            ninja-build xvfb xauth libgl1 libgl-dev libegl1 libegl-dev
+            libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1
+            libxcb-render-util0 libxcb-xinerama0 libfontconfig1 libfreetype6 libdbus-1-3 fonts-noto-cjk
+          )
+          sudo apt-get install -y "${packages[@]}"
       - uses: jurplel/install-qt-action@v4
         with:
           version: '6.12.0'
@@ -44,7 +49,12 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          cmake -S . -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release +            "-DCMAKE_PREFIX_PATH=$QT_ROOT_DIR" -DCMAKE_INSTALL_LIBDIR=lib +            -DRADAR_DEPLOY_QT=ON -DBUILD_TESTING=ON
+          configure=(
+            -S . -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release
+            "-DCMAKE_PREFIX_PATH=$QT_ROOT_DIR" -DCMAKE_INSTALL_LIBDIR=lib
+            -DRADAR_DEPLOY_QT=ON -DBUILD_TESTING=ON
+          )
+          cmake "${configure[@]}"
           cmake --build build/release --parallel 4
           ctest --test-dir build/release --output-on-failure --no-tests=error
       - name: Package and test Linux install
@@ -55,7 +65,8 @@ jobs:
           version=$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' "$build/CMakeCache.txt")
           stage="$PWD/build/deb-root"
           runtime="$stage/opt/ouc-radar-workbench"
-          mkdir -p dist "$stage/DEBIAN" "$stage/usr/share/applications" +            "$stage/usr/share/icons/hicolor/256x256/apps"
+          mkdir -p dist "$stage/DEBIAN" "$stage/usr/share/applications"
+          mkdir -p "$stage/usr/share/icons/hicolor/256x256/apps"
           cmake --install "$build" --prefix "$runtime"
           install -m 644 packaging/linux/ouc-radar-workbench.desktop "$stage/usr/share/applications/"
           install -m 644 packaging/linux/ouc-radar-workbench.png "$stage/usr/share/icons/hicolor/256x256/apps/"
@@ -73,7 +84,8 @@ jobs:
           package="dist/OUC-Radar-Workbench-$version-linux-x64.deb"
           dpkg-deb --root-owner-group --build "$stage" "$package"
           sudo apt-get install -y "./$package"
-          xvfb-run -a env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH QT_QPA_PLATFORM=xcb +            python3 scripts/smoke_installed.py /opt/ouc-radar-workbench/bin build/linux-installed.png
+          unset LD_LIBRARY_PATH QT_PLUGIN_PATH
+          QT_QPA_PLATFORM=xcb xvfb-run -a python3 scripts/smoke_installed.py /opt/ouc-radar-workbench/bin build/linux-installed.png
           sudo apt-get remove -y ouc-radar-workbench
           test ! -e /opt/ouc-radar-workbench/bin/CommandCenter
       - name: Package and test macOS app
@@ -88,8 +100,8 @@ jobs:
           cmake --install "$build" --prefix "$stage"
           mkdir -p "$app/Contents/Resources"
           for size in 16 32 128 256 512; do
-            sips -z "$size" "$size" packaging/linux/ouc-radar-workbench.png +              --out "build/app.iconset/icon_${size}x${size}.png" >/dev/null
-            sips -z "$((2 * size))" "$((2 * size))" packaging/linux/ouc-radar-workbench.png +              --out "build/app.iconset/icon_${size}x${size}@2x.png" >/dev/null
+            sips -z "$size" "$size" packaging/linux/ouc-radar-workbench.png --out "build/app.iconset/icon_${size}x${size}.png" >/dev/null
+            sips -z "$((2 * size))" "$((2 * size))" packaging/linux/ouc-radar-workbench.png --out "build/app.iconset/icon_${size}x${size}@2x.png" >/dev/null
           done
           iconutil -c icns build/app.iconset -o "$app/Contents/Resources/OUCRadarWorkbench.icns"
           install -m 644 packaging/THIRD-PARTY.txt "$app/Contents/Resources/"
@@ -101,7 +113,8 @@ jobs:
           mount=$(mktemp -d)
           hdiutil attach "$package" -nobrowse -readonly -mountpoint "$mount"
           trap 'hdiutil detach "$mount"' EXIT
-          env -u DYLD_LIBRARY_PATH -u DYLD_FRAMEWORK_PATH -u QT_PLUGIN_PATH QT_QPA_PLATFORM=cocoa +            python3 scripts/smoke_installed.py "$mount/CommandCenter.app/Contents/MacOS" build/macos-installed.png
+          unset DYLD_LIBRARY_PATH DYLD_FRAMEWORK_PATH QT_PLUGIN_PATH
+          QT_QPA_PLATFORM=cocoa python3 scripts/smoke_installed.py "$mount/CommandCenter.app/Contents/MacOS" build/macos-installed.png
       - uses: actions/upload-artifact@v6
         with:
           name: installer-${{ matrix.suffix }}
