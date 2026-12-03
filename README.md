@@ -1,107 +1,147 @@
-# 无人机蜂群雷达监测与指挥仿真系统
+# 雷达监测工作台
 
-> 软件工程课程项目。当前为项目启动与环境基线阶段；文档和环境文件已准备，尚未声称五名成员环境全部编译通过。
+中国海洋大学软件工程课程项目。工作台在本机演示多航迹仿真、圆形雷达显示和雷达配置。打开一个窗口即可选择场景、启动仿真、查看实时航迹和检查通信。
 
-## 1. 课程任务与项目边界
-课程要求：阅读理解雷达通信协议；开发雷达仿真程序生成无人机/飞行目标报文并发送指定端口；开发配置程序并与仿真雷达交互；开发雷达显示程序，在圆形雷达扫描屏幕显示目标和相关信息；高级任务包括目标威胁排序、目标打击分组算法、目标打击界面和交互；课程中途会有需求变更。界面用 Qt，程序用 C++，使用 Git 和项目任务管理工具，维护数据字典和项目日志，采用敏捷开发。
-本项目按软件仿真和决策辅助演示设计。高级任务只对仿真数据进行排序、虚拟分组和界面展示，不连接真实武器或执行真实打击。
+## 安装与首次运行
 
-## 2. 系统边界
-建议两个可执行程序：RadarSimulator（模拟雷达）和 CommandCenter（指挥中心，内部含雷达显示模块与配置模块）。课程文件没有规定配置程序与显示程序必须是两个独立 EXE；同进程可共享网络服务，若老师要求独立进程，再由 B 拆分而不复制公共 API。
+安装包统一放在 [GitHub Releases](https://github.com/foucs4488/drone-experiment/releases)。从对应版本的 **Assets** 下载与你的系统匹配的文件。安装包内含两个应用和 Qt 运行库，日常运行无需 Conda 或 Visual Studio。
 
-## 3. 功能需求和责任人
-| ID | 功能 | 验收结果 | 主责 |
-|---|---|---|---|
-| FR-01 | 雷达仿真 | 多目标位置/速度/方向持续更新 | C |
-| FR-02 | 雷达状态机 | 已确认控制命令改变仿真状态 | C；B传输 |
-| FR-03 | 协议编解码 | 帧头、字段、长度、校验、异常处理正确 | B |
-| FR-04 | UDP双向通信 | 航迹/状态/控制/应答可交换 | B |
-| FR-05 | 圆形雷达显示 | 多目标位置显示正确 | D |
-| FR-06 | 目标列表与详情 | 选择、列表、详情同步 | D |
-| FR-07 | 雷达状态显示 | 显示协议提供的状态信息 | D |
-| FR-08 | 配置程序 | 已确认命令可下发并显示应答 | E；B/C配合 |
-| FR-09 | 数据字典 | 字段、类型、单位、来源、范围、映射完整 | B维护协议；各模块维护内部字段；E检查 |
-| FR-10 | 项目日志 | 每人记录本人工作，E汇总 | 全员/E |
-| FR-11 | 威胁排序 | 可解释评分、等级、排序 | A |
-| FR-12 | 模拟分组 | 满足已确认约束的分组结果 | C |
-| FR-13 | 决策界面 | 展示威胁排序和模拟分组 | D |
-| FR-14 | 需求变更 | 每次变更有来源、影响分析、验收和回归 | E登记；模块负责人分析；B协调接口 |
-| FR-15 | 任务管理/Git | Issue、PR、分支、审查、里程碑可追溯 | B代码集成；E任务看板 |
-| FR-16 | 最终交付 | 需求、设计、代码配置说明、PPT、分工、总结 | E汇总；全员提供材料 |
+| 系统 | 文件与安装步骤 |
+| --- | --- |
+| Windows x64 | 下载 `OUC-Radar-Workbench-1.0.0-windows-x64-setup.exe`。系统需有 [Microsoft Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe)。运行安装程序后，从开始菜单打开 **雷达监测工作台**。 |
+| macOS Apple Silicon | 下载 `OUC-Radar-Workbench-1.0.0-macos-arm64.dmg`。打开磁盘映像，把应用拖入 **Applications**，然后从「应用程序」启动。该构建使用临时签名，尚未 Apple 公证。 |
+| Ubuntu 24.04 x64 | 下载 `OUC-Radar-Workbench-1.0.0-linux-x64.deb`，在下载目录执行下方命令。安装后从应用菜单打开 **OUC Radar Workbench**。 |
 
-## 4. 五人分工
-以下比例为初始建议，须全组不少于2/3表决通过；五人组至少4人同意。
-| 成员 | 初始比例 | 主责 |
-|---|---:|---|
-| A（组长） | 26% | 开发环境基线、威胁评估算法与实验 |
-| B | 23% | 协议、UDP、命令管理、根CMake、系统集成 |
-| C | 20% | 雷达仿真、目标模型、状态机、模拟分组 |
-| D | 17% | 雷达显示、目标可视化、决策交互 |
-| E | 14% | 配置UI、测试质量、需求变更/项目资料 |
+```bash
+sudo apt install ./OUC-Radar-Workbench-1.0.0-linux-x64.deb
+```
 
-详细任务：A [docs/roles/A.md](docs/roles/A.md)；B [docs/roles/B.md](docs/roles/B.md)；C [docs/roles/C.md](docs/roles/C.md)；D [docs/roles/D.md](docs/roles/D.md)；E [docs/roles/E.md](docs/roles/E.md)。
+打开工作台后：
 
-### 跨模块责任
-- A：环境基线、威胁算法、算法实验；按课程要求主持每日组会并参加每周组长会。A不负责会议纪要、任务看板、变更台账、系统集成和最终验收。
-- B：协议字段映射、序列化/反序列化、UDP、命令ACK/超时重发、根CMake、develop集成和发布。
-- C：仿真目标、运动模型、雷达状态机、模拟分组算法。
-- D：雷达PPI、目标列表/详情、威胁和分组结果展示。
-- E：配置UI、测试计划/验收用例/缺陷回归、任务看板、会议纪要、变更台账、日志汇总、最终文档和PPT。
-- 每个模块开发者必须写自己的单元测试；B执行通信集成测试；E组织系统/回归/验收测试。任何任务不得只有“全体负责”而无唯一最终责任人。
+1. 在 **仿真配置** 选择「交叉航线」，使用 8 个目标和种子 42，点击 **启动本地仿真**。
+2. 打开 **实时态势**。等顶部出现雷达「搜索」状态，查看八条移动航迹。点击一个符号或列表行，航迹、列表高亮与详情会同步。滚轮调整 PPI 量程，拖动分隔条调整空间。
+3. 打开 **航迹复核** 检查数据来源、质量、帧龄和连续丢失。选中航迹后回到实时态势查看对应详情。
+4. 在 **仿真配置** 点 **待机**，确认操作历史先后显示收到和执行结果。ACK `1` 表示执行成功。点 **搜索** 恢复航迹更新。
+5. 点 **停止本地仿真**，在 **运行监控** 查看超时与接收速率变化。旧航迹约 3 秒后开始渐隐，约 13 秒后移除。关闭窗口会停止它启动的仿真进程。
 
-## 5. 模块接口
-| 对象 | 生产者 | 消费者 |
-|---|---|---|
-| TargetTrack | C | B、A、D |
-| RadarStatus | C | B、D |
-| RadarCommand | E创建、B映射 | B、C |
-| CommandAck | C仿真应答、B解析 | E |
-| ThreatAssessmentResult | A | C、D |
-| GroupingResult | C | D |
-UI不解析UDP原始字节；仿真不复制协议编解码；算法不依赖Qt Widgets/Socket；UI不得阻塞网络线程。接口细节由负责人通过PR固化。
+## 工作台
 
-## 6. 敏捷流程和需求变更
-E登记老师原话/来源并创建Issue；受影响模块负责人分析代码、接口、数据字典、测试、工期；B协调跨模块协议/API；全组确认优先级；E更新需求基线/看板/测试用例；开发通过短期分支和PR完成；B集成；E组织回归和验收。每项任务有编号、唯一负责人、依赖、输入输出和验收标准。
+![已安装的 Windows 工作台显示八条仿真航迹](docs/product-polish/screenshots/installed-live.png)
 
-## 7. Git分支策略
-- main：稳定可演示版本。
-- develop：集成分支，由 B 维护。
-- feature/<成员>/<issue>-<topic>：短期功能分支。
-- fix/<成员>/<issue>-<topic>：短期修复分支。
-不为每人建永久个人分支；角色说明统一放在 docs/roles/。不直接向 main/develop 推送功能代码。PR必须写关联Issue、修改范围、接口影响、测试命令/结果、截图或日志。作者不得自我批准；B集成，E核对验收证据。
+| 页面 | 功能 |
+| --- | --- |
+| 实时态势 | PPI、扫描线、符号、尾迹、可调布局、同步航迹列表与详情 |
+| 仿真配置 | 固定种子、场景、目标数、时长、启动与停止、待机和搜索、应答历史 |
+| 航迹复核 | 检测点、外推／丢失和停止更新的统计与明细 |
+| 运行监控 | 本机端口、状态与航迹收帧率、异常事件、过期移除和日志 |
 
-## 8. 开发环境（Windows x64）
-- Visual Studio Build Tools 2022，MSVC v143 x64，Windows SDK（需单独安装，Conda不包含MSVC本体）。
-- Qt 6.12.0（Conda-forge qt6-main）。
-- C++17、CMake 4.4.5、Ninja 1.13.2、Miniforge/Conda。
-创建：`conda env create -f environment.yml`；激活：`conda activate drone-experiment`。A首次在真实Windows环境成功验证后生成 conda-lock.yml 锁定传递依赖；验证成功前不得伪造锁文件。
-Qt自检命令：
+[仿真配置](docs/product-polish/screenshots/configuration.png) · [航迹复核](docs/product-polish/screenshots/track-review.png) · [运行监控](docs/product-polish/screenshots/monitor.png) · [改版前界面](docs/product-polish/screenshots/baseline-live.png)
+
+## 系统架构
+
+```mermaid
+flowchart LR
+    C["RadarSimulator<br/>场景 · 状态机 · 航迹生命周期"]
+    B["CommandCenter 的 UDP worker<br/>协议解析 · ACK · 重发"]
+    D["Qt 工作台<br/>PPI · 航迹复核 · 运行监控"]
+    E["仿真配置<br/>场景参数 · 命令历史"]
+    A["A2<br/>离线实验与历史 CSV"]
+    C -->|"本机 UDP：航迹、状态、ACK"| B
+    B -->|"本机 UDP：待机、搜索"| C
+    B -->|"已解析的数据与状态"| D
+    E -->|"配置命令 API"| B
+    E -->|"启动参数 · 本地进程生命周期"| C
+```
+
+**技术栈**　C++17 · Qt 6.12.0 Widgets / Network · iEye 教育协议 V1.00.07 · CMake 4.4.5 · Ninja 1.13.2 · Windows x64 / MSVC 2022。
+
+| 路径 | 内容 |
+| --- | --- |
+| `apps/` | 正式仿真程序与 Qt 工作台 |
+| `src/` | 数据模型、雷达协议、网络、仿真、UI 和配置逻辑 |
+| `tests/` | 单元、UDP、UI 和进程集成回归 |
+| `scripts/` · `packaging/windows/` | 工具链验收、安装包构建与安装脚本 |
+| `docs/` | 课程要求、协议、接口、测试、成员历史与交付报告 |
+
+## 源码构建与运行
+
+安装 Git、VS 2022 的「使用 C++ 的桌面开发」工作负载及 Windows SDK，再安装 Miniforge。从仓库根目录创建环境。
+
 ```powershell
-cmake -S tools/qt_env_check -B build/qt-env-check -G Ninja -DCMAKE_CXX_COMPILER=cl.exe -DCMAKE_PREFIX_PATH="$env:CONDA_PREFIX\Library"
-cmake --build build/qt-env-check --parallel
-.\build/qt-env-check\qt_env_check.exe
+conda env create -f environment.yml
 ```
-五人都通过自检才可标记统一环境完成。
 
-## 9. 目录结构
-```text
-README.md
-AGENTS.md
-CODEX_FIRST_TASK.md
-environment.yml
-apps/radar_simulator/
-apps/command_center/display/
-apps/command_center/config/
-src/common/ models/ protocol/ network/ simulation/ decision/ services/
-tests/unit/ tests/integration/
-tools/qt_env_check/
-docs/source/ requirements/ architecture/ protocol/ roles/ algorithm/ testing/ meetings/ work-logs/ weekly-reports/ decisions/
+在 **Developer PowerShell for VS 2022** 中激活环境并运行。
+
+```powershell
+conda activate drone-experiment
+cmake -S . -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON "-DCMAKE_PREFIX_PATH=$env:CONDA_PREFIX/Library"
+cmake --build build/release --parallel
+.\build\release\CommandCenter.exe
 ```
-先建立文档和环境自检目录，业务代码目录由 B 在骨架阶段创建，不创建大量空源文件。
 
-## 10. 协议问题
-详见 docs/protocol-issues.md。当前需确认：设备ID 80001与uint16不匹配；0x3002频率50Hz/10Hz冲突；通用校验算法细节；单播与IP配置广播；IP反馈ID冲突；静默区反馈ID冲突；航迹批号uint16与跟踪命令uint32；频点配置字段/ID不完整；杂波抑制定义不完整；0x1001/0x1002/0x1007/0x1009缺完整报文结构；误差补偿ID不清；配置/显示进程边界。
-协议 0x1006 雷达模拟任务标注“忽略”，不等于课程要求开发雷达仿真程序。
+从配置页启动仿真，或在另一个已激活环境的终端启动外部仿真。
 
-## 11. 课程过程与交付
-组长每天上课开始主持组会；每周第一节课参加组长会议汇报；最后两节课全员参加约10分钟演示；提交需求分析、总体设计、代码及配置说明、演示PPT、任务分工表、项目总结报告。成绩：演示50%、文档40%、出勤和平时表现10%。
+```powershell
+.\build\release\RadarSimulator.exe --scene crossing --seed 42 --targets 8
+```
+
+两端只使用 `127.0.0.1`。默认雷达端口 `42031`，工作台端口 `42032`。端口冲突时给程序加 `--radar-port 42131 --center-port 42132`。若从工作台管理仿真，子进程自动使用这组端口。若独立启动，要给两个进程传入同一组参数。
+
+## 场景和算法
+
+- **场景**　直线、交叉、进出探测范围。相同场景、种子和数量生成相同初始航迹。建议用 `--scene in-out-range --scene-seconds 45` 检查目标出现和离开。
+- **航迹复核**　通过协议点型、连续丢失数和本机单调帧龄区分检测点、外推／丢失和停止更新。工作台展示包内质量值，按批号提供可复核明细。
+- **离线实验**　A2 基线、历史 CSV 和复现步骤见 [A2 实验](docs/algorithm/README.md)。
+
+## 测试与故障演示
+
+```powershell
+ctest --test-dir build/release --no-tests=error --output-on-failure
+ctest --test-dir build/release --output-on-failure -R "workspace|local_system|ui_adapter_signals|track_aging" --repeat until-fail:3
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_week1.ps1 -Module All -CleanBuild
+```
+
+| 外部仿真参数 | 工作台预期 |
+| --- | --- |
+| `--ack failure` | ACK `-1`，状态为执行失败。 |
+| `--ack received-only` | ACK `0`，执行结果未确认。 |
+| `--ack retry-success` | 首发无响应，重发后收到终态 ACK。 |
+| `--ack silent` | 状态与航迹继续到达，命令达到重发上限后超时。 |
+| 结束仿真进程 | 约 1.5 秒后显示雷达状态超时，约 13 秒后移除旧航迹。 |
+
+## 制作安装包
+
+准备 [NSIS](https://nsis.sourceforge.io/Download) 的 `makensis.exe` 并激活构建用 Conda 环境。构建后的 PowerShell 命令如下。
+
+```powershell
+.\scripts\package_windows.ps1 -BuildDir .\build\release -MakeNsis 'C:\Tools\NSIS\makensis.exe'
+```
+
+输出目录包含安装 EXE、SHA-256 校验文件和本地安装载荷。脚本收集当前 Qt 运行库、插件、间接依赖及许可文件。卸载入口在 Windows「已安装的应用」，用户配置和会话日志按用户保留。包是未签名的课程候选版本。
+
+## 常见问题与已知限制
+
+- **打开后等不到状态**。在仿真配置启动本地进程，或检查外部仿真端口与 `READY` 输出。待机和目标在探测范围外时仍可能有状态帧。
+- **应用未启动**。确认 Microsoft VC++ x64 运行库可用。源码运行时确认 Conda 环境的 Qt DLL 在 PATH。[Microsoft VC++ 运行库](https://aka.ms/vs/17/release/vc_redist.x64.exe)
+- **构建找不到 Qt／MSVC**。从 VS 2022 Developer PowerShell 重新激活指定环境，使用新的构建目录。
+- **部分配置项禁用**。跟踪、频点、IP 等接口的交付状态见 [协议台账](docs/protocol-issues.md)。
+- **监控页没有 UDP 丢包率**。线协议没有给出可验证的独立丢包计数。界面提供实际收到帧、异常事件和过期移除计数。
+- **课程范围**。当前候选覆盖本机雷达监测、航迹数据复核和仿真配置。实时打击优先级、分组及交互尚未交付。
+
+## 文档与分工
+
+- [课程要求](docs/source/software-engineering-course-spec.md) · [需求基线](docs/requirements.md) · [需求追踪](docs/testing/traceability-matrix.md)
+- [总体架构](docs/architecture.md) · [数据字典](docs/data-dictionary.md) · [协议映射](docs/protocol/protocol-mapping.md)
+- [测试计划](docs/testing/test-plan.md) · [缺陷和回归](docs/testing/defect-log.md)
+- [项目总结](docs/final-delivery/03-project-summary.md) · [工作日志](docs/work-logs/README.md) · [会议记录](docs/meetings/README.md)
+
+| 成员 | 实际模块职责 |
+| --- | --- |
+| [A](docs/roles/A.md) | 工具链基线、A2 实验与复现 |
+| [B](docs/roles/B.md) | 协议、UDP、ACK、CMake 和系统集成 |
+| [C](docs/roles/C.md) | 仿真模型、场景、航迹生命周期及状态机 |
+| [D](docs/roles/D.md) | 雷达视图、航迹显示与交互 |
+| [E](docs/roles/E.md) | 配置界面、质量验收、需求变更与交付资料 |
+
+版本变更见 [CHANGELOG](CHANGELOG.md)。

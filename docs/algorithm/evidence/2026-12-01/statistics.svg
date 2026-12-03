@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="470" viewBox="0 0 880 470" role="img" aria-labelledby="title desc">
+<title id="title">A verification evidence</title>
+<desc id="desc">CTest outcomes, CSV data-record counts, and reproduction comparison states from one local verification run.</desc>
+<style>
+text{font:14px 'Segoe UI',sans-serif;fill:#243249}.title{font-size:24px;font-weight:700}
+.section{font-size:17px;font-weight:600}.foot{font-size:12px;fill:#465770}
+.pass{fill:#167752}.fail{fill:#bf3833}.skip{fill:#86690f}.notRun{fill:#6b778b}.csv{fill:#3767a6}
+</style>
+<rect width="880" height="470" rx="12" fill="#f4f7fc"/>
+<text class="title" x="32" y="43">A verification evidence</text>
+<text class="section" x="32" y="92">CTest executions per round</text>
+<text x='32' y='120'>Round 1</text>
+<rect class='pass' x='128' y='107' width='270' height='15'/>
+<text x='422' y='120'>18 passed / 0 failed / 0 skipped / 0 unrun</text>
+<text x='32' y='152'>Round 2</text>
+<rect class='pass' x='128' y='139' width='270' height='15'/>
+<text x='422' y='152'>18 passed / 0 failed / 0 skipped / 0 unrun</text>
+<text x='32' y='184'>Round 3</text>
+<rect class='pass' x='128' y='171' width='270' height='15'/>
+<text x='422' y='184'>18 passed / 0 failed / 0 skipped / 0 unrun</text>
+<text class='section' x='32' y='232'>Records per reproduced CSV</text>
+<text x='32' y='258'>repeat-1/scores.csv</text>
+<rect class='csv' x='270' y='245' width='260' height='15'/>
+<text x='548' y='258'>219 records</text>
+<text x='32' y='283'>repeat-1/summary.csv</text>
+<rect class='csv' x='270' y='270' width='37' height='15'/>
+<text x='548' y='283'>31 records</text>
+<text x='32' y='308'>repeat-1/comparison.csv</text>
+<rect class='csv' x='270' y='295' width='260' height='15'/>
+<text x='548' y='308'>219 records</text>
+<text x='32' y='333'>repeat-2/scores.csv</text>
+<rect class='csv' x='270' y='320' width='260' height='15'/>
+<text x='548' y='333'>219 records</text>
+<text x='32' y='358'>repeat-2/summary.csv</text>
+<rect class='csv' x='270' y='345' width='37' height='15'/>
+<text x='548' y='358'>31 records</text>
+<text x='32' y='383'>repeat-2/comparison.csv</text>
+<rect class='csv' x='270' y='370' width='260' height='15'/>
+<text x='548' y='383'>219 records</text>
+<text x='32' y='418'>Comparison pairs: 9 byte-identical / 0 line-ending only / 0 different</text>
+<text class='foot' x='32' y='448'>Source: manifest.json for 20261201-170741-All-3411d9bc | CSV record counts exclude headers.</text>
+</svg>

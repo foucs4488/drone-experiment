@@ -31,6 +31,70 @@ B维护协议字段映射；各模块负责人维护内部字段；E检查完整
 ## RadarCommand / CommandAck
 RadarCommand为内部命令对象，含命令类型、参数、请求序号和发起时间；E创建、B映射协议、C执行仿真行为。CommandAck含关联命令ID、报文序号、结果和接收时间。0xF000结果：0仅表示收到；1正常执行；-1失败。不能把“收到”显示为“执行成功”。
 
+### B–E 待机命令
+
+| 字段 | 类型 | 含义 |
+|---|---|---|
+| `CommandSubmission.requestId` / `CommandResult.requestId` | `quint64` | GUI 进程内的非零请求 ID，与报文序号独立。被拒绝的请求也分配 ID。 |
+| `CommandSubmission.accepted` / `rejection` | `bool` / `SubmitRejection` | 是否已经入队，以及拒绝原因。入队后以结果信号为准。 |
+| `CommandResult.command` / `state` | `CommandType` / `CommandState` | E02 只有 `Standby`。结果区分已收到、成功、失败、结果未确认、超时、传输失败、忙和取消。 |
+| `CommandResult.ackValue` | `std::optional<qint8>` | 最近一次匹配的 ACK 原值，尚未收到匹配 ACK 时为空。 |
+| `CommandResult.retryCount` | `int` | 已尝试的重发次数，不计首发。 |
+| `error` | `QString` | 拒绝、传输失败或取消的诊断文本，界面按枚举决定展示状态。 |
+
+完整接口、线程模型和验证场景见 [协议映射](protocol/protocol-mapping.md#b-e-待机命令入口)。
+
 ## 算法结果
 ThreatAssessmentResult（A）：目标ID、评分、等级、排序、特征解释、算法版本、评估时间。
 GroupingResult（C）：分组ID、目标ID列表、约束检查、分配依据、算法版本、生成时间。
+
+### A2 离线演示内部字段（A）
+
+`a2::demo::Sample` 是课程仿真快照。`Sample.id` 是 `uint32_t` 合成样本编号，`distance` 与 `speed` 使用合成单位，`receivedAt` 与 `evaluatedAt` 使用同一虚拟时钟的毫秒数。
+
+`a2::demo::ThreatAssessmentBatchResult` 保存 `ranked`、`partial`、`invalid` 三个列表，以及评估时间、算法版本、配置快照和 `configErrors`。非法批配置会拒绝整批评分，包括 `staleAt <= 0` 或 `lowQualityBelow > 100`。
+
+每个 `ThreatAssessmentResult` 保留 `trackId`、输入位置、`status`、贡献、覆盖率和可靠性。单条 `status` 对应 CSV `status`，`warnings` 是独立于 `reliability` 的条目告警字段，记录可靠性与特征可用性。`riskScore` 为可空 `double`，`rank` 为可空 `uint64_t`，仅完整排名条目有值。完整分为 `0～100`，名次从 1 连续递增。`partialScore` 是可空诊断分。
+
+参数用途标记为 `CourseSimulationDisplayUncalibrated`，仅用于课程仿真展示，未经真实数据校准，不可作为真实打击决策依据。字段与批配置错误的详细语义见 [接口契约](algorithm/integration-contract.md)。
+
+## B 的协议层对象
+
+`TrackData` 和 `StatusData` 是 B 的协议对象。C08 的 `toTrackData` 和 `toStatusData` 转换 C 快照，D 的 `RadarDataAdapter` 消费解码结果及帧元数据。字段和报文状态见 [协议映射](protocol/protocol-mapping.md)。
+
+## B–D 帧元数据
+
+航迹和状态信号携带 `radar::network::FrameMeta`，定义于 `src/network/frame_meta.h`。
+
+| 字段 | 类型 | 含义 |
+|---|---|---|
+| `counter` | `quint32` | 报文计数器原值。计数范围及重置规则待确认。 |
+| `sequence` | `quint8` | 报文序号原值，以 256 为周期回绕。 |
+| `messageId` | `quint16` | 报文标识原值。 |
+| `deviceTimestamp` | `quint64` | 设备时间戳原值，协议精度为 1 毫秒。 |
+| `receivedAtMs` | `qint64` | B 收包时记录的单调时间，单位为毫秒。用同一进程的 `monotonicNowMs()` 计算帧龄。 |
+
+界面展示的接收时刻使用本机墙钟，由 D 另行记录。接口及迁移顺序见 [协议映射](protocol/protocol-mapping.md)。
+
+## C 模型与 D 显示对象
+
+- `drone::TargetTrack` / `drone::RadarStatus` 定义于 `src/models/`。C08 发布航迹时从场景补雷达位置及惯导标志。`TargetTrack::receivedAtMs` 是内部元数据。
+- `radar::ui::TrackItem` / `StatusItem` 由适配层转换 B 的字段。帧龄采用 `FrameMeta::receivedAtMs`。`receivedWallMs` 是 GUI 记录的墙钟，用于展示接收时刻。
+- 方位以正北为零、顺时针。协议允许 360°，C 内部使用 `[0,360)`。PPI 显示斜距，C 按水平距与探测范围比较。
+- A2 的合成样本编号、来源枚举和虚拟时间是独立课堂实验契约，不是协议航迹字段的直接映射。
+
+## 本机命令结果
+
+`network::CommandSubmission` 持有本地排队状态、`requestId`、拒绝原因和错误文本。`network::CommandResult` 持有同一 `requestId`、`Standby` 或 `Search`、等待状态、可空 `ackValue`、重发数与说明。线格式以命令 ID 和 8 位序号匹配 ACK。E `CommandRecord::submittedAtMs` 为提交时的本机墙钟毫秒，操作历史随窗口存在。见 [接口审查](final-delivery/02-interface-review.md)。
+
+## 工作台本地派生值
+
+| 字段 | 类型与来源 | 含义 |
+| --- | --- | --- |
+| 状态帧、航迹帧累计数 | `quint32`；适配器收到并解析的帧 | 单个工作台会话累加，按无符号整数回绕 |
+| 每秒帧数 | `double`；计数差除以单调时间差 | 为本机实际收到且解析的帧率 |
+| 异常事件 | `quint32`；服务错误、绑定失败或被忽略的空批号 | 本机事件总数，未知协议丢包总数无值 |
+| 过期移除 | `quint32`；工作台快照缓存移除 | 轨迹从最后接收起满 13 秒后移除的次数 |
+| 复核状态 | 点型、连续丢失数及帧龄 | 3 秒起「停止更新」，此前外推点或连续丢失大于零为「外推／丢失」，其他为「检测点」 |
+| 场景偏好 | QSettings 配置项 `scenario/kind`、`targets`、`seed`、`seconds` | 分别为场景枚举字符串、1–100、uint32、5–86400 秒；由子进程报告 READY 后记录 |
+| 窗口偏好 | QSettings 字节数组 `window/geometry`、`ppiSplit`、`sidebarSplit` | 窗口几何与分隔条大小，由 Qt 保存 |
