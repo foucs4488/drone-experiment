@@ -77,6 +77,11 @@ if(BUILD_TESTING)
     target_link_libraries(ppi_geometry_test PRIVATE radar_ui)
     add_test(NAME ppi_geometry COMMAND ppi_geometry_test)
 
+    add_executable(ppi_projection_test ../../tests/ui/ppi_projection_test.cpp)
+    target_link_libraries(ppi_projection_test PRIVATE radar_ui)
+    add_test(NAME ppi_projection COMMAND ppi_projection_test)
+    set_tests_properties(ppi_projection PROPERTIES TIMEOUT 10 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     set(SYMBOL_STYLE_TEST "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/ui/symbol_style_test.cpp")
     add_executable(symbol_style_test "${SYMBOL_STYLE_TEST}")
     target_link_libraries(symbol_style_test PRIVATE radar_ui)

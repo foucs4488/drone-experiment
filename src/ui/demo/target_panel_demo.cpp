@@ -98,10 +98,11 @@ bool checkSync(radar::ui::RadarView &view, radar::ui::TargetList &list,
 
     // 2) 地图点击 404 符号
     const TrackItem *t404 = list.trackAt(404);
-    if (!t404) {
-        fail("track 404 missing in list");
+    const auto projected = t404 ? view.trackScreenPosition(*t404) : std::nullopt;
+    if (!projected) {
+        fail("track 404 missing from PPI");
     } else {
-        clickView(view, view.mapToScreen(t404->distance, t404->azimuth));
+        clickView(view, *projected);
         if (list.selectedTrack() != 404) {
             fail("map click 404 -> list selection");
         }
@@ -223,7 +224,7 @@ int main(int argc, char *argv[]) {
                     t.azimuth = std::fmod(t.azimuth + 2.0f, 360.0f);
                     t.receivedAtMs = radar::ui::SymbolStyle::monotonicNowMs();
                 } else if (t.trackId == 606) {
-                    t.azimuth = std::fmod(t.azimuth - 1.0f, 360.0f);
+                    t.azimuth = std::fmod(t.azimuth + 359.0f, 360.0f);
                     t.receivedAtMs = radar::ui::SymbolStyle::monotonicNowMs();
                 }
             }

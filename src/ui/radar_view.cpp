@@ -6,12 +6,12 @@
 #include <QColor>
 #include <QFont>
 #include <QFontMetricsF>
+#include <QLineF>
 #include <QMouseEvent>
 #include <QPaintEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
-#include <QPolygonF>
 #include <QSizePolicy>
 #include <QWheelEvent>
 #include <algorithm>
@@ -41,6 +41,13 @@ QString formatDistance(float meters) {
                           : QStringLiteral("%1 km").arg(km, 0, 'f', 1);
     }
     return QStringLiteral("%1 m").arg(static_cast<int>(meters));
+}
+
+std::optional<float> trackGroundRange(const TrackItem &track) {
+    if (!std::isfinite(track.azimuth) || track.azimuth < 0.0f || track.azimuth > 360.0f) {
+        return std::nullopt;
+    }
+    return PpiGeometry::horizontalRange(track.distance, track.elevation);
 }
 
 } // namespace
@@ -86,6 +93,14 @@ QPointF RadarView::mapToScreen(float distanceM, float azimuthDeg) const {
                                  maxRangeM_);
 }
 
+std::optional<QPointF> RadarView::trackScreenPosition(const TrackItem &track) const {
+    const auto range = trackGroundRange(track);
+    if (!range || *range > maxRangeM_) {
+        return std::nullopt;
+    }
+    return mapToScreen(*range, track.azimuth);
+}
+
 bool RadarView::polarAt(const QPointF &widgetPos, float *distanceM, float *azimuthDeg) const {
     const qreal radius = circleRadius();
     const QPointF center = centerPoint();
@@ -114,7 +129,7 @@ void RadarView::clearProbes() {
 }
 
 void RadarView::setMaxRangeMeters(float meters) {
-    if (meters <= 0.0f || qFuzzyCompare(meters, maxRangeM_)) {
+    if (!std::isfinite(meters) || meters <= 0.0f || qFuzzyCompare(meters, maxRangeM_)) {
         return;
     }
     maxRangeM_ = meters;
@@ -128,15 +143,21 @@ void RadarView::setTracks(const QVector<TrackItem> &tracks) {
     const quint64 now = SymbolStyle::monotonicNowMs();
     QSet<quint16> activeIds;
     for (const TrackItem &t : tracks) {
+        const auto range = trackGroundRange(t);
+        if (!range) {
+            continue;
+        }
         activeIds.insert(t.trackId);
         SymbolStyle::TrailBuffer &trail = trails_[t.trackId];
         if (!trail.empty() && now - trail.last().atMs > SymbolStyle::kTrailMaxAgeMs) {
             trail.clear();
         }
-        if (t.lostCount == 0 && (trail.empty() || std::abs(trail.last().distanceM - t.distance) > 0.5f ||
-            std::abs(PpiGeometry::normalizedAzimuth(trail.last().azimuthDeg) -
-                     PpiGeometry::normalizedAzimuth(t.azimuth)) > 0.2f)) {
-            trail.add(t.distance, t.azimuth, now);
+        if (t.lostCount == 0) {
+            const QPointF current = PpiGeometry::planarOffset(*range, t.azimuth);
+            if (trail.empty() || QLineF(current, PpiGeometry::planarOffset(
+                    trail.last().distanceM, trail.last().azimuthDeg)).length() > 0.5) {
+                trail.add(*range, t.azimuth, now);
+            }
         }
     }
     for (auto it = trails_.begin(); it != trails_.end();) {
@@ -201,19 +222,13 @@ void RadarView::mousePressEvent(QMouseEvent *event) {
         QWidget::mousePressEvent(event);
         return;
     }
-    float clickDistance = 0.0f;
-    float clickAzimuth = 0.0f;
-    if (!polarAt(event->position(), &clickDistance, &clickAzimuth)) {
+    if (!polarAt(event->position(), nullptr, nullptr)) {
         return; // 圆外：不改变选中
     }
     QVector<QPointF> positions;
     positions.reserve(tracks_.size());
     for (const TrackItem &t : tracks_) {
-        if (t.distance <= maxRangeM_) {
-            positions.append(mapToScreen(t.distance, t.azimuth));
-        } else {
-            positions.append(QPointF(1e9, 1e9)); // 超量程不参与命中
-        }
+        positions.append(trackScreenPosition(t).value_or(QPointF(1e9, 1e9)));
     }
     const int hit = SymbolStyle::pickNearest(event->position(), positions, 18.0f);
     const quint16 hitId = hit >= 0 ? tracks_[hit].trackId : 0;
@@ -364,7 +379,7 @@ void RadarView::paintTracks(QPainter &painter) {
 
     // 尾迹：超龄点由 TrailBuffer 过滤，颜色随帧龄整体变淡
     for (const TrackItem &t : tracks_) {
-        if (t.distance > maxRangeM_) {
+        if (!trackScreenPosition(t)) {
             continue;
         }
         const quint64 age = (t.receivedAtMs != 0 && now > t.receivedAtMs) ? now - t.receivedAtMs : 0;
@@ -380,12 +395,22 @@ void RadarView::paintTracks(QPainter &painter) {
         QColor trailColor = SymbolStyle::colorForType(t.targetType);
         trailColor.setAlpha(static_cast<int>(110 * alpha));
         painter.setPen(QPen(trailColor, 1.4));
-        QPolygonF line;
-        line.reserve(live.size());
+        QPainterPath line;
+        bool connectPoint = false;
         for (const SymbolStyle::TrailPoint &p : live) {
-            line << mapToScreen(p.distanceM, p.azimuthDeg);
+            if (p.distanceM > maxRangeM_) {
+                connectPoint = false;
+                continue;
+            }
+            const QPointF point = mapToScreen(p.distanceM, p.azimuthDeg);
+            if (connectPoint) {
+                line.lineTo(point);
+            } else {
+                line.moveTo(point);
+                connectPoint = true;
+            }
         }
-        painter.drawPolyline(line);
+        painter.drawPath(line);
     }
 
     QFont labelFont = painter.font();
@@ -393,7 +418,8 @@ void RadarView::paintTracks(QPainter &painter) {
     painter.setFont(labelFont);
 
     for (const TrackItem &t : tracks_) {
-        if (t.distance > maxRangeM_) {
+        const auto projected = trackScreenPosition(t);
+        if (!projected) {
             continue;
         }
         const quint64 age = (t.receivedAtMs != 0 && now > t.receivedAtMs) ? now - t.receivedAtMs : 0;
@@ -403,7 +429,7 @@ void RadarView::paintTracks(QPainter &painter) {
             continue; // 13 s 无更新后不再绘制
         }
 
-        const QPointF pos = mapToScreen(t.distance, t.azimuth);
+        const QPointF pos = *projected;
         const float radius = SymbolStyle::symbolRadiusPx(t.targetSize);
         const SymbolStyle::Shape shape = SymbolStyle::shapeForType(t.targetType);
         const QColor base = SymbolStyle::colorForType(t.targetType);
@@ -470,8 +496,8 @@ void RadarView::paintTracks(QPainter &painter) {
             const qreal arcRadius = radius + 4.5;
             const QRectF arcRect(pos.x() - arcRadius, pos.y() - arcRadius, 2.0 * arcRadius,
                                  2.0 * arcRadius);
-            // Qt 圆弧角度：0 在 3 点钟方向、逆时针为正；方位 az → az - 90
-            const float start = t.azimuth - 90.0f - span * 0.5f;
+            // 质量弧以顶部为中心，方位角在圆心的变化不影响质量标记。
+            const float start = 90.0f - span * 0.5f;
             painter.drawArc(arcRect, static_cast<int>(start * 16.0f),
                             static_cast<int>(span * 16.0f));
         }
@@ -529,7 +555,7 @@ void RadarView::paintRangeReadout(QPainter &painter) {
     readoutFont.setPixelSize(11);
     painter.setFont(readoutFont);
     painter.setPen(kText);
-    const QString text = QStringLiteral("量程 %1  ·  环距 %2  ·  滚轮切换量程")
+    const QString text = QStringLiteral("水平量程 %1  ·  环距 %2  ·  滚轮切换量程")
                              .arg(formatDistance(maxRangeM_), formatDistance(ringStep()));
     painter.drawText(QRectF(0.0, height() - 22.0, width(), 18.0),
                      Qt::AlignHCenter | Qt::AlignVCenter, text);
