@@ -1,4 +1,5 @@
 #include "command_center_window.h"
+#include "history_page.h"
 
 #include "simulation_panel.h"
 #include "workspace_theme.h"
@@ -125,7 +126,8 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     navigationLayout->setSpacing(5);
     auto *navigationGroup = new QButtonGroup(navigation);
     const QStringList pageNames{QStringLiteral("实时态势"), QStringLiteral("仿真配置"),
-                                QStringLiteral("航迹复核"), QStringLiteral("运行监控")};
+                                QStringLiteral("航迹复核"), QStringLiteral("运行监控"),
+                                QStringLiteral("历史数据")};
     for (int page = 0; page < pageNames.size(); ++page) {
         auto *entry = new QToolButton(navigation);
         entry->setObjectName(QStringLiteral("workspaceNavigation"));
@@ -273,6 +275,7 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
         monitor->layout()->addWidget(logPath);
     }
     pages->addWidget(monitor);
+    pages->addWidget(new ui::HistoryPage(pages));
     setCentralWidget(root);
 
     connect(view_, &ui::RadarView::trackClicked, this, [this](quint16 id) { showSelection(id); });

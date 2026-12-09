@@ -23,6 +23,7 @@ public:
     ~SimulationPanel() override;
 
     void stop();
+    void exportCsv(const QString &path);
 
 signals:
     void eventLogged(const QString &level, const QString &message);
@@ -46,6 +47,8 @@ private:
     QPushButton *start_ = nullptr;
     QPushButton *stop_ = nullptr;
     QPushButton *defaults_ = nullptr;
+    QPushButton *export_ = nullptr;
+    QLabel *exportStatus_ = nullptr;
     QLabel *status_ = nullptr;
     bool stopping_ = false;
     QByteArray pendingOutput_;

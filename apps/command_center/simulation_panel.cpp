@@ -1,4 +1,8 @@
 #include "simulation_panel.h"
+#include "services/history_simulation_export.h"
+#include <QFileDialog>
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
 
 #include <QComboBox>
 #include <QCoreApplication>
@@ -63,6 +67,14 @@ SimulationPanel::SimulationPanel(quint16 centerPort, quint16 radarPort,
     status_->setObjectName(QStringLiteral("simulatorProcessStatus"));
     status_->setWordWrap(true);
     grid->addWidget(status_, 4, 0, 1, 4);
+    export_ = new QPushButton(QStringLiteral("导出场景 CSV…"), this);
+    export_->setObjectName(QStringLiteral("exportSimulationHistory"));
+    exportStatus_ = new QLabel(QStringLiteral("按当前配置每秒采样运动模型，供历史数据页导入。"), this);
+    exportStatus_->setObjectName(QStringLiteral("simulationExportStatus"));
+    exportStatus_->setTextFormat(Qt::PlainText);
+    exportStatus_->setWordWrap(true);
+    grid->addWidget(export_, 5, 0);
+    grid->addWidget(exportStatus_, 5, 1, 1, 3);
 
     restore();
     if (settings_) {
@@ -78,6 +90,14 @@ SimulationPanel::SimulationPanel(quint16 centerPort, quint16 radarPort,
     connect(start_, &QPushButton::clicked, this, &SimulationPanel::launch);
     connect(stop_, &QPushButton::clicked, this, &SimulationPanel::stop);
     connect(defaults_, &QPushButton::clicked, this, &SimulationPanel::restore);
+    connect(export_, &QPushButton::clicked, this, [this] {
+        const auto path = QFileDialog::getSaveFileName(this, QStringLiteral("导出场景 CSV"),
+            QStringLiteral("simulation.csv"), QStringLiteral("CSV (*.csv)"));
+        if (!path.isEmpty()) {
+            exportCsv(path.endsWith(QStringLiteral(".csv"), Qt::CaseInsensitive)
+                         ? path : path + QStringLiteral(".csv"));
+        }
+    });
     connect(&control_, &QLocalServer::newConnection, this, [this] {
         auto *connection = control_.nextPendingConnection();
         if (stopping_ || child_) {
@@ -232,6 +252,41 @@ void SimulationPanel::stop() {
             process_.kill();
         }
     });
+}
+
+void SimulationPanel::exportCsv(const QString &path) {
+    if (!export_->isEnabled() || path.isEmpty()) {
+        return;
+    }
+    bool validSeed = false;
+    drone::ScenarioConfig config;
+    config.seed = seed_->text().toUInt(&validSeed);
+    if (!validSeed) {
+        exportStatus_->setText(QStringLiteral("随机种子须为 0 到 4294967295 的整数。"));
+        return;
+    }
+    const auto kind = scene_->currentData().toString();
+    if (kind == QStringLiteral("crossing")) {
+        config.kind = drone::ScenarioKind::Crossing;
+    } else if (kind == QStringLiteral("in-out-range")) {
+        config.kind = drone::ScenarioKind::InOutRange;
+    }
+    config.targetCount = targets_->value();
+    config.durationSeconds = duration_->value();
+    config.detectionRangeM = 5000.0;
+    config.samplePeriodSeconds = 1.0;
+    export_->setEnabled(false);
+    exportStatus_->setText(QStringLiteral("正在导出场景…"));
+    auto *watcher = new QFutureWatcher<history::ExportResult>(this);
+    connect(watcher, &QFutureWatcher<history::ExportResult>::finished, this, [this, watcher, path] {
+        const auto result = watcher->result();
+        watcher->deleteLater();
+        export_->setEnabled(true);
+        exportStatus_->setText(result.error.isEmpty() ? QStringLiteral("已保存 %1 条 · %2")
+                .arg(result.rows).arg(QFileInfo(path).fileName())
+            : QStringLiteral("导出失败 · %1").arg(result.error));
+    });
+    watcher->setFuture(QtConcurrent::run(history::exportSimulationCsv, path, config));
 }
 
 } // namespace radar::app
