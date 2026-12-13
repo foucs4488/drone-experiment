@@ -5,6 +5,7 @@
 
 #include <QHash>
 #include <QPointF>
+#include <QSet>
 #include <QTimer>
 #include <QVector>
 #include <QWidget>
@@ -45,6 +46,8 @@ public:
     // S3：选中目标（trackId 0 表示无选中）
     void setSelectedTrack(quint16 trackId);
     quint16 selectedTrack() const { return selectedTrack_; }
+    void setHighlightedTracks(const QSet<quint16> &ids);
+    const QSet<quint16> &highlightedTracks() const { return highlightedTracks_; }
 
 public slots:
     void setMaxRangeMeters(float meters);
@@ -82,6 +85,7 @@ private:
     float sweepAzimuthDeg_ = 0.0f;
     bool sweepVisible_ = false;
     quint16 selectedTrack_ = 0;
+    QSet<quint16> highlightedTracks_;
 };
 
 } // namespace radar::ui

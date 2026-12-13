@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(DroneExperiment VERSION 1.1.0 LANGUAGES CXX)
+project(DroneExperiment VERSION 1.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -108,6 +108,22 @@ if(BUILD_TESTING)
     endforeach()
 endif()
 
+add_library(radar_course_review STATIC
+    src/decision/simulation_review.cpp
+    src/decision/review_grouping.cpp)
+target_link_libraries(radar_course_review PUBLIC radar_simulation_core)
+if(MSVC)
+    target_compile_options(radar_course_review PUBLIC /utf-8)
+endif()
+
+if(BUILD_TESTING)
+    foreach(case simulation_review review_grouping)
+        add_executable(${case}_test tests/unit/decision/${case}_test.cpp)
+        target_link_libraries(${case}_test PRIVATE radar_course_review)
+        add_test(NAME course_${case} COMMAND ${case}_test)
+    endforeach()
+endif()
+
 # C simulation publishing reuses the root protocol, network, and coordinate targets.
 add_subdirectory(src/services)
 
@@ -132,12 +148,14 @@ target_link_libraries(RadarSimulator PRIVATE radar_simulation_core radar_simulat
 
 add_library(command_center_window STATIC
     apps/command_center/command_center_window.cpp
+    apps/command_center/course_review_page.cpp
     apps/command_center/simulation_panel.cpp
     apps/command_center/simulation_panel.h)
 set_target_properties(command_center_window PROPERTIES AUTOMOC ON)
 target_include_directories(command_center_window PUBLIC apps/command_center)
 target_link_libraries(command_center_window PUBLIC radar_models radar_ui_adapter
-    radar_config_ui radar_config_udp_adapter radar_history_ui PRIVATE radar_history_export Qt6::Concurrent)
+    radar_config_ui radar_config_udp_adapter radar_history_ui
+    PRIVATE radar_history_export radar_course_review Qt6::Concurrent)
 add_executable(CommandCenter apps/command_center/main.cpp)
 target_link_libraries(CommandCenter PRIVATE command_center_window)
 if(WIN32)
@@ -204,6 +222,14 @@ if(BUILD_TESTING)
     add_dependencies(workspace_test RadarSimulator)
     add_test(NAME workspace COMMAND workspace_test)
     set_tests_properties(workspace PROPERTIES TIMEOUT 35 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(course_review_workspace_test tests/ui/course_review_workspace_test.cpp)
+    target_link_libraries(course_review_workspace_test PRIVATE command_center_window)
+    if(MSVC)
+        target_compile_options(course_review_workspace_test PRIVATE /utf-8)
+    endif()
+    add_test(NAME course_review_workspace COMMAND course_review_workspace_test)
+    set_tests_properties(course_review_workspace PROPERTIES TIMEOUT 20 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(history_csv_test tests/unit/services/history_csv_test.cpp)
     target_link_libraries(history_csv_test PRIVATE radar_history_csv radar_history_export)
