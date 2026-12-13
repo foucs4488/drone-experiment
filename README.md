@@ -1,12 +1,16 @@
 # 雷达监测工作台
 
+## 课程补齐分支
+
+当前分支构建为 **1.2.0 候选**，正式安装版为 **v1.1.0**。新增「仿真复核」页使用进程内生成的航迹，提供观测质量排序、核对依据、容量受限的复核分组和 PPI 联动。课程状态、外部确认及候选安装验证见 [验收报告](docs/final-delivery/FINAL_ACCEPTANCE_REPORT.md)。
+
 ## v1.1.0 历史回放
 
 打开「历史数据」，导入 UTF‑8 CSV 或点击「NGSIM 样本」「中心穿越示例」。检查预览与字段单位，校验后确认载入。新页提供播放、暂停、时间轴、0.5×/1×/2×/4×、完整轨迹 ID 筛选，以及 PPI、列表和详情联动。默认显示原始观测，可选估计轨迹。实时 PPI 的量程、拾取和尾迹使用水平投影，详情保留斜距、俯仰角与协议原始值。
 
 [用户手册](docs/user-guide.md#v110-数据导入和历史回放) · [NGSIM 来源与 SHA](data/samples/ngsim/README.md) · [实测对比](docs/algorithm/trajectory-v1.1/README.md) · [技术交接与验收](docs/deliverables/report-ppt-handoff.md)
 
-下方 v1.0.0 发布入口和旧截图保留供已发布版本使用。
+下方安装入口对应正式 v1.1.0，旧版界面截图保留为历史演示。
 
 中国海洋大学软件工程课程项目。工作台在本机演示多航迹仿真、圆形雷达显示和雷达配置。打开一个窗口即可选择场景、启动仿真、查看实时航迹和检查通信。
 
@@ -16,12 +20,12 @@
 
 | 系统 | 文件与安装步骤 |
 | --- | --- |
-| Windows x64 | 下载 `OUC-Radar-Workbench-1.0.0-windows-x64-setup.exe`。系统需有 [Microsoft Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe)。运行安装程序后，从开始菜单打开 **雷达监测工作台**。 |
-| macOS Apple Silicon | 下载 `OUC-Radar-Workbench-1.0.0-macos-arm64.dmg`。打开磁盘映像，把应用拖入 **Applications**，然后从「应用程序」启动。该构建使用临时签名，尚未 Apple 公证。 |
-| Ubuntu 24.04 x64 | 下载 `OUC-Radar-Workbench-1.0.0-linux-x64.deb`，在下载目录执行下方命令。安装后从应用菜单打开 **OUC Radar Workbench**。 |
+| Windows x64 | 下载 `OUC-Radar-Workbench-1.1.0-windows-x64-main-verified-setup.exe`。系统需有 [Microsoft Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe)。运行安装程序后，从开始菜单打开 **雷达监测工作台**。 |
+| macOS Apple Silicon | 下载 `OUC-Radar-Workbench-1.1.0-macos-arm64.dmg`。打开磁盘映像，把应用拖入 **Applications**，然后从「应用程序」启动。该构建使用临时签名，尚未 Apple 公证。 |
+| Ubuntu 24.04 x64 | 下载 `OUC-Radar-Workbench-1.1.0-linux-x64.deb`，在下载目录执行下方命令。安装后从应用菜单打开 **OUC Radar Workbench**。 |
 
 ```bash
-sudo apt install ./OUC-Radar-Workbench-1.0.0-linux-x64.deb
+sudo apt install ./OUC-Radar-Workbench-1.1.0-linux-x64.deb
 ```
 
 打开工作台后：
@@ -42,6 +46,8 @@ sudo apt install ./OUC-Radar-Workbench-1.0.0-linux-x64.deb
 | 仿真配置 | 固定种子、场景、目标数、时长、启动与停止、待机和搜索、应答历史 |
 | 航迹复核 | 检测点、外推／丢失和停止更新的统计与明细 |
 | 运行监控 | 本机端口、状态与航迹收帧率、异常事件、过期移除和日志 |
+| 历史数据 | 用户 CSV 与 NGSIM 的离线校验、回放和统计 |
+| 仿真复核（候选） | 内置场景、观测排序、复核分组和 PPI 选择联动 |
 
 [仿真配置](docs/product-polish/screenshots/configuration.png) · [航迹复核](docs/product-polish/screenshots/track-review.png) · [运行监控](docs/product-polish/screenshots/monitor.png) · [改版前界面](docs/product-polish/screenshots/baseline-live.png)
 
@@ -135,7 +141,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_w
 - **构建找不到 Qt／MSVC**。从 VS 2022 Developer PowerShell 重新激活指定环境，使用新的构建目录。
 - **部分配置项禁用**。跟踪、频点、IP 等接口的交付状态见 [协议台账](docs/protocol-issues.md)。
 - **监控页没有 UDP 丢包率**。线协议没有给出可验证的独立丢包计数。界面提供实际收到帧、异常事件和过期移除计数。
-- **课程范围**。当前候选覆盖本机雷达监测、航迹数据复核和仿真配置。实时打击优先级、分组及交互尚未交付。
+- **课程范围**。观测复核用于课堂数据质量练习。高级课项按原课程名称逐条登记交付范围和门禁。[课程状态](docs/course-completion/task-coverage-matrix.md)
 
 ## 文档与分工
 
@@ -144,7 +150,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_w
 - [测试计划](docs/testing/test-plan.md) · [缺陷和回归](docs/testing/defect-log.md)
 - [项目总结](docs/final-delivery/03-project-summary.md) · [工作日志](docs/work-logs/README.md) · [会议记录](docs/meetings/README.md)
 
-| 成员 | 实际模块职责 |
+| 历史角色 | 原模块职责 |
 | --- | --- |
 | [A](docs/roles/A.md) | 工具链基线、A2 实验与复现 |
 | [B](docs/roles/B.md) | 协议、UDP、ACK、CMake 和系统集成 |

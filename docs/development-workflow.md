@@ -28,3 +28,7 @@ A主持每日上课开始组会，参加每周组长会议汇报；E记录会议
 ## v1.1.0 当前执行
 
 本轮由项目负责人使用 Codex 统一开发与验收。原角色、分支流程和历史周报留档。技术证据见 [实施计划](implementation/v1.1.0-plan.md) 和 [报告/PPT 技术交接](deliverables/report-ppt-handoff.md)。
+
+## 当前课程迭代
+
+本轮跨模块软件由项目负责人使用 Codex 实施，本文历史职责和已有记录继续保留。实际任务见 [验收矩阵](course-completion/task-coverage-matrix.md)。真实人员负责确认和记录的事项见 [人工清单](course-completion/manual-checklist.md)。

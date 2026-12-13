@@ -1,23 +1,21 @@
-# AGENTS.md
+# AGENTS.md — OUC 软件工程课程项目
 
-开始任何工作前，必须阅读：
-1. docs/source/software-engineering-course-spec.md
-2. docs/source/ieye-radar-command-center-protocol-v1.00.07.md
-3. docs/requirements/user-request.md
-4. README.md
-5. 当前成员 docs/roles/<A|B|C|D|E>.md
-6. docs/data-dictionary.md、docs/protocol-issues.md、docs/development-workflow.md
+由项目负责人使用 Codex 统一实施、测试和集成。旧 A–E 角色、分支、周报和验收记录是历史依据。工程用短期独立分支及可审查 PR，保护原工作树的未提交内容。
 
-原文提取缺失时停止相关实现并报告；本地存在 DOCX 时还要检查流程图/状态图。不得用README摘要代替原文。
+## 工作入口
 
-硬约束：Qt界面、C++程序；Windows基线MSVC2022 x64、Qt6.12.0、C++17、CMake4.4.5、Ninja1.13.2；网络数据显式序列化，1字节对齐、小端序、发送前清零；协议冲突不得猜测；0x1006标注忽略；高级任务只针对仿真数据，不接真实武器或执行真实打击。
+- 先核对远端 main、工作树和历史交付，阅读 [课程原文](docs/source/software-engineering-course-spec.md)、[协议文本](docs/source/ieye-radar-command-center-protocol-v1.00.07.md)、[需求](docs/requirements.md)、[数据字典](docs/data-dictionary.md)、[架构](docs/architecture.md)、[算法契约](docs/algorithm/integration-contract.md)、[协议问题](docs/protocol-issues.md)及[测试计划](docs/testing/test-plan.md)。
+- 对照当前 CMake、源代码和测试，保留历史证据。课程与协议 DOCX 可用时检查嵌入图示，缺失时记录来源边界。
+- [课程验收矩阵](docs/course-completion/task-coverage-matrix.md)区分代码证据、待教师确认和真实人员需要完成的事项。
 
-模块所有权：A环境和威胁评估；B协议/UDP/命令/根CMake/集成；C仿真/状态机/分组；D雷达显示/决策UI；E配置UI/测试质量/过程资料。未经负责人同意不改公共接口。
+## 协议与数据
 
-编码：C++17、RAII、固定宽度整数；UI不得阻塞网络；算法不依赖Qt Widgets/Socket；协议、仿真、坐标、状态、算法需测试；不提交build、IDE缓存、个人路径、Conda环境和二进制。
+C++17、Qt 6.12、CMake/Ninja。Windows 验收基线是 MSVC 2022 x64。协议为 32 字节帧头、1 字节对齐、默认小端及发送前清零，必须显式读写字段。保留原始数据。未确认的 ID、字段、校验参数、反馈和频率继续由协议问题台账追踪。0x1006 保持忽略。
 
-需求变更先登记Issue，说明来源/验收标准；模块负责人分析，B协调接口，E更新台账和测试。
+UDP 实时遥测、CSV 历史回放、工作台进程内的课程仿真复核分别使用独立数据。仿真复核只解释数据质量并分配复核工作量。真实武器、火控、制导、发射、拦截和交战接口均在项目范围之外。A2 历史离线实验继续按原配置复现。PPI 使用水平投影，详情保留斜距与俯仰。
 
-Git：main稳定；develop集成由B维护；feature/fix短期分支；不直接推main/develop；PR写Issue、范围、接口影响、测试命令/结果；作者不自批；B集成，E检查证据。
+## 工程与验收
 
-Done定义：满足验收；PR审查；测试实际通过；文档/数据字典更新；无未说明协议假设；合并develop；E记录证据。
+使用 RAII、固定宽度类型和明确的时钟域。算法核心独立于 Qt 界面和 UDP。运行中保持界面响应。保留现有 CTest，新增功能有单元、集成和界面证据，所有失败可查。版本候选与正式标签分开，正式发版需要全部软件验收门禁和实际安装冒烟通过。
+
+同步更新 README、数据字典、接口、需求、测试、变更记录和验收报告。保留原始报告、CSV、角色和旧日志。团队会议、教师确认、贡献、出勤和现场演示只采用真实记录。课程总结和 PPT 由真实组员另行完成。

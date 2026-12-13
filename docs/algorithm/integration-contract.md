@@ -1,5 +1,11 @@
 # A2 课程仿真批量接口与展示契约
 
+## 候选工作台现行接口
+
+新增 course::ReviewScenario 在 UI 进程内生成真实 TargetTrack 类型的合成快照。reviewObservations 读取原始字段做数据质量核对，groupReviewWork 分配复核工作量。仿真模式、UDP 实时遥测和 CSV 回放各有独立 PPI 及状态。场景的虚拟单调时钟与 Qt 视图的实时帧龄分开。
+
+以下为 A2 离线实验契约，包括它的历史集成状态。新复核功能见 [分组接口](target-grouping.md) 和 [验收矩阵](../course-completion/task-coverage-matrix.md)。
+
 A 模块已实现离线 `a2::demo::ThreatAssessmentBatchResult` 和 `ThreatAssessmentResult`。本契约适用于自带样本和独立课程仿真展示。项目中的正式 `TargetTrack`、`RadarStatus` 及 B/C/D 联调为 **`NOT DONE`**。架构中的模拟打击分组衔接未交付。[项目架构](../architecture.md)
 
 本模块仅用于课程仿真展示，未经真实数据校准，不可作为真实打击决策依据。
