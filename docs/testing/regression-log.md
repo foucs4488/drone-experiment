@@ -61,3 +61,7 @@
 ## 本轮 v1.1.0 基线
 
 远端快照 920d78ca8a07a391b94286b597359bd0583177b0 的 Windows 干净构建通过。原 60 项 CTest 连续四轮通过，历史 A2 复现、10/50 Hz 本机回环和六档 PPI 原生检查通过。本机原始目录为 build/week1-verification/runs/20261213-202923-All-174827ec/。候选执行情况见 [本轮验收报告](../final-delivery/FINAL_ACCEPTANCE_REPORT.md)。
+
+## v1.2.0 固定候选回归
+
+候选 8530355cc9aa2296ab9c5e8273dfe33cb7fdf827 的 Windows CTest 63/63 连续四轮，A2、UDP 回环和 PPI 验证通过。首次候选的 live 控件选错失败及修复保留在独立证据包。三平台原生包及其 SHA‑256 见 [实测验收报告](../final-delivery/FINAL_ACCEPTANCE_REPORT.md)。
