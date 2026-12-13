@@ -67,3 +67,5 @@ DEF-20261124-002 由检查集成候选的截图回调发现。复测 `ppi_demo -
 ## 候选文档校准
 
 DEF-COURSE-01 数据字典实时 PPI 距离语义与代码不一致。当前 PPI 使用水平投影，协议保留斜距。由 ppi_projection、ppi_geometry 和 track_aging 回归，真实执行记录见本轮验收报告。
+
+DEF-COURSE-02 新增第二套 PPI 后，旧测试仅按控件类型选择会误取仿真复核视图。实时控件以 liveRadar 和 detailContent 标识，原断言定位到该视图。首次候选失败记录随证据 ZIP 保留。

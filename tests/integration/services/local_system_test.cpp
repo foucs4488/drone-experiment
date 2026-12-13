@@ -88,9 +88,9 @@ int main(int argc, char **argv) {
         SimulatorProcess simulator;
         radar::app::CommandCenterWindow window(centerPort, radarPort);
         window.show();
-        auto *view = window.findChild<radar::ui::RadarView *>();
+        auto *view = window.findChild<radar::ui::RadarView *>("liveRadar");
         auto *list = window.findChild<radar::ui::TargetList *>();
-        auto *detail = window.findChild<radar::ui::TargetDetail *>();
+        auto *detail = window.findChild<radar::ui::TargetDetail *>("detailContent");
         auto *state = window.findChild<QLabel *>("radarStatus");
         auto *link = window.findChild<QLabel *>("linkStatus");
         auto *button = window.findChild<QPushButton *>("standbyButton");

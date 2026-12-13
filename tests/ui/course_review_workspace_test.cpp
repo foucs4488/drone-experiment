@@ -100,10 +100,7 @@ int main(int argc, char **argv) {
 
     // Normal localhost telemetry stays on the live view even when its type is
     // labelled simulated by the sender.
-    radar::ui::RadarView *live = nullptr;
-    for (auto *view : window.findChildren<radar::ui::RadarView *>()) {
-        if (view != radar) live = view;
-    }
+    auto *live = window.findChild<radar::ui::RadarView *>("liveRadar");
     const auto *search = window.findChild<QPushButton *>("searchButton");
     CHECK(live && search && waitFor([&] { return search->isEnabled(); }));
     radar::protocol::TrackData wire;

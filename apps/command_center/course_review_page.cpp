@@ -132,6 +132,25 @@ CourseReviewPage::CourseReviewPage(QWidget *parent) : QWidget(parent) {
     radar_ = new ui::RadarView(splitter);
     radar_->setObjectName(QStringLiteral("courseRadar"));
     auto *panels = new QTabWidget(splitter);
+    panels->setStyleSheet(QStringLiteral(R"(
+        QTabWidget::pane {
+            background-color: #101b25;
+            border: 1px solid #2b4457;
+        }
+        QWidget#courseObservationsPanel, QWidget#courseGroupPanel, QWidget#courseDetail {
+            background-color: #101b25;
+        }
+        QTabBar::tab {
+            background-color: #172a39;
+            color: #d7ebf5;
+            border: 1px solid #2b4457;
+            padding: 7px 13px;
+        }
+        QTabBar::tab:selected {
+            background-color: #214642;
+            border-color: #4b8279;
+        }
+    )"));
     splitter->addWidget(radar_);
     splitter->addWidget(panels);
     splitter->setStretchFactor(0, 1);
@@ -139,6 +158,7 @@ CourseReviewPage::CourseReviewPage(QWidget *parent) : QWidget(parent) {
     layout->addWidget(splitter, 1);
 
     auto *reviewPanel = new QWidget(panels);
+    reviewPanel->setObjectName(QStringLiteral("courseObservationsPanel"));
     auto *reviewLayout = new QVBoxLayout(reviewPanel);
     filter_ = new QComboBox(reviewPanel);
     filter_->setObjectName(QStringLiteral("courseFilter"));
@@ -156,6 +176,7 @@ CourseReviewPage::CourseReviewPage(QWidget *parent) : QWidget(parent) {
     panels->addTab(reviewPanel, QStringLiteral("观测排序"));
 
     auto *groupPanel = new QWidget(panels);
+    groupPanel->setObjectName(QStringLiteral("courseGroupPanel"));
     auto *groupLayout = new QVBoxLayout(groupPanel);
     auto *groupControls = new QHBoxLayout;
     groupCount_ = new QSpinBox(groupPanel);
@@ -177,8 +198,8 @@ CourseReviewPage::CourseReviewPage(QWidget *parent) : QWidget(parent) {
     groupControls->addWidget(generate_);
     groupLayout->addLayout(groupControls);
     groups_ = table(groupPanel, QStringLiteral("courseGroups"),
-        {QStringLiteral("复核组"), QStringLiteral("人数"), QStringLiteral("核对项总数"),
-         QStringLiteral("人均核对项"), QStringLiteral("观测批号")});
+        {QStringLiteral("复核组"), QStringLiteral("条数"), QStringLiteral("核对项总数"),
+         QStringLiteral("每条平均核对项"), QStringLiteral("观测批号")});
     groupLayout->addWidget(groups_, 1);
     groupState_ = plain(groupPanel, "courseGroupStatus");
     groupLayout->addWidget(groupState_);
@@ -346,7 +367,7 @@ void CourseReviewPage::generateGroups() {
     QStringList exclusions;
     for (const auto &entry : grouping_.excluded)
         exclusions.append(QStringLiteral("%1（%2）").arg(entry.id).arg(statusText(entry.status)));
-    groupState_->setText(QStringLiteral("按累计核对项、组人数、组号择组。容量检查通过 · 已分组 %1 · 排除 %2\n%3")
+    groupState_->setText(QStringLiteral("按累计核对项、组内条数、组号择组。容量检查通过 · 已分组 %1 · 排除 %2\n%3")
         .arg(batch_.rankedCount).arg(grouping_.excluded.size()).arg(exclusions.join(QStringLiteral("、"))));
 }
 

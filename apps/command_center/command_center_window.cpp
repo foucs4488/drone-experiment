@@ -164,6 +164,7 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     qobject_cast<QVBoxLayout *>(radar->layout())->addWidget(openSetup_, 0, Qt::AlignLeft);
     connect(openSetup_, &QPushButton::clicked, pages, [pages] { pages->setCurrentIndex(1); });
     view_ = new ui::RadarView(radar);
+    view_->setObjectName(QStringLiteral("liveRadar"));
     view_->setAccessibleName(QStringLiteral("实时雷达态势"));
     radar->layout()->addWidget(view_);
     auto *sidebar = new QSplitter(Qt::Vertical, splitter);

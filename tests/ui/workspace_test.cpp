@@ -79,7 +79,7 @@ int main(int argc, char **argv) {
         auto *history = window.findChild<QTableWidget *>("historyTable");
         auto *events = window.findChild<QPlainTextEdit *>("eventLog");
         auto *list = window.findChild<radar::ui::TargetList *>();
-        auto *view = window.findChild<radar::ui::RadarView *>();
+        auto *view = window.findChild<radar::ui::RadarView *>("liveRadar");
         CHECK(tabs && start && stop && seed && status && rates && link && review &&
               history && events && list && view);
         const auto capture = [&](int page, const QString &name) {
