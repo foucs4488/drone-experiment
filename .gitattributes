@@ -1,3 +1,4 @@
 * text=auto eol=lf
+/data/samples/ngsim/us101.csv -text
 *.bat text eol=crlf
 *.cmd text eol=crlf

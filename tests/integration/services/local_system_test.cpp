@@ -111,7 +111,9 @@ int main(int argc, char **argv) {
         list->selectRow(0);
         CHECK(detail->currentTrackId() == original.trackId && view->selectedTrack() == original.trackId);
         const auto second = list->tracks().at(1);
-        const auto point = view->mapToScreen(second.distance, second.azimuth);
+        const auto projected = view->trackScreenPosition(second);
+        CHECK(projected.has_value());
+        const auto point = *projected;
         QMouseEvent press(QEvent::MouseButtonPress, point, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(view, &press);
         CHECK(list->selectedTrack() == second.trackId && detail->currentTrackId() == second.trackId);

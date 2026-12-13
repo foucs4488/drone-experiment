@@ -98,3 +98,19 @@ GroupingResult（C）：分组ID、目标ID列表、约束检查、分配依据�
 | 复核状态 | 点型、连续丢失数及帧龄 | 3 秒起「停止更新」，此前外推点或连续丢失大于零为「外推／丢失」，其他为「检测点」 |
 | 场景偏好 | QSettings 配置项 `scenario/kind`、`targets`、`seed`、`seconds` | 分别为场景枚举字符串、1–100、uint32、5–86400 秒；由子进程报告 READY 后记录 |
 | 窗口偏好 | QSettings 字节数组 `window/geometry`、`ppiSplit`、`sidebarSplit` | 窗口几何与分隔条大小，由 Qt 保存 |
+
+## v1.1.0 导入记录和实时 PPI
+
+| 字段 | 单位和语义 |
+| --- | --- |
+| datasetId / name / 来源选择 | 每次导入标识、文件名、用户文件/公开样本/模拟示例 |
+| id / location / category | 轨迹键、可选路段和类别。NGSIM 键为路段/车辆/连续片段 |
+| timeMs / time format | Unix 或相对毫秒，源格式由列映射保存 |
+| rawFirst / rawSecond / rawElevationDeg | 源列数值，依坐标类型为纬度经度、X/Y 或斜距方位与可空俯仰 |
+| horizontal / origin | 平面 X/Y 米；局部参考原点保留源单位，地理参考为经纬度 |
+| altitudeM / speedMps / headingDeg / sourceLine | 可选高度 m、速度 m/s、航向度及物理源行号 |
+| 导入质量 | 拒收、重复、文件逆序、缺速度或高度、缺俯仰按零计数 |
+| Estimate | 单独存放估计 X/Y 和速度，初始化/更新/间隔/时间/创新重置状态 |
+| 实时水平距离 | `distance * cos(elevation)`，俯仰 ±90° 的水平距离为 0；原始斜距、方位、俯仰值保留 |
+
+NGSIM 的 0.3048 精确换算适用于英尺、ft/s 和 ft/s² 的空间单位。界面标示来源为公开车辆历史轨迹（视频提取）。

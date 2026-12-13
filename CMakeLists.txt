@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.25)
-project(DroneExperiment VERSION 1.0.0 LANGUAGES CXX)
+project(DroneExperiment VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-find_package(Qt6 6.12 REQUIRED COMPONENTS Core Network)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core Network Concurrent)
 include(CTest)
 add_subdirectory(tools/qt_env_check)
 
@@ -58,8 +58,19 @@ endif()
 add_library(radar_models INTERFACE)
 target_include_directories(radar_models INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
+add_library(radar_history_csv STATIC
+    src/services/history_csv.cpp
+    src/services/history_replay.cpp
+    src/services/history_reporting.cpp
+    src/services/trajectory_filter.cpp)
+target_link_libraries(radar_history_csv PUBLIC radar_models Qt6::Core)
+if(MSVC)
+    target_compile_options(radar_history_csv PRIVATE /utf-8)
+endif()
+
 add_library(radar_coordinates STATIC src/simulation/coordinates.cpp)
 target_link_libraries(radar_coordinates PUBLIC radar_models)
+target_link_libraries(radar_history_csv PRIVATE radar_coordinates)
 if(MSVC)
     target_compile_options(radar_coordinates PRIVATE /utf-8)
 endif()
@@ -100,6 +111,12 @@ endif()
 # C simulation publishing reuses the root protocol, network, and coordinate targets.
 add_subdirectory(src/services)
 
+add_library(radar_history_export STATIC src/services/history_simulation_export.cpp)
+target_link_libraries(radar_history_export PUBLIC radar_simulation_core PRIVATE radar_history_csv)
+if(MSVC)
+    target_compile_options(radar_history_export PRIVATE /utf-8)
+endif()
+
 # E configuration module uses a short build path to stay within MSVC limits.
 add_subdirectory(src/config)
 
@@ -120,13 +137,22 @@ add_library(command_center_window STATIC
 set_target_properties(command_center_window PROPERTIES AUTOMOC ON)
 target_include_directories(command_center_window PUBLIC apps/command_center)
 target_link_libraries(command_center_window PUBLIC radar_models radar_ui_adapter
-    radar_config_ui radar_config_udp_adapter)
+    radar_config_ui radar_config_udp_adapter radar_history_ui PRIVATE radar_history_export Qt6::Concurrent)
 add_executable(CommandCenter apps/command_center/main.cpp)
 target_link_libraries(CommandCenter PRIVATE command_center_window)
 if(WIN32)
     set_target_properties(CommandCenter PROPERTIES WIN32_EXECUTABLE TRUE)
     target_sources(CommandCenter PRIVATE packaging/windows/command_center.rc)
 endif()
+function(radar_history_examples target)
+    qt_add_resources(${target} "history_examples"
+        PREFIX "/history"
+        BASE "data/samples"
+        FILES data/samples/ngsim/us101.csv data/samples/ngsim/README.md
+              data/samples/overhead-crossing.csv data/samples/history-template.csv)
+endfunction()
+radar_history_examples(CommandCenter)
+
 target_compile_definitions(CommandCenter PRIVATE RADAR_VERSION="${PROJECT_VERSION}")
 target_compile_definitions(RadarSimulator PRIVATE RADAR_VERSION="${PROJECT_VERSION}")
 if(APPLE)
@@ -178,6 +204,36 @@ if(BUILD_TESTING)
     add_dependencies(workspace_test RadarSimulator)
     add_test(NAME workspace COMMAND workspace_test)
     set_tests_properties(workspace PROPERTIES TIMEOUT 35 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(history_csv_test tests/unit/services/history_csv_test.cpp)
+    target_link_libraries(history_csv_test PRIVATE radar_history_csv radar_history_export)
+    add_test(NAME history_csv COMMAND history_csv_test)
+
+    add_executable(history_replay_test tests/unit/services/history_replay_test.cpp)
+    target_link_libraries(history_replay_test PRIVATE radar_history_csv)
+    add_test(NAME history_replay COMMAND history_replay_test)
+
+    add_executable(history_experiment tools/history_experiment.cpp)
+    target_link_libraries(history_experiment PRIVATE radar_history_csv radar_history_export)
+
+    add_executable(history_benchmark tests/ui/history_benchmark.cpp)
+    target_link_libraries(history_benchmark PRIVATE radar_history_ui)
+    if(WIN32)
+        target_link_libraries(history_benchmark PRIVATE psapi)
+    endif()
+    foreach(rows 10000 50000 100000)
+        add_test(NAME history_benchmark_${rows} COMMAND history_benchmark ${rows})
+        set_tests_properties(history_benchmark_${rows} PROPERTIES TIMEOUT 25 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endforeach()
+
+    add_executable(history_workspace_test tests/ui/history_workspace_test.cpp)
+    target_link_libraries(history_workspace_test PRIVATE command_center_window)
+    if(MSVC)
+        target_compile_options(history_workspace_test PRIVATE /utf-8)
+    endif()
+    radar_history_examples(history_workspace_test)
+    add_test(NAME history_workspace COMMAND history_workspace_test)
+    set_tests_properties(history_workspace PROPERTIES TIMEOUT 25 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
 # A remains a separate offline classroom-fixture experiment.

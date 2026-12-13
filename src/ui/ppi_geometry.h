@@ -5,12 +5,25 @@
 #include <QtMath>
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace radar::ui {
 
 // 纯几何换算，不依赖 QWidget，便于单元测试。
 // 约定：方位角 0 度指向正北（屏幕向上），顺时针为正。
 struct PpiGeometry {
+    // 协议保留斜距和俯仰，PPI 只显示水平投影。
+    static std::optional<float> horizontalRange(float slantM, float elevationDeg) {
+        if (!std::isfinite(slantM) || slantM < 0.0f ||
+            !std::isfinite(elevationDeg) || std::abs(elevationDeg) > 90.0f) {
+            return std::nullopt;
+        }
+        if (std::abs(elevationDeg) == 90.0f) {
+            return 0.0f;
+        }
+        return static_cast<float>(slantM * std::cos(qDegreesToRadians(double(elevationDeg))));
+    }
+
     static float normalizedAzimuth(float azimuthDeg) {
         float value = std::fmod(azimuthDeg, 360.0f);
         if (value < 0.0f) {
@@ -27,8 +40,12 @@ struct PpiGeometry {
         const double ratio =
             std::clamp(static_cast<double>(distanceM) / maxRangeM, 0.0, 1.0);
         const qreal r = radiusPx * ratio;
+        return center + planarOffset(r, azimuthDeg);
+    }
+
+    static QPointF planarOffset(qreal radius, float azimuthDeg) {
         const double rad = qDegreesToRadians(static_cast<double>(normalizedAzimuth(azimuthDeg)));
-        return QPointF(center.x() + r * std::sin(rad), center.y() - r * std::cos(rad));
+        return {radius * std::sin(rad), -radius * std::cos(rad)};
     }
 
     static float azimuthFromScreen(const QPointF &point, const QPointF &center) {

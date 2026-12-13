@@ -107,3 +107,13 @@
 | R-FR-12 / R-FR-13 / B-FR-06 / B-FR-07 | 高级功能未交付 |
 
 实际执行轮次及输出路径见 [最终验收](../final-delivery/FINAL_ACCEPTANCE_REPORT.md)。上方历史测试设计保持来源和编号不变。
+
+## v1.1.0 覆盖
+
+| 需求 | CTest 或实测 |
+| --- | --- |
+| V11-01 | `ppi_geometry`、`ppi_projection`、中心穿越自带示例 |
+| V11-02、03 | `history_csv`、`history_replay`、`history_workspace` |
+| V11-04、05 | `history_workspace` 与 Windows 原生截图 |
+| V11-06 | `history_replay`、`history_experiment` 生成的固定种子结果 |
+| V11-07 | `history_replay`、三个规模基准、原生 Windows 与跨平台安装验证 |

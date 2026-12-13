@@ -10,7 +10,7 @@ namespace radar::ui {
 
 namespace {
 const char *kFieldNames[] = {"批号",   "类型",   "尺寸",   "状态",   "点型",
-                             "质量",   "丢失",   "距离",   "方位",   "俯仰",
+                             "质量",   "丢失",   "斜距",   "方位",   "俯仰",
                              "速度",   "航向",   "强度",   "位置",   "帧龄"};
 constexpr int kFieldCount = static_cast<int>(sizeof(kFieldNames) / sizeof(kFieldNames[0]));
 

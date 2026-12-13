@@ -124,3 +124,11 @@ E02 本机 Mock 和真实本机 UDP 集成均已执行；完整系统验收尚�
 - 涉及状态上报最终频率：NET-001 的频率验收部分。
 
 被阻塞用例的解除条件记录在 `docs/protocol-issues.md` 和 `traceability-matrix.md`。
+
+## v1.1.0 用例索引
+
+- `ppi_projection`：固定高差、正上/下、359.99°→0.01°、非法数值、水平拾取与原值保留。
+- `history_csv`：BOM、引号、多行、时区、缺列、拒收、单位校验、时间溢出和模拟导出复现。
+- `history_replay`：本地/地理/极坐标，日期线，片段与重复，按时间索引，取消，统计导出公式安全和滤波重置。
+- `history_workspace`：真实工作台导航、模拟与 NGSIM 正式入口、确认、定位、播放/暂停/倍速/结束、点选/筛选、切换、取消和销毁工作线程。
+- `history_benchmark_10000`、`history_benchmark_50000`、`history_benchmark_100000`：正式 Qt 页面大文件导入、首帧、帧率、取消和索引一致性。

@@ -8,6 +8,7 @@
 #include <QTimer>
 #include <QVector>
 #include <QWidget>
+#include <optional>
 
 class QPainter;
 
@@ -22,9 +23,11 @@ public:
 
     float maxRangeMeters() const { return maxRangeM_; }
 
-    // 极坐标（米 / 度，0 度 = 正北，顺时针）→ 控件坐标
+    // 水平极坐标（米 / 度，0 度 = 正北，顺时针）→ 控件坐标
     QPointF mapToScreen(float distanceM, float azimuthDeg) const;
-    // 控件坐标 → 极坐标；点在圆外时距离夹到量程上限
+    // 航迹投影，位置非法或超出当前水平量程时返回空值。
+    std::optional<QPointF> trackScreenPosition(const TrackItem &track) const;
+    // 控件坐标 → 水平极坐标；圆外返回 false。
     bool polarAt(const QPointF &widgetPos, float *distanceM, float *azimuthDeg) const;
 
     // S2 自测：在指定 (距离 m, 方位 deg) 画十字标记
