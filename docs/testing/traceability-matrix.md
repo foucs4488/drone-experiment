@@ -117,3 +117,7 @@
 | V11-04、05 | `history_workspace` 与 Windows 原生截图 |
 | V11-06 | `history_replay`、`history_experiment` 生成的固定种子结果 |
 | V11-07 | `history_replay`、三个规模基准、原生 Windows 与跨平台安装验证 |
+
+## 候选课程跟踪
+
+旧需求编号和旧执行状态用于历史追溯。V12-01、V12-02、V12-03 对应新增三个 CTest。全部课程条目、外部协议确认、人工项和安装门禁见 [当前课程矩阵](../course-completion/task-coverage-matrix.md)。

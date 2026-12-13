@@ -183,6 +183,12 @@ void RadarView::setSweepVisible(bool visible) {
     update();
 }
 
+void RadarView::setHighlightedTracks(const QSet<quint16> &ids) {
+    if (highlightedTracks_ == ids) return;
+    highlightedTracks_ = ids;
+    update();
+}
+
 void RadarView::setSelectedTrack(quint16 trackId) {
     if (selectedTrack_ == trackId) {
         return;
@@ -500,6 +506,13 @@ void RadarView::paintTracks(QPainter &painter) {
             const float start = 90.0f - span * 0.5f;
             painter.drawArc(arcRect, static_cast<int>(start * 16.0f),
                             static_cast<int>(span * 16.0f));
+        }
+
+        if (highlightedTracks_.contains(t.trackId)) {
+            painter.setPen(QPen(QColor(255, 196, 98), 1.6, Qt::DashLine));
+            painter.setBrush(Qt::NoBrush);
+            const qreal groupRadius = radius + 12.0;
+            painter.drawEllipse(pos, groupRadius, groupRadius);
         }
 
         // 选中高亮：白色双圈

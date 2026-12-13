@@ -53,8 +53,8 @@ int main(int argc, char **argv) {
     auto *pages = window.findChild<QStackedWidget *>("workspacePages");
     CHECK(history && simulation && pages);
     const auto controls = window.findChildren<QToolButton *>("workspaceNavigation");
-    CHECK(controls.size() == 5);
-    controls.last()->click();
+    CHECK(controls.size() == 6 && controls.at(4)->text() == QStringLiteral("历史数据"));
+    controls.at(4)->click();
     CHECK(pages->currentWidget() == history);
     const auto path = dir.filePath("simulation.csv");
     CHECK(simulation->findChild<QPushButton *>("exportSimulationHistory") != nullptr);
@@ -132,7 +132,7 @@ int main(int argc, char **argv) {
     CHECK(waitFor([&] { return timeline->value() > 0 && timeline->value() < timeline->maximum(); }));
     controls.first()->click();
     CHECK(clock->text().contains(QStringLiteral("播放中")) == false || !play->isVisible());
-    controls.last()->click();
+    controls.at(4)->click();
     CHECK(!window.hasReceivedStatus());
     history->findChild<QPushButton *>("historyClear")->click();
     CHECK(tracks->rowCount() == 0 && details->text().isEmpty());

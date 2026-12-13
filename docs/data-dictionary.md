@@ -46,7 +46,7 @@ RadarCommand为内部命令对象，含命令类型、参数、请求序号和�
 
 ## 算法结果
 ThreatAssessmentResult（A）：目标ID、评分、等级、排序、特征解释、算法版本、评估时间。
-GroupingResult（C）：分组ID、目标ID列表、约束检查、分配依据、算法版本、生成时间。
+ReviewGrouping（课程复核）：复核组编号、成员批号、核对项数、配置、评估时间、排除理由和约束状态。
 
 ### A2 离线演示内部字段（A）
 
@@ -80,7 +80,7 @@ GroupingResult（C）：分组ID、目标ID列表、约束检查、分配依据�
 
 - `drone::TargetTrack` / `drone::RadarStatus` 定义于 `src/models/`。C08 发布航迹时从场景补雷达位置及惯导标志。`TargetTrack::receivedAtMs` 是内部元数据。
 - `radar::ui::TrackItem` / `StatusItem` 由适配层转换 B 的字段。帧龄采用 `FrameMeta::receivedAtMs`。`receivedWallMs` 是 GUI 记录的墙钟，用于展示接收时刻。
-- 方位以正北为零、顺时针。协议允许 360°，C 内部使用 `[0,360)`。PPI 显示斜距，C 按水平距与探测范围比较。
+- 方位以正北为零、顺时针。协议允许 360°，C 内部使用 `[0,360)`。协议 distance 是斜距；PPI 绘制、环距、尾迹和拾取依据水平投影。C 按水平距与探测范围比较。
 - A2 的合成样本编号、来源枚举和虚拟时间是独立课堂实验契约，不是协议航迹字段的直接映射。
 
 ## 本机命令结果
@@ -114,3 +114,17 @@ GroupingResult（C）：分组ID、目标ID列表、约束检查、分配依据�
 | 实时水平距离 | `distance * cos(elevation)`，俯仰 ±90° 的水平距离为 0；原始斜距、方位、俯仰值保留 |
 
 NGSIM 的 0.3048 精确换算适用于英尺、ft/s 和 ft/s² 的空间单位。界面标示来源为公开车辆历史轨迹（视频提取）。
+
+## 候选课程观测复核字段
+
+| 字段 | 类型与单位 | 来源和有效性 |
+| --- | --- | --- |
+| SimulatedReviewFrame.tracks | vector of TargetTrack | 工作台进程内场景与生命周期，trackId 保留 uint16 |
+| elapsedMs / evaluatedAtMs | int64，ms | 场景时间与虚拟单调时钟，时钟起点 1 |
+| expiredIds | uint16 集合语义 | 生命周期进入过期至恢复或移除 |
+| ObservationReview.rank / ageMs | 可空整型，ms | 名次仅合法条目有值；年龄要求同域有效时刻 |
+| status | 枚举 | 可复核、过期、时间无效、字段无效或重复 |
+| lowQuality / missingFrames / extrapolated | bool | 质量小于 50、连续丢失大于零、外推点 |
+| reviewItems | 整数 1–4 | 基础核对一项及以上三项标志之和 |
+| ReviewGrouping | 配置、组、排除列表、错误枚举 | 与同一帧评估时间关联，空组保留 |
+| RadarView.highlightedTracks | Qt 集合，uint16 | 本页选中复核组的视图高亮，不写回数据 |

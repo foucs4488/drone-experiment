@@ -41,6 +41,10 @@ int main() {
     auto trackingFrame=decodeFrame(tracking); CHECK(trackingFrame);
     auto trackingValue=parseTrackCommand(*trackingFrame); CHECK(trackingValue && trackingValue->targetNumber==0x12345678 && trackingValue->distance==2.0f);
     request.action=2; CHECK(makeTrackCommand(request,9,&error).isEmpty());
+    const auto ackVector = QByteArray::fromHex(
+        "4852474b35007017000000000000000000f00000000000000000004200000000"
+        "041001000000000000000000000000000000000000");
+    CHECK(makeAck(0x1004, 0x42, 1) == ackVector);
     for (int value : {-1,0,1}) {
         auto b=makeAck(0x1004,0x42,qint8(value)); auto frame=decodeFrame(b); CHECK(frame);
         auto ack=parseAck(*frame); CHECK(ack && ack->result==value && ack->commandId==0x1004 && ack->sequence==0x42);
@@ -49,6 +53,14 @@ int main() {
     FrameHeader h; h.sequence=5;
     TrackData track; track.trackId=0x1234; track.longitude=1.0; track.distance=2.0f; track.quality=88;
     auto trackBytes=encodeTrack(track,h,&error); CHECK(trackBytes.size()==142);
+    // Independent fixed vectors transcribed from the documented offsets.
+    const auto trackVector = QByteArray::fromHex(
+        "4852474b8e007017000000000000000001300000000000000000000500000000"
+        "0000000000000000000000000000000000000000003412000000000000f03f00"
+        "0000000000000000000000000000400000000000000000000000000000000000"
+        "0000000000000000000000005800000000000000000000000000000000000000"
+        "0000000000000000000000000000");
+    CHECK(trackBytes == trackVector);
     CHECK(trackBytes.mid(53,2).toHex()=="3412");
     CHECK(trackBytes.mid(55,8).toHex()=="000000000000f03f");
     auto trackFrame=decodeFrame(trackBytes); CHECK(trackFrame);
@@ -63,6 +75,15 @@ int main() {
     trackFrame->payload[trackFrame->payload.size()-1]=1; CHECK(!parseTrack(*trackFrame));
     StatusData status; status.state=0x14; status.range=1000; status.longitude=-1.0; status.frequency=15.75f; status.silentEnd=36000;
     auto statusBytes=encodeStatus(status,h,&error); CHECK(statusBytes.size()==200);
+    const auto statusVector = QByteArray::fromHex(
+        "4852474bc8007017000000000000000002300000000000000000000500000000"
+        "000000001400e80300000000000000000000f0bf000000000000000000000000"
+        "0000000000000000000000000000000000000000000000000000000000000000"
+        "0000000000000000000000000000000000000000000000000000000000000000"
+        "00000000000000000000007c4100000000000000000000000000000000000000"
+        "000000000000000000000000000000000000000000000000a08c000000000000"
+        "0000000000000000");
+    CHECK(statusBytes == statusVector);
     CHECK(statusBytes.mid(38,2).toHex()=="e803");
     auto statusFrame=decodeFrame(statusBytes); CHECK(statusFrame);
     auto parsedStatus=parseStatus(*statusFrame); CHECK(parsedStatus && parsedStatus->state==0x14 && parsedStatus->range==1000 && parsedStatus->longitude==-1.0 && parsedStatus->frequency==15.75f && parsedStatus->silentEnd==36000);

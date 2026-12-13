@@ -1,64 +1,48 @@
-# 最终验收报告
+# v1.2.0 候选软件验收
 
-日期为 2026-12-02。**本机雷达监测与配置候选可以构建并演示。课程高级任务和团队最终验收仍未完成。**
+[2026-12-02 原始历史报告](2026-12-02-FINAL_ACCEPTANCE_REPORT.md) · [逐项课程矩阵](../course-completion/task-coverage-matrix.md) · [人工待办](../course-completion/manual-checklist.md)
 
-## 本周完成事项
+## 基线
 
-| 成员 | 已进入候选的实际成果 | 验收结论 |
+本次以远端 main `920d78ca8a07a391b94286b597359bd0583177b0` 开工。原目录的本地删除、替换文件、任务说明和图片保留，开发进入独立工作树 `build/course-v12` 与短期分支 `codex/course-completion-v1.2.0`。本地原始 DOCX 未在仓库检索中发现，嵌入图示未核验。
+
+Windows x64 使用 MSVC 19.41.34123.0、Windows SDK 10.0.22621.0、Qt 6.12.0、CMake 4.4.5、Ninja 1.13.2。原有 60 项 CTest 连续四轮通过，历史 A2 三份产物匹配、10/50 Hz 回环及六档 PPI 原生检查通过。
+
+- 命令为 `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_week1.ps1 -Module All -CleanBuild`。
+- 本机基线原始目录为 `build/week1-verification/runs/20261213-202923-All-174827ec/`。
+
+## 候选实现
+
+- 进程内场景直接向新的观测质量复核传入 `TargetTrack`，加上确定性核对规则和容量受限的复核分组。正式 Qt 页具备场景、播放、筛选、解释、组配置、选择与错误反馈。
+- 保留协议核心与 v1.1.0 功能，包括本机 UDP 链路、PPI、稀疏与大文件历史回放。协议审查扩展关键固定测试向量。
+- C‑05 至 C‑07 以 PARTIAL 记录。本次增量处理仿真观测质量，A2 历史离线实验独立复现。正式 v1.2.0 发布门禁保持阻塞。
+
+## 执行说明
+
+现有协议问题继续按 P‑01 至 P‑14 追踪。真实设备、教师协议判断和课程现场记录有各自的证据要求。候选构建与安装结果以本报告后续实测记录以及证据包为准。
+
+## 固定候选实测
+
+候选代码提交 8530355cc9aa2296ab9c5e8273dfe33cb7fdf827。工作台、协议、安装配置和测试均从该提交构建。后续验收文档提交只登记证据。集成状态见 [PR #43](https://github.com/foucs4488/drone-experiment/pull/43)。
+
+| 平台 | 构建与自动化 | 安装运行 |
 | --- | --- | --- |
-| A | 保留固定合成样本 A2、两轮历史 CSV、环境与实验复现脚本。 | 离线验证通过，实时威胁优先级未交付。 |
-| B | 显式编解码、回环 UDP、信号与 worker、命令匹配、超时重发、待机与搜索共享接口。 | 本机链路通过，协议互通仍有待确认项。 |
-| C | WGS84/ENU、固定种子、直线/交叉/进出范围、生命周期、状态机、发布器与应答。 | 正式仿真入口通过，打击分组未进入候选。 |
-| D | 实时 PPI、扫描线和尾迹、列表和详情、双向选择、状态/异常展示、断流渐隐。 | 自动交互、原生启动及用户截图可核对。打击交互未交付。 |
-| E | 命令窗与历史、ACK 与重发反馈、端口选项、需求追踪和测试过程资料。 | 待机和搜索通过。需全组归档现场演示、个人材料及表决。 |
+| Windows x64 | MSVC 2022、Qt 6.12.0，干净构建，四轮均 63/63 | NSIS 1.2.0，安装登记、123.60 秒闭环、重启、卸载均通过。独立运行 Windows 原生仿真复核界面测试并保存窗口图。 |
+| Ubuntu 24.04 x64 | 原生 CI 63/63 | DEB 实际安装和双进程冒烟，状态接收为 1。[Linux 作业](https://github.com/foucs4488/drone-experiment/actions/runs/49117910623/job/151092320090) |
+| macOS Apple Silicon | 原生 CI 63/63 | DMG 实际挂载和双进程冒烟，状态接收为 1。包采用 ad-hoc 签名，未经过 Apple 公证。[macOS 作业](https://github.com/foucs4488/drone-experiment/actions/runs/49117910623/job/151092320406) |
 
-整合从 `a3d1ca9` 开始，先接 C 的模型与 UDP，再纳入 C 应答、D 窗口和 E 配置。期间 `develop` 新合并 #28、#35、#38、#21，均已纳入候选或通过同内容祖先保留。#33 随 #28 引入，#32 随 #21 引入。#35 的重复发布器没有重复编译，保留其 fixture、重发模式及回归。A 的 #31/#36 和 B 的 #34 独立成果进入候选。#29 纳入仿真模型说明。新出现的 C `E03-fixture-logging` 分支保留在远端，其中发布 demo 与正式 RadarSimulator 的功能重叠，Windows 专用日志实现在成员分支留存。详见 [仓库审查](01-repository-audit.md)。
+| 候选安装包 | 字节 | SHA‑256 |
+| --- | ---: | --- |
+| OUC-Radar-Workbench-1.2.0-linux-x64.deb | 22,631,030 | d7639438dde15842d5ef6b64ee78383f623d71b9cc5017f36787e5a8b4ed7f22 |
+| OUC-Radar-Workbench-1.2.0-macos-arm64.dmg | 26,724,818 | 5b9d402ec5e5efeea722338c2b7e7a7c2a8427c971cb0622cc7fe41e91ca9e47 |
+| OUC-Radar-Workbench-1.2.0-windows-x64-setup.exe | 20,256,506 | 7fa5f90492e4d3ede754fc377f1e5aa15263a25d3195d11f556596e55ce34cfb |
 
-## 接口和架构变化
+Windows 复验使用上文完整 verify_week1.ps1 命令。原生日志和截图来自同一次固定代码构建。安装包使用 package_windows.ps1 生成，再以 verify_windows_install.ps1 -SoakSeconds 120 验证。A2 三份历史结果复产一致。候选实际证据目录为 build/week1-verification/runs/20261213-215229-All-82084e07/。
 
-- C08 发布器复用原协议，C 的运动、场景、生命周期和状态机加入根 CMake 与 CTest。两个正式应用从根目录构建。
-- 指挥中心的显示和配置共用 worker。GUI 用同一份快照刷新 PPI、列表及详情，接收帧龄使用单调时钟。端口、接收时间和设备时间各有明确用途。
-- 待机与搜索复用异步客户端、命令关联和回执。ACK 0 等待终态，1 成功，-1 失败。未知码不改变状态。延时应答使用定时器，停止服务时取消。
-- D 在无后续报文和扫描线时仍渐隐，移除航迹时清理尾迹与选择。用户补交的原生窗口截图可见 8 条航迹和搜索状态。修复前的底部刻度重叠与修复后的留白画面均保存在本机交付截图目录。
+首次候选全量运行中，local_system 与 workspace 各有一项断言失败，原因是新增第二套 PPI 后测试的通用控件查找返回了复核页。按实时控件标识复验保留原断言，修复后相关开发回归 7/7，固定候选四轮全量均通过。包内保留原失败日志、通过轮次和原生截图。
 
-字段与生命周期详见 [数据字典](../data-dictionary.md)、[协议映射](../protocol/protocol-mapping.md) 和 [接口审查](02-interface-review.md)。
+## 交付状态
 
-## Windows 验收
+候选安装包、SHA256SUMS.txt、源码 ZIP 和独立验证证据 ZIP 放在候选工作树 build/course-delivery/。源代码归档含当前验收文档，安装包的编译输入对应上表所列固定候选。
 
-MSVC 19.41.34123.0 x64，Windows SDK 10.0.22621.0，Qt 6.12.0，CMake 4.4.5，Ninja 1.13.2，Release / C++17。
-
-| 范围 | 实际证据 | 结论 |
-| --- | --- | --- |
-| 独立干净检出构建 | `f27f7d0b2ebde3ca813eb2b1e66f950d923d50b3`。从新 CMake 缓存配置和编译两个应用，52 项 CTest 连续四轮通过。 | PASS |
-| 合入 #21 与修复 PPI 留白后的回归 | `20261202-171529-All-0acfffb1`。重新编译显示模块和应用，52 项 CTest 连续四轮通过。 | PASS |
-| 双端主流程 | `local_system` 启动真实仿真子进程。检查多个运动航迹、列表/详情/地图选择、待机后 ACK 0 和 1、搜索恢复、停止仿真、状态超时、航迹过期。 | PASS |
-| 异常与重复启动 | `local_system`、`config_udp_*`、`network_integration`、`ui_adapter_signals`。无应答三次重发，错误命令与 ACK 隔离，测试快关窗和同端口重建。 | PASS |
-| Windows 正式程序 | 两个正式 exe 使用 Qt `windows` 平台收包、退出及同端口重启四次。四次 `STATUS_RECEIVED 1`，双方退出码为 0。首次窗口运行 6.281 秒。 | PASS |
-| 持续运行 | Qt `offscreen` 双进程运行 90.188 秒后记录 `STATUS_RECEIVED 1`，双方退出码为 0。Windows 原生长跑驱动曾中止，保留原日志。 | PASS（离屏长跑）；原生长跑 PARTIAL |
-| A2 实验与环境 | A 脚本 `All` 通过。A2 的 scores、summary 和 comparison 重复生成并与历史内容一致。验收工具自检的 19 条检查通过。 | PASS |
-| 现场与课程过程 | 老师/助教确认、队员现场操作、展示时长、贡献比例及会议原始记录。 | MANUAL_PENDING |
-
-构建和回归入口为 `scripts/verify_week1.ps1 -Module All`。干净检出的原始记录在验收工作树的 `build/week1-verification/runs/20261202-170757-All-a1bcd843/`，各轮日志为 `ctest-round-*.log`。留白修复后记录位于整合工作树同目录下的 `20261202-171529-All-0acfffb1/`。原生双进程与离屏计时摘要分别保存在本机 `build/final-native-short-20261202/` 和 `build/final-offscreen-soak-20261202/`。
-
-首轮整合在 `20261202-163521-All-86bac2ea` 的第二轮复跑出现 40 ms UDP 测试失败。调整测试时间窗口后复跑四轮均通过。旧重启用例在独立检出的 `20261202-165417-All-921fcc0a` 中有一次未及时收到状态，补充端口就绪与 `READY` 检查后，第二次干净检出的四轮全通过。缺陷、修正和回归见 [缺陷台账](../testing/defect-log.md) 与 [回归记录](../testing/regression-log.md)。
-
-## 演示与交付
-
-在仓库根按 [README](../../README.md) 配置 `build/release`，并在两个已激活 Conda 环境的终端分别运行：
-
-```powershell
-.\build\release\RadarSimulator.exe --scene crossing --seed 42 --targets 8
-.\build\release\CommandCenter.exe
-```
-
-仿真端打印 `READY`，指挥中心进入搜索并更新 PPI 与列表。从列表和地图各点选一次，再切换「仿真配置」提交待机、搜索，观察顶部状态及历史中的 ACK。重启仿真时用 `--ack silent` 可复现超时。关闭仿真后观察状态中断、航迹移除，再关闭指挥中心并使用同一端口重启。多场景、ACK 异常注入和延时应答已实现并受适用测试覆盖。倍速、暂停、回放、预设和导出留待后续。
-
-README 写明工具链、构建输出、实际两端入口、参数、操作顺序及排错。项目总结合并职责、过程和证据入口。演示 PPT 在本机单独交付，包含讲者备注和用户提供的实景截图。静态渲染和独立版面审阅完成，现场放映与讲解待团队验收。截图和 PPT 未进入仓库构建树。
-
-## 交付结论与风险
-
-- 老师的基本软件流程在本机候选通过。课程整体仍有团队会议、分工比例表决、独立 PR 审查与现场演示未关闭。五人组至少需要真实的四票通过，未记录最终贡献比例。
-- 高级任务未全部实现。保留 A2 离线实验，实时打击优先级、打击分组与交互未进入候选。
-- 跟踪批号位宽、通用校验和、状态频率与部分配置反馈仍需确认。部署验收只覆盖本机合成数据。协议原始 DOCX 嵌入图在工作区未取得。
-- 可以从干净检出构建，可以演示本机监测与待机/搜索配置全流程。全课程任务的现场验收尚未完成。
-- `develop` 最后复核 SHA 为 `6def798f32ddd5e03511cbb98bb78e0ccac66acc`。整合候选目标为 `feature/integration/final-delivery` 到 `develop` 的 PR。由独立审查通过后再合并，并在实际合并 SHA 复跑。本轮未改 `main`，未删除成员分支。
+课程 1–4 和需求变更的软件范围有通过证据。C‑05、C‑06、C‑07 仍为 PARTIAL，工作台提供合成观测质量核对与复核工作量交互。作战目标排序和打击分配的课程门禁保持 BLOCKED。v1.2.0 保持候选状态，最新正式安装版为 v1.1.0。外部协议确认和人工事项见课程矩阵。

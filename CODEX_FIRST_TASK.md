@@ -1,5 +1,7 @@
 # Codex 首轮执行指令
 
+> 历史首轮指令，保留为前期实施记录。当前规范见 [AGENTS.md](AGENTS.md) 与 [课程追踪矩阵](docs/course-completion/task-coverage-matrix.md)。
+
 > 历史首轮入口。v1.1.0 已采用负责人提供的 `CODEX_IMPLEMENTATION_TASK.md` 单负责人连续实施流程。当前执行和证据入口见 [v1.1.0 实施计划](docs/implementation/v1.1.0-plan.md)。
 
 在读完资料并检查仓库前，不得开始业务编码。

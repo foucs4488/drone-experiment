@@ -132,3 +132,9 @@ E02 本机 Mock 和真实本机 UDP 集成均已执行；完整系统验收尚�
 - `history_replay`：本地/地理/极坐标，日期线，片段与重复，按时间索引，取消，统计导出公式安全和滤波重置。
 - `history_workspace`：真实工作台导航、模拟与 NGSIM 正式入口、确认、定位、播放/暂停/倍速/结束、点选/筛选、切换、取消和销毁工作线程。
 - `history_benchmark_10000`、`history_benchmark_50000`、`history_benchmark_100000`：正式 Qt 页面大文件导入、首帧、帧率、取消和索引一致性。
+
+## 候选新增用例
+
+- course_simulation_review 覆盖有效零值、非有限值、时间边界、同分、重复、过期、固定种子和生命周期。
+- course_review_grouping 覆盖空、单条、容量恰满与不足、非法配置、唯一性、失效隔离及输入换序。
+- course_review_workspace 覆盖正式导航、生成、选择联动、容量不足、更新后分组失效、播放、关闭和无外发 UDP。

@@ -1,4 +1,5 @@
 #include "command_center_window.h"
+#include "course_review_page.h"
 #include "history_page.h"
 
 #include "simulation_panel.h"
@@ -127,7 +128,7 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     auto *navigationGroup = new QButtonGroup(navigation);
     const QStringList pageNames{QStringLiteral("实时态势"), QStringLiteral("仿真配置"),
                                 QStringLiteral("航迹复核"), QStringLiteral("运行监控"),
-                                QStringLiteral("历史数据")};
+                                QStringLiteral("历史数据"), QStringLiteral("仿真复核")};
     for (int page = 0; page < pageNames.size(); ++page) {
         auto *entry = new QToolButton(navigation);
         entry->setObjectName(QStringLiteral("workspaceNavigation"));
@@ -163,6 +164,7 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     qobject_cast<QVBoxLayout *>(radar->layout())->addWidget(openSetup_, 0, Qt::AlignLeft);
     connect(openSetup_, &QPushButton::clicked, pages, [pages] { pages->setCurrentIndex(1); });
     view_ = new ui::RadarView(radar);
+    view_->setObjectName(QStringLiteral("liveRadar"));
     view_->setAccessibleName(QStringLiteral("实时雷达态势"));
     radar->layout()->addWidget(view_);
     auto *sidebar = new QSplitter(Qt::Vertical, splitter);
@@ -281,12 +283,20 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     topLayout->addWidget(offlineStatus);
     auto *history = new ui::HistoryPage(pages);
     pages->addWidget(history);
-    connect(pages, &QStackedWidget::currentChanged, history, [this, pages, history, offlineStatus](int) {
-        const bool offline = pages->currentWidget() == history;
-        linkLabel_->setVisible(!offline);
-        radarLabel_->setVisible(!offline);
-        offlineStatus->setVisible(offline);
-        if (!offline) history->suspendPlayback();
+    auto *courseReview = new CourseReviewPage(pages);
+    pages->addWidget(courseReview);
+    connect(pages, &QStackedWidget::currentChanged, pages,
+            [this, pages, history, courseReview, offlineStatus](int) {
+        const bool historyMode = pages->currentWidget() == history;
+        const bool reviewMode = pages->currentWidget() == courseReview;
+        const bool localMode = historyMode || reviewMode;
+        linkLabel_->setVisible(!localMode);
+        radarLabel_->setVisible(!localMode);
+        offlineStatus->setVisible(localMode);
+        offlineStatus->setText(historyMode ? QStringLiteral("离线历史回放 · 本地数据")
+                                           : QStringLiteral("仿真复核 · 进程内合成数据"));
+        if (!historyMode) history->suspendPlayback();
+        if (!reviewMode) courseReview->pause();
     });
     setCentralWidget(root);
 
