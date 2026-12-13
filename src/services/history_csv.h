@@ -4,22 +4,33 @@
 #include <QStringList>
 #include <QVector>
 #include <array>
+#include <atomic>
+#include <memory>
 
 namespace radar::history {
 
-enum Column { Time, Id, Latitude, Longitude, Altitude, Speed, ColumnCount };
+enum Column { Time, Id, Latitude, Longitude, Altitude, Speed, Elevation, Heading, Location, Category, ColumnCount };
 enum class AltitudeUnit { Meters, Feet };
-enum class SpeedUnit { MetersPerSecond, KilometersPerHour, Knots };
+enum class SpeedUnit { MetersPerSecond, KilometersPerHour, Knots, FeetPerSecond };
 
 constexpr qsizetype kMaxHistoryRows = 500000;
 constexpr qint64 kMaxHistoryBytes = 64 * 1024 * 1024;
 constexpr qsizetype kMaxImportIssues = 50;
 
 struct Mapping {
-    std::array<int, ColumnCount> columns{{-1, -1, -1, -1, -1, -1}};
+    std::array<int, ColumnCount> columns{{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1}};
+    Coordinates coordinates = Coordinates::Geographic;
+    AltitudeUnit distance = AltitudeUnit::Meters;
+    std::optional<QPointF> origin; // local X/Y in input units or longitude/latitude
+    bool ngsim = false;
     TimeFormat time = TimeFormat::UnixMilliseconds;
     AltitudeUnit altitude = AltitudeUnit::Meters;
     SpeedUnit speed = SpeedUnit::MetersPerSecond;
+};
+
+struct ImportControl {
+    std::atomic_bool canceled{false};
+    std::atomic_int progress{0};
 };
 
 struct CsvPreview {
@@ -38,15 +49,25 @@ struct ImportResult {
     QVector<ImportIssue> issues;
     QString error; // 一旦非空，文件级校验失败，不能应用。
     TimeFormat time = TimeFormat::UnixMilliseconds;
+    Mapping mapping;
+    QString datasetId;
+    QString name;
+    QPointF origin;
+    qsizetype total = 0;
+    qsizetype trajectories = 0;
+    qsizetype assumedElevation = 0;
     qsizetype rejected = 0;
+    qint64 parseMs = 0;
+    qint64 normalizeMs = 0;
     qsizetype duplicates = 0;
     qsizetype missingAltitude = 0;
     qsizetype missingSpeed = 0;
     qsizetype reordered = 0; // 时间比此前有效行的最大时间更早的行数。
 };
 
-CsvPreview previewCsv(const QString &path);
+CsvPreview previewCsv(const QString &path, ImportControl *control = nullptr);
 Mapping suggestMapping(const QStringList &header);
-ImportResult importCsv(const QString &path, const QStringList &expectedHeader, const Mapping &mapping);
+ImportResult importCsv(const QString &path, const QStringList &expectedHeader, const Mapping &mapping,
+                       ImportControl *control = nullptr);
 
 } // namespace radar::history

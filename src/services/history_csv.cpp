@@ -1,6 +1,11 @@
 #include "services/history_csv.h"
 
+#include "simulation/coordinates.h"
 #include <QDateTime>
+#include <QElapsedTimer>
+#include <QFileInfo>
+#include <QUuid>
+#include <new>
 #include <QFile>
 #include <QHash>
 #include <QRegularExpression>
@@ -19,7 +24,7 @@ constexpr qsizetype kMaxColumns = 128;
 
 class CsvReader {
 public:
-    explicit CsvReader(const QString &path) {
+    explicit CsvReader(const QString &path, ImportControl *control) : control_(control) {
         QFile file(path);
         if (!file.open(QIODevice::ReadOnly)) {
             error = QStringLiteral("无法打开文件。%1").arg(file.errorString());
@@ -29,7 +34,14 @@ public:
             error = QStringLiteral("CSV 超过 64 MiB。");
             return;
         }
-        const QByteArray bytes = file.read(kMaxHistoryBytes + 1);
+        QByteArray bytes;
+        while (!file.atEnd() && bytes.size() <= kMaxHistoryBytes && !canceled()) {
+            const auto chunk = file.read(256 * 1024);
+            if (chunk.isEmpty()) break;
+            bytes += chunk;
+            if (control_) control_->progress = int(15 * bytes.size() / std::max<qint64>(1, file.size()));
+        }
+        if (canceled()) return;
         if (file.error() != QFileDevice::NoError || bytes.size() > kMaxHistoryBytes) {
             error = QStringLiteral("无法完整读取 CSV，或文件超过 64 MiB。");
             return;
@@ -43,7 +55,8 @@ public:
 
     bool next(QStringList &fields) {
         fields.clear();
-        while (error.isEmpty() && cursor_ < text_.size()) {
+        while (error.isEmpty() && cursor_ < text_.size() && !canceled()) {
+            if (control_) control_->progress = 15 + int(65 * cursor_ / text_.size());
             const QChar first = text_.at(cursor_);
             if (first == u'\r' || first == u'\n') {
                 newline();
@@ -53,6 +66,12 @@ public:
             return readRow(fields);
         }
         return false;
+    }
+
+    bool canceled() {
+        if (!control_ || !control_->canceled) return false;
+        error = QStringLiteral("已取消导入。");
+        return true;
     }
 
     QString error;
@@ -82,6 +101,7 @@ private:
                 ++cursor_;
                 bool closed = false;
                 while (cursor_ < text_.size()) {
+                    if (field.size() >= 65536) return badRow();
                     const QChar ch = text_.at(cursor_);
                     if (ch == u'"') {
                         ++cursor_;
@@ -114,6 +134,7 @@ private:
                     }
                     ++cursor_;
                 }
+                if (cursor_ - start > 65536) return badRow();
                 field = text_.mid(start, cursor_ - start);
             }
             fields.append(std::move(field));
@@ -132,16 +153,23 @@ private:
         }
     }
 
+    ImportControl *control_;
     QString text_;
     qsizetype cursor_ = 0;
     qsizetype line_ = 1;
 };
 
 bool validMapping(const Mapping &mapping, qsizetype columnCount) {
+    if (mapping.origin && (mapping.coordinates == Coordinates::Polar ||
+        !std::isfinite(mapping.origin->x()) || !std::isfinite(mapping.origin->y()) ||
+        (mapping.coordinates == Coordinates::Geographic &&
+         (std::abs(mapping.origin->x()) > 180 || std::abs(mapping.origin->y()) > 90)) ||
+        (mapping.coordinates == Coordinates::Local &&
+         (std::abs(mapping.origin->x()) > 1e9 || std::abs(mapping.origin->y()) > 1e9)))) return false;
     QSet<int> selected;
     for (int field = 0; field < ColumnCount; ++field) {
         const int column = mapping.columns[field];
-        if (field >= Altitude && column == -1) {
+        if (field >= Altitude && column == -1 && !(mapping.ngsim && field == Location)) {
             continue;
         }
         if (column < 0 || column >= columnCount || selected.contains(column)) {
@@ -213,18 +241,42 @@ QString validate(const QStringList &fields, const Mapping &mapping, Record &row)
         })) {
         return QStringLiteral("编号为空、含控制字符或超过 256 字符。");
     }
-    const auto latitude = number(field(Latitude));
-    const auto longitude = number(field(Longitude));
-    if (!latitude || !longitude || std::abs(*latitude) > 90 || std::abs(*longitude) > 180) {
-        return QStringLiteral("经纬度缺失或超出十进制度范围。");
+    const auto first = number(field(Latitude));
+    const auto second = number(field(Longitude));
+    if (!first || !second || std::abs(*first) > 1e9 || std::abs(*second) > 1e9)
+        return QStringLiteral("位置缺失、非有限或超出支持范围。");
+    row.rawFirst = *first;
+    row.rawSecond = *second;
+    if (mapping.coordinates == Coordinates::Geographic) {
+        if (std::abs(*first) > 90 || std::abs(*second) > 180)
+            return QStringLiteral("经纬度超出十进制度范围。");
+        row.latitudeDeg = *first;
+        row.longitudeDeg = *second;
+    } else if (mapping.coordinates == Coordinates::Polar) {
+        if (*first < 0 || *second < 0 || *second > 360)
+            return QStringLiteral("斜距必须非负，方位角须在 [0°, 360°]。");
+        if (!field(Elevation).isEmpty()) {
+            row.rawElevationDeg = number(field(Elevation));
+            if (!row.rawElevationDeg || std::abs(*row.rawElevationDeg) > 90)
+                return QStringLiteral("俯仰角须在 [-90°, 90°]。");
+        }
     }
-    row.latitudeDeg = *latitude;
-    row.longitudeDeg = *longitude;
+    if (!field(Heading).isEmpty()) {
+        row.headingDeg = number(field(Heading));
+        if (!row.headingDeg || *row.headingDeg < 0 || *row.headingDeg > 360)
+            return QStringLiteral("航向角须在 [0°, 360°]。");
+    }
+    row.location = field(Location);
+    row.category = field(Category);
+    if (mapping.ngsim && (row.location.isEmpty() || row.location.size() > 80 || row.location.contains(u'/') ||
+                         !std::all_of(row.id.cbegin(), row.id.cend(), [](QChar c) { return c.isDigit(); })))
+        return QStringLiteral("NGSIM 需要有效路段和数字车辆编号。");
+    if (mapping.ngsim) row.id = row.location + u'/' + row.id;
     const auto altitude = field(Altitude);
     if (!altitude.isEmpty()) {
         const auto value = number(altitude);
         const double factor = mapping.altitude == AltitudeUnit::Feet ? 0.3048 : 1.0;
-        if (!value || !std::isfinite(*value * factor)) {
+        if (!value || std::abs(*value * factor) > 1e8) {
             return QStringLiteral("高度必须是有限数值。");
         }
         row.altitudeM = *value * factor;
@@ -232,8 +284,8 @@ QString validate(const QStringList &fields, const Mapping &mapping, Record &row)
     const auto speed = field(Speed);
     if (!speed.isEmpty()) {
         const auto value = number(speed);
-        const double factors[] = {1.0, 1.0 / 3.6, 1852.0 / 3600.0};
-        if (!value || *value < 0) {
+        const double factors[] = {1.0, 1.0 / 3.6, 1852.0 / 3600.0, 0.3048};
+        if (!value || *value < 0 || *value > 1e8) {
             return QStringLiteral("速度必须是有限的非负数值。");
         }
         row.speedMps = *value * factors[static_cast<int>(mapping.speed)];
@@ -249,8 +301,8 @@ void reject(ImportResult &result, qsizetype line, const QString &reason) {
 }
 } // namespace
 
-CsvPreview previewCsv(const QString &path) {
-    CsvReader reader(path);
+CsvPreview previewCsv(const QString &path, ImportControl *control) try {
+    CsvReader reader(path, control);
     CsvPreview preview;
     if (reader.next(preview.header)) {
         QStringList row;
@@ -263,20 +315,28 @@ CsvPreview previewCsv(const QString &path) {
     }
     preview.error = reader.error;
     if (preview.error.isEmpty() && preview.header.size() < 4) {
-        preview.error = QStringLiteral("表头至少应有时间、编号、纬度、经度四列。");
+        preview.error = QStringLiteral("表头至少应有时间、编号和两列位置。");
     }
+    return preview;
+} catch (const std::bad_alloc &) {
+    CsvPreview preview;
+    preview.error = QStringLiteral("内存不足，无法预览该文件。");
     return preview;
 }
 
 Mapping suggestMapping(const QStringList &header) {
     const std::array<QStringList, ColumnCount> names{{
-        {QStringLiteral("time_ms"), QStringLiteral("elapsed_ms"), QStringLiteral("timestamp")},
-        {QStringLiteral("id"), QStringLiteral("track_id")},
-        {QStringLiteral("latitude_deg"), QStringLiteral("latitude"), QStringLiteral("lat")},
-        {QStringLiteral("longitude_deg"), QStringLiteral("longitude"), QStringLiteral("lon")},
+        {QStringLiteral("time_ms"), QStringLiteral("elapsed_ms"), QStringLiteral("timestamp"), QStringLiteral("global_time")},
+        {QStringLiteral("id"), QStringLiteral("track_id"), QStringLiteral("vehicle_id")},
+        {QStringLiteral("latitude_deg"), QStringLiteral("latitude"), QStringLiteral("lat"), QStringLiteral("x"), QStringLiteral("x_m"), QStringLiteral("local_x"), QStringLiteral("slant_range"), QStringLiteral("slant_range_m")},
+        {QStringLiteral("longitude_deg"), QStringLiteral("longitude"), QStringLiteral("lon"), QStringLiteral("y"), QStringLiteral("y_m"), QStringLiteral("local_y"), QStringLiteral("azimuth"), QStringLiteral("azimuth_deg")},
         {QStringLiteral("altitude_m"), QStringLiteral("altitude_ft"), QStringLiteral("altitude")},
         {QStringLiteral("speed_mps"), QStringLiteral("speed_kmh"), QStringLiteral("speed_knots"),
-         QStringLiteral("speed")}
+         QStringLiteral("speed"), QStringLiteral("v_vel"), QStringLiteral("speed_fps")},
+        {QStringLiteral("elevation"), QStringLiteral("elevation_deg")},
+        {QStringLiteral("heading"), QStringLiteral("heading_deg")},
+        {QStringLiteral("location")},
+        {QStringLiteral("v_class"), QStringLiteral("category")}
     }};
     Mapping result;
     for (int field = 0; field < ColumnCount; ++field) {
@@ -291,6 +351,16 @@ Mapping suggestMapping(const QStringList &header) {
         const int i = result.columns[column];
         return i < 0 ? QString() : header.at(i).trimmed().toLower();
     };
+    if (name(Latitude).startsWith(QStringLiteral("slant_range"))) {
+        result.coordinates = Coordinates::Polar;
+    } else if (name(Latitude) == QStringLiteral("x") || name(Latitude) == QStringLiteral("x_m") ||
+               name(Latitude) == QStringLiteral("local_x")) {
+        result.coordinates = Coordinates::Local;
+    }
+    result.ngsim = name(Id) == QStringLiteral("vehicle_id") && name(Time) == QStringLiteral("global_time") &&
+                   name(Latitude) == QStringLiteral("local_x") && name(Longitude) == QStringLiteral("local_y") &&
+                   name(Location) == QStringLiteral("location");
+    if (result.ngsim) result.distance = AltitudeUnit::Feet;
     if (name(Time) == QStringLiteral("elapsed_ms")) {
         result.time = TimeFormat::ElapsedMilliseconds;
     }
@@ -305,13 +375,20 @@ Mapping suggestMapping(const QStringList &header) {
     } else if (name(Speed) == QStringLiteral("speed_knots")) {
         result.speed = SpeedUnit::Knots;
     }
+    if (name(Speed) == QStringLiteral("v_vel") || name(Speed) == QStringLiteral("speed_fps"))
+        result.speed = SpeedUnit::FeetPerSecond;
     return result;
 }
 
-ImportResult importCsv(const QString &path, const QStringList &expectedHeader, const Mapping &mapping) {
-    CsvReader reader(path);
+ImportResult importCsv(const QString &path, const QStringList &expectedHeader, const Mapping &mapping, ImportControl *control) try {
+    QElapsedTimer phase;
+    phase.start();
+    CsvReader reader(path, control);
     ImportResult result;
     result.time = mapping.time;
+    result.mapping = mapping;
+    result.datasetId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    result.name = QFileInfo(path).fileName();
     QStringList fields;
     if (!reader.next(fields) || fields != expectedHeader || !validMapping(mapping, fields.size())) {
         result.error = reader.error.isEmpty()
@@ -319,10 +396,9 @@ ImportResult importCsv(const QString &path, const QStringList &expectedHeader, c
             : reader.error;
         return result;
     }
-    qsizetype dataRows = 0;
     qint64 latest = kEarliestMs;
     while (reader.next(fields)) {
-        if (++dataRows > kMaxHistoryRows) {
+        if (++result.total > kMaxHistoryRows) {
             result.error = QStringLiteral("CSV 超过 500,000 条记录。");
             result.rows.clear();
             return result;
@@ -344,36 +420,90 @@ ImportResult importCsv(const QString &path, const QStringList &expectedHeader, c
         result.rows.clear();
         return result;
     }
+    result.parseMs = phase.restart();
+    if (control) control->progress = 81;
     std::sort(result.rows.begin(), result.rows.end(), [](const Record &a, const Record &b) {
         if (a.timeMs != b.timeMs) return a.timeMs < b.timeMs;
         if (a.id != b.id) return a.id < b.id;
         return a.sourceLine < b.sourceLine;
     });
-    QHash<QString, QString> identifiers;
+    struct TrackKey { QString key; qint64 last; int segment; };
+    QHash<QString, TrackKey> identifiers;
+    QSet<QString> trackKeys;
+    QPointF minimum(1e12, 1e12);
+    QPointF maximum(-1e12, -1e12);
     auto end = result.rows.begin();
     for (auto row = result.rows.begin(); row != result.rows.end(); ++row) {
-        if (end != result.rows.begin() && (end - 1)->timeMs == row->timeMs && (end - 1)->id == row->id) {
+        if (reader.canceled()) break;
+        auto known = identifiers.find(row->id);
+        if (known != identifiers.end() && known->last == row->timeMs) {
             ++result.duplicates;
             reject(result, row->sourceLine, QStringLiteral("相同时间和编号重复，保留文件中首条有效记录。"));
             continue;
         }
         result.missingAltitude += !row->altitudeM.has_value();
         result.missingSpeed += !row->speedMps.has_value();
-        // 多次采样共享编号的字符缓冲区。
-        const auto known = identifiers.constFind(row->id);
-        if (known == identifiers.cend()) {
-            identifiers.insert(row->id, row->id);
-        } else {
-            row->id = *known;
+        const QString rawKey = row->id;
+        if (known == identifiers.end()) {
+            known = identifiers.insert(rawKey, {mapping.ngsim ? rawKey + QStringLiteral("/1") : rawKey,
+                                                row->timeMs, 1});
+        } else if (mapping.ngsim && row->timeMs - known->last > 1000) {
+            known->key = rawKey + u'/' + QString::number(++known->segment);
         }
+        known->last = row->timeMs;
+        row->id = known->key;
+        trackKeys.insert(row->id);
+        result.assumedElevation += mapping.coordinates == Coordinates::Polar && !row->rawElevationDeg;
+        minimum.setX(std::min(minimum.x(), row->rawFirst));
+        minimum.setY(std::min(minimum.y(), row->rawSecond));
+        maximum.setX(std::max(maximum.x(), row->rawFirst));
+        maximum.setY(std::max(maximum.y(), row->rawSecond));
         if (end != row) {
             *end = std::move(*row);
         }
         ++end;
     }
     result.rows.erase(end, result.rows.end());
+    if (result.rows.isEmpty()) {
+        result.error = reader.canceled() ? reader.error : QStringLiteral("没有可导入记录。");
+        return result;
+    }
+    result.trajectories = trackKeys.size();
+    const auto &first = result.rows.first();
+    if (mapping.coordinates == Coordinates::Geographic) {
+        result.origin = mapping.origin.value_or(QPointF(first.longitudeDeg, first.latitudeDeg));
+    } else if (mapping.coordinates == Coordinates::Local) {
+        result.origin = mapping.origin.value_or((minimum + maximum) * 0.5);
+    }
+    const double factor = mapping.distance == AltitudeUnit::Feet ? 0.3048 : 1.0;
+    if (control) control->progress = 90;
+    for (auto &row : result.rows) {
+        if (reader.canceled()) break;
+        if (mapping.coordinates == Coordinates::Local) {
+            row.horizontal = (QPointF(row.rawFirst, row.rawSecond) - result.origin) * factor;
+        } else if (mapping.coordinates == Coordinates::Geographic) {
+            const auto p = drone::geodeticToEnu({result.origin.y(), result.origin.x(), 0},
+                                                  {row.latitudeDeg, row.longitudeDeg, row.altitudeM.value_or(0)});
+            row.horizontal = {p.eastM, p.northM};
+        } else {
+            const double elev = row.rawElevationDeg.value_or(0);
+            const auto p = drone::polarToEnu({row.rawFirst * factor, row.rawSecond, elev});
+            row.horizontal = std::abs(elev) == 90 ? QPointF() : QPointF(p.eastM, p.northM);
+        }
+    }
+    if (reader.canceled()) {
+        result.rows.clear();
+        result.error = reader.error;
+        return result;
+    }
     std::sort(result.issues.begin(), result.issues.end(),
               [](const ImportIssue &a, const ImportIssue &b) { return a.line < b.line; });
+    result.normalizeMs = phase.elapsed();
+    if (control) control->progress = 94;
+    return result;
+} catch (const std::bad_alloc &) {
+    ImportResult result;
+    result.error = QStringLiteral("内存不足，请缩小 CSV 后重试。");
     return result;
 }
 

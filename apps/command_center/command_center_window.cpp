@@ -275,7 +275,19 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
         monitor->layout()->addWidget(logPath);
     }
     pages->addWidget(monitor);
-    pages->addWidget(new ui::HistoryPage(pages));
+    auto *offlineStatus = new QLabel(QStringLiteral("离线历史回放 · 本地数据"), top);
+    offlineStatus->setObjectName(QStringLiteral("offlineWorkspaceStatus"));
+    offlineStatus->hide();
+    topLayout->addWidget(offlineStatus);
+    auto *history = new ui::HistoryPage(pages);
+    pages->addWidget(history);
+    connect(pages, &QStackedWidget::currentChanged, history, [this, pages, history, offlineStatus](int) {
+        const bool offline = pages->currentWidget() == history;
+        linkLabel_->setVisible(!offline);
+        radarLabel_->setVisible(!offline);
+        offlineStatus->setVisible(offline);
+        if (!offline) history->suspendPlayback();
+    });
     setCentralWidget(root);
 
     connect(view_, &ui::RadarView::trackClicked, this, [this](quint16 id) { showSelection(id); });

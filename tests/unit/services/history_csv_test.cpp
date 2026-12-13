@@ -50,7 +50,11 @@ int main() {
     CHECK(!importCsv(path, {"changed"}, mapping).error.isEmpty());
     CHECK(write(path, "foo,bar,y,x,s\n-1,ID,0,0,36\n253402300800,ID,4,8,1\n"));
     Mapping custom;
-    custom.columns = {{0, 1, 2, 3, -1, 4}};
+    custom.columns[Time] = 0;
+    custom.columns[Id] = 1;
+    custom.columns[Latitude] = 2;
+    custom.columns[Longitude] = 3;
+    custom.columns[Speed] = 4;
     custom.time = TimeFormat::UnixSeconds;
     custom.speed = SpeedUnit::KilometersPerHour;
     const auto seconds = importCsv(path, previewCsv(path).header, custom);

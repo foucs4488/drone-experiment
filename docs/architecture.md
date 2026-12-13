@@ -24,3 +24,21 @@ flowchart LR
 可执行入口使用 Qt 的原生主窗口。页面放在同一个工作区，由左侧导航切换。进程托管、场景首启和持久化由 `SimulationPanel` 与应用入口负责。航迹缓存依旧消费 `RadarDataAdapter`，质量复核和统计复用已解析字段。
 
 由界面启动的子进程通过每次启动独有的本机控制管道绑定生命周期。关闭管道让子进程正常退出，1.5 秒后仍未退出才终止本次启动的进程。外部启动的仿真继续通过本机 UDP 接入。
+
+## v1.1.0 数据流
+
+```mermaid
+flowchart LR
+    UDP["UDP 仿真与实时输入"] --> Adapter["协议解码与实时适配"]
+    Adapter --> PPI["实时水平 PPI / 原始详情"]
+    CSV["本地 CSV / 内置公开样本"] --> Worker["后台预览、解析与字段校验"]
+    Worker --> Normalize["单位换算与局部坐标"]
+    Normalize --> Index["时间与轨迹索引"]
+    Normalize --> Filter["逐轨迹 alpha-beta 估计"]
+    Filter --> View["独立历史 PPI、列表、详情"]
+    Index --> View
+    Time["时间轴与回放时钟"] --> View
+    Normalize --> Export["本地坐标/统计导出"]
+```
+
+回放视图以源时间戳范围动态取帧，索引生成与 CSV 读取位于工作线程。UI 只消费已校验的快照，保存原始行关联。实时 PPI 与历史 PPI 各自维护数据和选择。A2 既有独立课程实验入口与根工程测试继续保留。

@@ -4,6 +4,12 @@
 
 #include <QApplication>
 #include <QElapsedTimer>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QLineEdit>
+#include <QSlider>
+#include <QWindow>
 #include <QFile>
 #include <QLabel>
 #include <QPushButton>
@@ -40,6 +46,7 @@ int main(int argc, char **argv) {
     center.close();
     radar.close();
     radar::app::CommandCenterWindow window(centerPort, radarPort);
+    window.resize(1360, 860);
     window.show();
     auto *history = window.findChild<radar::ui::HistoryPage *>();
     auto *simulation = window.findChild<radar::app::SimulationPanel *>();
@@ -71,7 +78,95 @@ int main(int argc, char **argv) {
     history->openCsv(dir.filePath("missing.csv"));
     CHECK(waitFor([&] { return status->text().contains(QStringLiteral("无法打开")); }));
     CHECK(!apply->isEnabled() && active->text().contains("simulation.csv"));
+    const auto example = history->findChild<QPushButton *>("historyExample");
+    const auto play = history->findChild<QPushButton *>("historyPlay");
+    const auto clock = history->findChild<QLabel *>("historyPosition");
+    const auto timeline = history->findChild<QSlider *>("historyTimeline");
+    const auto speed = history->findChild<QComboBox *>("historySpeed");
+    const auto estimate = history->findChild<QCheckBox *>("historyEstimate");
+    const auto tracks = history->findChild<QTableWidget *>("historyTracks");
+    const auto filter = history->findChild<QLineEdit *>("historyFilter");
+    const auto details = history->findChild<QLabel *>("historyDetails");
+    const auto cancel = history->findChild<QPushButton *>("cancelHistory");
+    CHECK(example && play && clock && timeline && speed && estimate && tracks && filter && details && cancel);
+
+    example->click();
+    CHECK(waitFor([&] { return validate->isEnabled(); }));
+    CHECK(preview->horizontalHeaderItem(0)->text() == "vehicle_id");
+    validate->click();
+    CHECK(waitFor([&] { return apply->isEnabled(); }));
+    CHECK(status->text().contains(QStringLiteral("有效 6189")) && status->text().contains(QStringLiteral("拒收 0")));
+    const auto args = app.arguments();
+    QString capture;
+    if (args.size() == 2) {
+        capture = args.at(1);
+        CHECK(app.platformName() == "windows");
+        CHECK(waitFor([&] { return window.windowHandle()->isExposed(); }));
+        CHECK(window.grab().save(capture + "/ngsim-validation.png"));
+    }
+    apply->click();
+    CHECK(active->text().contains(QStringLiteral("公开车辆历史轨迹（视频提取）")));
+    CHECK(tracks->rowCount() > 70 && timeline->value() == 0);
+    speed->setCurrentIndex(3);
+    play->click();
+    CHECK(waitFor([&] { return timeline->value() > 3000; }));
+    play->click();
+    CHECK(clock->text().contains(QStringLiteral("已暂停")));
+    timeline->setValue(55000);
+    CHECK(tracks->rowCount() > 70);
+    const QString id = tracks->item(0, 0)->text();
+    filter->setText(id);
+    CHECK(tracks->rowCount() == 1 && tracks->item(0, 0)->text() == id);
+    tracks->cellClicked(0, 0);
+    CHECK(details->text().contains(id) && details->text().contains(QStringLiteral("观测位置")));
+    estimate->setChecked(true);
+    CHECK(details->text().contains(QStringLiteral("估计")));
+    estimate->setChecked(false);
+    filter->clear();
+    CHECK(tracks->rowCount() > 70);
+    tracks->cellClicked(0, 0);
+    if (!capture.isEmpty()) CHECK(window.grab().save(capture + "/ngsim-replay.png"));
+    timeline->setValue(timeline->maximum());
+    CHECK(clock->text().contains(QStringLiteral("已结束")));
+    play->click();
+    CHECK(waitFor([&] { return timeline->value() > 0 && timeline->value() < timeline->maximum(); }));
+    controls.first()->click();
+    CHECK(clock->text().contains(QStringLiteral("播放中")) == false || !play->isVisible());
+    controls.last()->click();
+    CHECK(!window.hasReceivedStatus());
+    history->findChild<QPushButton *>("historyClear")->click();
+    CHECK(tracks->rowCount() == 0 && details->text().isEmpty());
+
+    example->click();
+    CHECK(waitFor([&] { return validate->isEnabled(); }));
+    validate->click();
+    cancel->click();
+    CHECK(waitFor([&] { return status->text().contains(QStringLiteral("已取消导入")); }));
+    CHECK(!apply->isEnabled());
+
+    auto *closing = new radar::ui::HistoryPage;
+    closing->openCsv(":/history/ngsim/us101.csv");
+    delete closing;
+    history->openCsv(":/history/overhead-crossing.csv");
+    CHECK(waitFor([&] { return validate->isEnabled(); }));
+    validate->click();
+    CHECK(waitFor([&] { return apply->isEnabled(); }));
+    apply->click();
+    CHECK(tracks->rowCount() == 1);
+    timeline->setValue(timeline->maximum() / 2);
+    tracks->cellClicked(0, 0);
+    CHECK(tracks->item(0, 1)->text() == "0.00" && tracks->item(0, 2)->text() == "0.00");
+    CHECK(details->text().contains(QStringLiteral("原始斜距 600.00")));
+    if (!capture.isEmpty()) CHECK(window.grab().save(capture + "/center-crossing.png"));
+    const auto start = history->findChild<QDoubleSpinBox *>("historyStart");
+    const auto end = history->findChild<QDoubleSpinBox *>("historyEnd");
+    CHECK(start && end);
+    start->setValue(4.0);
+    end->setValue(5.0);
+    CHECK(timeline->value() > 65000 && timeline->value() < 70000);
+    timeline->setValue(100000);
+    CHECK(clock->text().contains(QStringLiteral("已结束")) && timeline->value() < timeline->maximum());
     window.close();
-    std::cout << "Workspace entry, simulation export, CSV preview/validation/apply, and failed replacement passed\n";
+    std::cout << "PASS workspace import, NGSIM preview and validation, replay/seek/speed/filter, cancellation and worker shutdown\n";
     return 0;
 }

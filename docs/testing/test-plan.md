@@ -124,3 +124,7 @@ A 维护统一基线；每名成员必须亲自完成 Qt 自检。E 本机已经
 | T-11 | CFG-007、CFG-008 |
 | T-12 | CFG-008、CFG-009 |
 | T-13 | UI-005、CFG-010 |
+
+## v1.1.0 实施检验
+
+使用 `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_week1.ps1 -Module All -CleanBuild` 干净配置并连续四轮运行全量 CTest。新注册回归覆盖投影、解析、源间隔和过滤、回放时钟、导出和工作台入口。另用 Qt Windows 平台运行 `history_workspace_test.exe SCREENSHOT_DIR` 抓取真实运行窗口内容、以 `history_benchmark.exe ROWS` 记录 1 万、5 万和 10 万行。Linux 与 macOS 证据取原生安装包工作流。

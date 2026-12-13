@@ -1,0 +1,4 @@
+elapsed_ms,track_id,x_m,y_m,altitude_m,speed_mps,heading_deg
+0,example,0,0,,5,90
+1000,example,5,0,,5,90
+2000,example,10,0,,5,90
