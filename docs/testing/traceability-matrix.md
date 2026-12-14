@@ -1,5 +1,14 @@
 # 需求与测试追踪矩阵
 
+| 2026-12-14 新需求 | 验收入口 |
+| --- | --- |
+| OBS-01 | `course_recording_risk` 与 `recording_experiment` 排名结果 |
+| OBS-02 | `course_recording_groups` 与 `recording_experiment` 成员明细 |
+| OBS-03 | `recording_assessment_workspace`，Qt 原生执行可传截图目录 |
+| OBS-04 | `uzh_leica_conversion` 与 `history_workspace` 的公开样本验证 |
+
+本轮实际状态见 [续接记录](../course-completion/CODEX_CONTINUATION_STATE.md)。以下保留旧版测试追踪。
+
 > 基线：`develop` 提交 `ed3e56f`。
 >
 > 状态说明：`Planned` 表示测试用例已定义但未执行；`Blocked` 表示受协议或接口问题阻塞；`Not Run` 表示尚无实际证据。

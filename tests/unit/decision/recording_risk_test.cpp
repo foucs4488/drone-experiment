@@ -18,7 +18,7 @@ RecordingRiskInput input(std::uint16_t id, double a, double b, double c) {
     item.observation.track.trackId = id;
     item.observation.status = ObservationStatus::Valid;
     item.observation.ageMs = 0;
-    item.signals.values = {a, b, c};
+    item.features.values = {a, b, c};
     return item;
 }
 
@@ -71,10 +71,10 @@ void observations() {
     for (const auto &observation : reviewObservations(frame, 3000).observations) {
         auto &entry = data.emplace_back(RecordingRiskInput{observation, {{0.2, 0.4, 0.6}}});
         switch (observation.track.trackId) {
-        case 6: entry.signals.values[0] = std::nullopt; break;
-        case 7: entry.signals.values[0] = std::numeric_limits<double>::quiet_NaN(); break;
-        case 8: entry.signals.values[0] = std::numeric_limits<double>::infinity(); break;
-        case 9: entry.signals.values[0] = -0.1; break;
+        case 6: entry.features.values[0] = std::nullopt; break;
+        case 7: entry.features.values[0] = std::numeric_limits<double>::quiet_NaN(); break;
+        case 8: entry.features.values[0] = std::numeric_limits<double>::infinity(); break;
+        case 9: entry.features.values[0] = -0.1; break;
         default: break;
         }
     }
@@ -89,7 +89,7 @@ void observations() {
     check(batch.rows[5].status == RecordingStatus::MissingSignal, "missing active signal");
     check(batch.rows[6].status == RecordingStatus::InvalidSignal &&
           batch.rows[7].status == RecordingStatus::InvalidSignal &&
-          batch.rows[8].status == RecordingStatus::InvalidSignal, "non-finite and negative signals");
+          batch.rows[8].status == RecordingStatus::InvalidSignal, "non-finite and negative features");
     check(batch.rows[9].status == RecordingStatus::Duplicate &&
           batch.rows[10].status == RecordingStatus::Duplicate, "reject all occurrences");
     RecordingRiskConfig ablated;
@@ -113,7 +113,7 @@ void metricsAndScale() {
     std::vector<RecordingRiskInput> many;
     for (std::uint16_t id = 1; id <= 10000; ++id) {
         auto row = input(id, 0, 0, 0);
-        row.signals = recordingSignals({}, id, 2000);
+        row.features = recordingSignals({}, id, 2000);
         many.push_back(row);
     }
     const auto first = assessRecordingRisk(many);

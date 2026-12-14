@@ -7,3 +7,12 @@ https://code.qt.io/cgit/qt/qtbase.git/tag/?h=v6.12.0
 
 The release uses dynamically loaded Qt libraries and plugins. Keep the
 notices shipped with your Qt installation when redistributing a build.
+
+UZH-FPV Drone Racing Dataset, Jeffrey Delmerico, Titus Cieslewski, Henri
+Rebecq, Matthias Faessler and Davide Scaramuzza, UZH Robotics and Perception
+Group. The bundled indoor_forward_3 Leica replay CSV is a derived sample
+distributed under CC BY-NC-SA 3.0. Changes include parsing optical positions,
+converting timestamps to elapsed milliseconds, splitting at data gaps, and
+computing speed and course from successive positions.
+https://fpv.ifi.uzh.ch/datasets/
+https://creativecommons.org/licenses/by-nc-sa/3.0/

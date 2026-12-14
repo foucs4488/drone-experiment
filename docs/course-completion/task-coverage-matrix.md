@@ -1,5 +1,7 @@
 # 课程任务验收矩阵
 
+2026-12-14 扩展增加合成录像中断排序、容量约束复核聚类、独立 Qt 工作台和 UZH-FPV 光学样本历史回放。下表保留上一轮原课纲口径，C-05 至 C-07 继续以 PARTIAL 记录。新增范围与本轮验证见 [续接记录](CODEX_CONTINUATION_STATE.md) 及 [算法说明](../algorithm/recording-assessment.md)。本轮已取得两份原始 DOCX 并核查协议的三张嵌入图。[原件核对](2026-12-14-BASELINE.md)
+
 课程来源为[课纲文本](../source/software-engineering-course-spec.md)。本次入口、快照与实测命令见[候选验收报告](../final-delivery/FINAL_ACCEPTANCE_REPORT.md)。历史基线与候选结果分别记录。固定报文向量为课程工程校验数据，真实设备和教师确认的证据另行登记。
 
 ## 课程任务

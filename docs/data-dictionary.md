@@ -1,5 +1,7 @@
 # 项目数据字典 V0.1
 
+`RecordingContext`、`RecordingRiskInput`、`RecordingTruth`、`RecordingRiskBatch` 和 `RecordingGrouping` 由合成观测评估模块独立维护。无量纲输入、数据可信度、百分制中断指数、真值计数和组指标见 [观测评估数据字典](algorithm/recording-assessment.md#数据与评分)。公开光学样本的仪器座标系、相对毫秒、区间速度和许可见 [UZH-FPV 来源](../data/samples/uzh-fpv/README.md)。
+
 B维护协议字段映射；各模块负责人维护内部字段；E检查完整性。协议字段权威来源为 docs/source/ieye-radar-command-center-protocol-v1.00.07.md。
 
 ## TargetTrack

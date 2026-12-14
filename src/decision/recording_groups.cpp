@@ -163,43 +163,59 @@ bool measure(const std::vector<Point> &points, const Members &members, const Rec
     metrics.loadCv = std::sqrt(loadSquares / members.size()) / averageLoad;
 
     const auto groupCount = members.size();
+    // Pack groups together so the exact pair pass can reuse the group and
+    // feature addresses across an entire contiguous slice.
+    std::vector<RecordingValues> packed;
+    packed.reserve(points.size());
+    std::vector<std::size_t> offsets{0};
+    std::size_t withinPairs = 0;
+    for (const auto &group : members) {
+        for (const auto index : group) packed.push_back(points[index].features);
+        offsets.push_back(packed.size());
+        if (group.size() > 1) withinPairs += group.size() * (group.size() - 1) / 2;
+    }
     std::vector<double> distances(points.size() * groupCount, 0);
+    std::size_t groupA = 0;
+    for (std::size_t a = 0; a < packed.size(); ++a) {
+        if (!update(control, 55 + static_cast<int>(44 * a / points.size()))) return false;
+        while (a >= offsets[groupA + 1]) ++groupA;
+        const auto &features = packed[a];
+        double *accumulated = distances.data() + a * groupCount;
+        for (std::size_t groupB = groupA; groupB < groupCount; ++groupB) {
+            const auto start = std::max(a + 1, offsets[groupB]);
+            double sum = 0;
+            for (std::size_t b = start; b < offsets[groupB + 1]; ++b) {
+                const auto d = distance(features, packed[b], config.distance);
+                sum += d;
+                distances[b * groupCount + groupA] += d;
+            }
+            accumulated[groupB] += sum;
+        }
+    }
     double withinSum = 0;
     double betweenSum = 0;
-    std::size_t withinPairs = 0;
-    std::size_t betweenPairs = 0;
-    for (std::size_t a = 0; a < points.size(); ++a) {
-        if (!update(control, 55 + static_cast<int>(44 * a / points.size()))) return false;
-        for (std::size_t b = a + 1; b < points.size(); ++b) {
-            const auto d = distance(points[a].features, points[b].features, config.distance);
-            distances[a * groupCount + groupOf[b]] += d;
-            distances[b * groupCount + groupOf[a]] += d;
-            if (groupOf[a] == groupOf[b]) {
-                withinSum += d;
-                ++withinPairs;
-            } else {
-                betweenSum += d;
-                ++betweenPairs;
-            }
-        }
-    }
-    if (withinPairs) metrics.withinDistance = withinSum / withinPairs;
-    if (betweenPairs) metrics.betweenDistance = betweenSum / betweenPairs;
-    if (active.size() >= 2 && active.size() < points.size()) {
-        double sum = 0;
-        for (std::size_t i = 0; i < points.size(); ++i) {
-            const auto group = groupOf[i];
-            if (members[group].size() == 1) continue;
+    double silhouetteSum = 0;
+    const bool hasSilhouette = active.size() >= 2 && active.size() < points.size();
+    for (const auto group : active) {
+        for (std::size_t i = offsets[group]; i < offsets[group + 1]; ++i) {
             const auto *row = distances.data() + i * groupCount;
-            const auto a = row[group] / (members[group].size() - 1);
-            auto b = std::numeric_limits<double>::infinity();
+            withinSum += row[group];
+            auto nearest = std::numeric_limits<double>::infinity();
             for (const auto other : active) {
-                if (other != group) b = std::min(b, row[other] / members[other].size());
+                if (other == group) continue;
+                betweenSum += row[other];
+                nearest = std::min(nearest, row[other] / members[other].size());
             }
-            if (std::max(a, b) > 0) sum += (b - a) / std::max(a, b);
+            if (!hasSilhouette || members[group].size() == 1) continue;
+            const auto own = row[group] / (members[group].size() - 1);
+            if (std::max(own, nearest) > 0) silhouetteSum += (nearest - own) / std::max(own, nearest);
         }
-        metrics.silhouette = sum / points.size();
     }
+    const std::size_t totalPairs = points.size() * (points.size() - 1) / 2;
+    const std::size_t betweenPairs = totalPairs - withinPairs;
+    if (withinPairs) metrics.withinDistance = withinSum / (2 * withinPairs);
+    if (betweenPairs) metrics.betweenDistance = betweenSum / (2 * betweenPairs);
+    if (hasSilhouette) metrics.silhouette = silhouetteSum / points.size();
 
     if (active.size() >= 2) {
         // Davies–Bouldin uses arithmetic centers for all methods, independent of assignment.
@@ -262,7 +278,7 @@ RecordingGrouping clusterRecordings(const RecordingRiskBatch &batch, const Recor
             if (status == RecordingStatus::Ranked) {
                 for (std::size_t j = 0; j < config.include.size(); ++j) {
                     if (!config.include[j]) continue;
-                    const auto value = row.signals.values[j];
+                    const auto value = row.features.values[j];
                     if (!value) {
                         status = RecordingStatus::MissingSignal;
                     } else if (!std::isfinite(*value) || *value < 0 || *value > 1) {

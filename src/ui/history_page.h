@@ -52,6 +52,7 @@ private:
     QPushButton *exportRows_ = nullptr;
     QPushButton *exportStats_ = nullptr;
     QPushButton *example_ = nullptr;
+    QPushButton *leica_ = nullptr;
     QPushButton *crossing_ = nullptr;
     QStackedWidget *panels_ = nullptr;
     QWidget *importer_ = nullptr;

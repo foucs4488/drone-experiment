@@ -94,7 +94,7 @@ RecordingRiskBatch assessRecordingRisk(const std::vector<RecordingRiskInput> &in
         auto &row = result.rows.emplace_back();
         row.id = id(&input);
         row.observationStatus = observation.status;
-        row.signals = input.signals;
+        row.features = input.features;
         row.ageMs = observation.ageMs;
         row.quality = observation.track.quality;
         row.lostCount = observation.track.lostCount;
@@ -103,7 +103,7 @@ RecordingRiskBatch assessRecordingRisk(const std::vector<RecordingRiskInput> &in
         bool invalid = false;
         std::size_t present = 0;
         for (std::size_t j = 0; j < kRecordingFeatures; ++j) {
-            const auto value = row.signals.values[j];
+            const auto value = row.features.values[j];
             if (value && std::isfinite(*value) && *value >= 0 && *value <= 1) {
                 ++present;
                 row.oriented[j] = config.higherMeansRisk[j] ? *value : 1 - *value;

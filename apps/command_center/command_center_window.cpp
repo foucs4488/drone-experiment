@@ -1,6 +1,7 @@
 #include "command_center_window.h"
 #include "course_review_page.h"
 #include "history_page.h"
+#include "recording_assessment_page.h"
 
 #include "simulation_panel.h"
 #include "workspace_theme.h"
@@ -128,7 +129,8 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     auto *navigationGroup = new QButtonGroup(navigation);
     const QStringList pageNames{QStringLiteral("实时态势"), QStringLiteral("仿真配置"),
                                 QStringLiteral("航迹复核"), QStringLiteral("运行监控"),
-                                QStringLiteral("历史数据"), QStringLiteral("仿真复核")};
+                                QStringLiteral("历史数据"), QStringLiteral("仿真复核"),
+                                QStringLiteral("观测评估")};
     for (int page = 0; page < pageNames.size(); ++page) {
         auto *entry = new QToolButton(navigation);
         entry->setObjectName(QStringLiteral("workspaceNavigation"));
@@ -285,18 +287,23 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     pages->addWidget(history);
     auto *courseReview = new CourseReviewPage(pages);
     pages->addWidget(courseReview);
+    auto *recordingAssessment = new RecordingAssessmentPage(pages);
+    pages->addWidget(recordingAssessment);
     connect(pages, &QStackedWidget::currentChanged, pages,
-            [this, pages, history, courseReview, offlineStatus](int) {
+            [this, pages, history, courseReview, recordingAssessment, offlineStatus](int) {
         const bool historyMode = pages->currentWidget() == history;
         const bool reviewMode = pages->currentWidget() == courseReview;
-        const bool localMode = historyMode || reviewMode;
+        const bool assessmentMode = pages->currentWidget() == recordingAssessment;
+        const bool localMode = historyMode || reviewMode || assessmentMode;
         linkLabel_->setVisible(!localMode);
         radarLabel_->setVisible(!localMode);
         offlineStatus->setVisible(localMode);
-        offlineStatus->setText(historyMode ? QStringLiteral("离线历史回放 · 本地数据")
-                                           : QStringLiteral("仿真复核 · 进程内合成数据"));
+        if (historyMode) offlineStatus->setText(QStringLiteral("离线历史回放 · 本地数据"));
+        if (reviewMode) offlineStatus->setText(QStringLiteral("仿真复核 · 进程内合成数据"));
+        if (assessmentMode) offlineStatus->setText(QStringLiteral("观测评估 · 进程内合成数据"));
         if (!historyMode) history->suspendPlayback();
         if (!reviewMode) courseReview->pause();
+        if (!assessmentMode) recordingAssessment->pause();
     });
     setCentralWidget(root);
 

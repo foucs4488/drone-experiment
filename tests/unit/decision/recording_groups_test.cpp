@@ -17,7 +17,7 @@ RecordingRiskRow row(std::uint16_t id, double value) {
     RecordingRiskRow entry;
     entry.id = id;
     entry.status = RecordingStatus::Ranked;
-    entry.signals.values = {value, value, value};
+    entry.features.values = {value, value, value};
     return entry;
 }
 
@@ -82,7 +82,7 @@ void edges() {
     verify(clusterRecordings({}, config), 0, 2);
     RecordingRiskBatch batch;
     batch.rows = {row(2, 0.3), row(1, 0.2), row(3, 0.5), row(4, 0.7), row(4, 0.8)};
-    batch.rows[2].signals.values[2] = std::nullopt;
+    batch.rows[2].features.values[2] = std::nullopt;
     const auto sparse = clusterRecordings(batch, config);
     verify(sparse, 2, 2);
     check(sparse.groups.back().workload.memberIds.empty() && !sparse.groups.back().medoid &&

@@ -1,5 +1,7 @@
 # 测试计划 V0.2
 
+2026-12-14 扩展新增 `course_recording_risk`、`course_recording_groups`、`recording_assessment_workspace`。`history_workspace` 增验 UZH-FPV Leica 样本的预览、拒收计数、来源标签和真实轨迹回放。Python 可用时运行 `uzh_leica_conversion` 复产公开数据并核对哈希。专项矩阵含空批次、非法值、并列、独立真值、容量、取消、联动、权重和导出。实测状态见 [续接记录](../course-completion/CODEX_CONTINUATION_STATE.md)。
+
 每位开发者负责本模块单元测试和缺陷修复；B执行协议/UDP集成测试并维护可构建版本；E维护测试计划、验收用例、缺陷台账、回归记录并组织最终验收。A测威胁算法；C测仿真/状态机/分组；D测显示；E测配置。
 
 ## 1. 文档体系

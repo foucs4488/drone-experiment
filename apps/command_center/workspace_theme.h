@@ -42,7 +42,7 @@ inline QString workspaceStyle() {
             border: 0; border-bottom: 1px solid #314956;
         }
         QTableWidget::item { padding: 2px; }
-        QComboBox, QLineEdit, QSpinBox, QPushButton {
+        QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox, QPushButton {
             background: #192e3d; border: 1px solid #395366;
             border-radius: 5px; padding: 5px 9px; min-height: 20px;
         }

@@ -31,7 +31,7 @@ RecordingTruth recordingTruth(RecordingContext context, std::uint16_t id, std::i
 
 struct RecordingRiskInput {
     ObservationReview observation;
-    RecordingSignals signals;
+    RecordingSignals features;
 };
 
 struct RecordingRiskConfig {
@@ -62,7 +62,7 @@ struct RecordingRiskRow {
     std::uint8_t lostCount = 0;
     bool extrapolated = false;
     double completeness = 0;
-    RecordingSignals signals;
+    RecordingSignals features;
     RecordingValues oriented{};
     std::array<RecordingScore, kRecordingMethods> scores;
 

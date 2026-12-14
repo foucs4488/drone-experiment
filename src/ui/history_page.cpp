@@ -96,6 +96,10 @@ HistoryPage::HistoryPage(QWidget *parent) : QWidget(parent) {
     crossing_ = new QPushButton(QStringLiteral("中心穿越示例"), this);
     example_->setObjectName(QStringLiteral("historyExample"));
     actions->addWidget(example_);
+    leica_ = new QPushButton(QStringLiteral("UZH-FPV 光学样本"), this);
+    leica_->setObjectName(QStringLiteral("historyLeicaExample"));
+    leica_->setToolTip(QStringLiteral("UZH-FPV Leica 光学位置参考 · CC BY-NC-SA 3.0"));
+    actions->addWidget(leica_);
     actions->addWidget(crossing_);
     auto *templateButton = new QPushButton(QStringLiteral("保存 CSV 模板"), this);
     templateButton->setEnabled(QFile::exists(QStringLiteral(":/history/history-template.csv")));
@@ -117,6 +121,9 @@ HistoryPage::HistoryPage(QWidget *parent) : QWidget(parent) {
     });
     connect(example_, &QPushButton::clicked, this, [this] {
         openCsv(QStringLiteral(":/history/ngsim/us101.csv"));
+    });
+    connect(leica_, &QPushButton::clicked, this, [this] {
+        openCsv(QStringLiteral(":/history/uzh-fpv/uzh-leica-indoor-forward-3.csv"));
     });
     connect(crossing_, &QPushButton::clicked, this, [this] {
         openCsv(QStringLiteral(":/history/overhead-crossing.csv"));
@@ -254,7 +261,8 @@ void HistoryPage::setupMapping(QVBoxLayout *layout) {
     provenance_->setObjectName(QStringLiteral("historyProvenance"));
     provenance_->setAccessibleName(QStringLiteral("数据来源"));
     provenance_->addItems({QStringLiteral("用户导入文件"), QStringLiteral("NGSIM 公开车辆历史轨迹"),
-                           QStringLiteral("内置模拟导出文件"), QStringLiteral("中心穿越示例（合成）")});
+                           QStringLiteral("内置模拟导出文件"), QStringLiteral("中心穿越示例（合成）"),
+                           QStringLiteral("UZH-FPV 光学位置参考")});
     grid->addWidget(provenance_, 6, 3, 1, 2);
     connect(origin_, &QLineEdit::textChanged, this, mappingChanged);
     connect(provenance_, &QComboBox::currentIndexChanged, this, mappingChanged);
@@ -320,8 +328,10 @@ void HistoryPage::showPreview(const history::CsvPreview &preview) {
     origin_->clear();
     coordinates_->setCurrentIndex(static_cast<int>(mapping.coordinates));
     distance_->setCurrentIndex(static_cast<int>(mapping.distance));
-    provenance_->setCurrentIndex(source_.startsWith(QStringLiteral(":/history/ngsim/")) ? 1
-        : source_.endsWith(QStringLiteral(":/history/overhead-crossing.csv")) ? 3 : 0);
+    const int provenance = source_.startsWith(QStringLiteral(":/history/ngsim/")) ? 1
+        : source_ == QStringLiteral(":/history/overhead-crossing.csv") ? 3
+        : source_.startsWith(QStringLiteral(":/history/uzh-fpv/")) ? 4 : 0;
+    provenance_->setCurrentIndex(provenance);
     showTable(headers_, preview.rows);
     status_->setText(QStringLiteral("显示最前 %1 行原始数据。确认列映射后校验全部记录。").arg(preview.rows.size()));
 }
@@ -416,7 +426,8 @@ void HistoryPage::applyImport() {
     const auto &dataset = pending_.dataset;
     const auto kind = dataset.mapping.coordinates;
     const QStringList sources{QStringLiteral("用户导入数据"), QStringLiteral("公开车辆历史轨迹（视频提取）· FHWA NGSIM"),
-                              QStringLiteral("内置模拟导出"), QStringLiteral("中心穿越示例（合成）")};
+                              QStringLiteral("内置模拟导出"), QStringLiteral("中心穿越示例（合成）"),
+                              QStringLiteral("公开光学位置参考 · UZH-FPV Leica")};
     const QString source = QStringLiteral("%1 · %2 · %3 条 · 轨迹 %4 · 拒收 %5")
             .arg(sources.at(provenance_->currentIndex()), dataset.name)
             .arg(dataset.rows.size()).arg(dataset.trajectories).arg(dataset.rejected);
@@ -504,6 +515,7 @@ void HistoryPage::setBusy(bool busy) {
 void HistoryPage::updateActions() {
     open_->setEnabled(!busy_);
     example_->setEnabled(!busy_ && QFile::exists(QStringLiteral(":/history/ngsim/us101.csv")));
+    leica_->setEnabled(!busy_ && QFile::exists(QStringLiteral(":/history/uzh-fpv/uzh-leica-indoor-forward-3.csv")));
     crossing_->setEnabled(!busy_ && QFile::exists(QStringLiteral(":/history/overhead-crossing.csv")));
     clear_->setEnabled(active_ && !busy_);
     returnPlayback_->setEnabled(active_);
