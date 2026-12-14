@@ -1,0 +1,3 @@
+Install validation with only Windows system directories in PATH
+PASS install, app registration, and Start menu target (1.2.0)
+PASS isolated installation uninstalled
