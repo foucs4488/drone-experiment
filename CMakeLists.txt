@@ -112,14 +112,15 @@ add_library(radar_course_review STATIC
     src/decision/simulation_review.cpp
     src/decision/review_grouping.cpp
     src/decision/recording_risk.cpp
-    src/decision/recording_metrics.cpp)
+    src/decision/recording_metrics.cpp
+    src/decision/recording_groups.cpp)
 target_link_libraries(radar_course_review PUBLIC radar_simulation_core)
 if(MSVC)
     target_compile_options(radar_course_review PUBLIC /utf-8)
 endif()
 
 if(BUILD_TESTING)
-    foreach(case simulation_review review_grouping recording_risk)
+    foreach(case simulation_review review_grouping recording_risk recording_groups)
         add_executable(${case}_test tests/unit/decision/${case}_test.cpp)
         target_link_libraries(${case}_test PRIVATE radar_course_review)
         add_test(NAME course_${case} COMMAND ${case}_test)
