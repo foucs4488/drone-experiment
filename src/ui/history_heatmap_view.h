@@ -16,7 +16,11 @@ public:
 private:
     void paintEvent(QPaintEvent *) override;
     bool event(QEvent *) override;
-    QRectF plot() const;
+    QRect plot() const;
+    void showCellTip(QPoint pos);
+    void clearCellTip();
+    QPoint tipPosition_;
+    QString tipText_;
     history::HistoryHeatmap grid_;
     QImage image_;
     QString caption_;

@@ -487,7 +487,8 @@ ImportResult importCsv(const QString &path, const QStringList &expectedHeader, c
             row.horizontal = {p.eastM, p.northM};
         } else {
             const double elev = row.rawElevationDeg.value_or(0);
-            const auto p = drone::polarToEnu({row.rawFirst * factor, row.rawSecond, elev});
+            // Preserve the CSV angle, but project 360° exactly like 0° on grid boundaries.
+            const auto p = drone::polarToEnu({row.rawFirst * factor, drone::normalizeAzimuthDeg(row.rawSecond), elev});
             row.horizontal = std::abs(elev) == 90 ? QPointF() : QPointF(p.eastM, p.northM);
         }
     }

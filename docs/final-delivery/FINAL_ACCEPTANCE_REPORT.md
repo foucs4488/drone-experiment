@@ -41,7 +41,7 @@ Windows 复验使用上文完整 verify_week1.ps1 命令。原生日志和截图
 
 首次候选全量运行中，local_system 与 workspace 各有一项断言失败，原因是新增第二套 PPI 后测试的通用控件查找返回了复核页。按实时控件标识复验保留原断言，修复后相关开发回归 7/7，固定候选四轮全量均通过。包内保留原失败日志、通过轮次和原生截图。
 
-## H-01 轨迹热力图分支验证（2026-12-15）
+## HM-01 轨迹热力图分支验证（2026-12-15）
 
 基于 main `9ef88eb` 的独立增量。在 Windows x64、MSVC 2022、Qt 6.12、Ninja Release 下构建，`ctest --output-on-failure --no-tests=error` 通过 65/65（含两个新增测试）。在 Windows Qt 原生窗口复测，NGSIM 样本计入 6,189 点。另用本地 EuRoC V1_02_medium 片段转换的相对毫秒与局部 X/Y CSV 导入，45 秒、226 点、拒收 0 条。该片段仅用于本地验证。PNG 保存和回读由界面测试覆盖。
 

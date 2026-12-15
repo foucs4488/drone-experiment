@@ -1,5 +1,7 @@
 #include "history_heatmap_view.h"
+#include <QFileInfo>
 #include <QHelpEvent>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QSaveFile>
 #include <QToolTip>
@@ -22,12 +24,14 @@ QColor ramp(double t) {
 
 HistoryHeatmapView::HistoryHeatmapView(QWidget *parent) : QWidget(parent) {
     setObjectName(QStringLiteral("historyHeatmapView"));
+    setMouseTracking(true);
     setAccessibleName(QStringLiteral("轨迹热力图，颜色表示每格采样点数"));
     setMinimumSize(330, 300);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 }
 
 void HistoryHeatmapView::reset(double rangeM, int side, qint64 start, const QString &id, const QString &category) {
+    clearCellTip();
     grid_.reset(rangeM, side, start, id, category);
     startMs_ = start;
     image_ = {};
@@ -55,12 +59,15 @@ void HistoryHeatmapView::showUntil(const QVector<history::Record> &rows, qint64 
             }
         }
         setAccessibleDescription(QStringLiteral("采样点 %1，峰值 %2 点/格").arg(grid_.total()).arg(grid_.peak()));
+        // Windows reports isVisible() == false during the tooltip fade-in.
+        if (!tipText_.isEmpty() && QToolTip::text() == tipText_)
+            showCellTip(tipPosition_);
     }
     update();
 }
 
-QRectF HistoryHeatmapView::plot() const {
-    const double size = std::min(width() - 20, height() - 92);
+QRect HistoryHeatmapView::plot() const {
+    const int size = std::min(width() - 20, height() - 92);
     return {(width() - size) / 2, 33 + (height() - 92 - size) / 2, size, size};
 }
 
@@ -68,7 +75,7 @@ void HistoryHeatmapView::paintEvent(QPaintEvent *) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     p.fillRect(rect(), QColor("#101c28"));
-    const auto box = plot();
+    const QRectF box(plot());
     p.setPen(QColor("#294358"));
     for (int i = 0; i <= 8; ++i) {
         const double d = i * box.width() / 8;
@@ -87,7 +94,20 @@ void HistoryHeatmapView::paintEvent(QPaintEvent *) {
         p.drawText(rect(), Qt::AlignCenter, QStringLiteral("当前筛选范围内没有采样点"));
         return;
     }
-    p.drawImage(box, image_);
+    // A logical pixel u belongs to floor(u * n / size). The inverse cell
+    // boundaries are ceil(i * size / n), independent of raster resampling.
+    const auto area = plot();
+    const int n = grid_.side();
+    const auto edge = [n, size = area.width()](int i) { return (i * size + n - 1) / n; };
+    p.setRenderHint(QPainter::Antialiasing, false);
+    for (int y = 0; y < n; ++y) {
+        const auto *line = reinterpret_cast<const QRgb *>(image_.constScanLine(y));
+        for (int x = 0; x < n; ++x) {
+            if (!qAlpha(line[x])) continue;
+            p.fillRect(area.left() + edge(x), area.top() + edge(y),
+                       edge(x + 1) - edge(x), edge(y + 1) - edge(y), QColor::fromRgb(line[x]));
+        }
+    }
     const auto legend = QRectF((width() - 180) / 2.0, height() - 45, 180, 10);
     QLinearGradient gradient(legend.topLeft(), legend.topRight());
     for (int i = 0; i <= 4; ++i) gradient.setColorAt(i / 4.0, ramp(i / 4.0));
@@ -99,24 +119,43 @@ void HistoryHeatmapView::paintEvent(QPaintEvent *) {
                QStringLiteral("共 %1 点  ·  点/格（对数色阶）  ·  +Y ↑  +X →").arg(grid_.total()));
 }
 
-bool HistoryHeatmapView::event(QEvent *e) {
-    if (e->type() != QEvent::ToolTip) return QWidget::event(e);
-    const auto *help = static_cast<QHelpEvent *>(e);
+void HistoryHeatmapView::clearCellTip() {
+    if (!tipText_.isEmpty() && QToolTip::text() == tipText_) QToolTip::hideText();
+    tipText_.clear();
+}
+
+void HistoryHeatmapView::showCellTip(QPoint pos) {
     const auto box = plot();
-    const auto v = (QPointF(help->pos()) - box.topLeft()) * (grid_.side() / box.width());
-    if (v.x() >= 0 && v.x() < grid_.side() && v.y() >= 0 && v.y() < grid_.side()) {
-        const int x = int(v.x()), y = int(v.y());
-        QToolTip::showText(help->globalPos(), QStringLiteral("本格 %1 点\n中心 X %2 m，Y %3 m")
-            .arg(grid_.count(x, y)).arg((x + 0.5 - grid_.side() / 2.0) * grid_.cellM(), 0, 'g', 4)
-            .arg((grid_.side() / 2.0 - y - 0.5) * grid_.cellM(), 0, 'g', 4), this);
-    } else {
-        QToolTip::hideText();
+    if (!box.contains(pos) || !grid_.total()) {
+        clearCellTip();
+        return;
     }
-    return true;
+    const int x = (pos.x() - box.left()) * grid_.side() / box.width();
+    const int y = (pos.y() - box.top()) * grid_.side() / box.height();
+    const auto text = QStringLiteral("本格 %1 点\n中心 X %2 m，Y %3 m")
+        .arg(grid_.count(x, y)).arg((x + 0.5 - grid_.side() / 2.0) * grid_.cellM(), 0, 'g', 4)
+        .arg((grid_.side() / 2.0 - y - 0.5) * grid_.cellM(), 0, 'g', 4);
+    tipPosition_ = pos;
+    if (tipText_ == text && QToolTip::text() == text) return;
+    tipText_ = text;
+    QToolTip::showText(mapToGlobal(pos), tipText_, this);
+}
+
+bool HistoryHeatmapView::event(QEvent *e) {
+    if (e->type() == QEvent::ToolTip) {
+        showCellTip(static_cast<QHelpEvent *>(e)->pos());
+        return true;
+    }
+    if (e->type() == QEvent::Leave || e->type() == QEvent::Hide || e->type() == QEvent::Resize)
+        clearCellTip();
+    if (e->type() == QEvent::MouseMove && !tipText_.isEmpty() && QToolTip::text() == tipText_)
+        showCellTip(static_cast<QMouseEvent *>(e)->pos());
+    return QWidget::event(e);
 }
 
 bool HistoryHeatmapView::savePng(const QString &fileName) {
-    if (!grid_.total()) return false;
+    if (!grid_.total() || QFileInfo(fileName).suffix().compare(QStringLiteral("png"), Qt::CaseInsensitive) != 0)
+        return false;
     QSaveFile file(fileName);
     return file.open(QIODevice::WriteOnly) && grab().save(&file, "PNG") && file.commit();
 }

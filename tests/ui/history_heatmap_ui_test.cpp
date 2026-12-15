@@ -7,6 +7,8 @@
 #include <QDoubleSpinBox>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QHelpEvent>
+#include <QToolTip>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSlider>
@@ -35,6 +37,43 @@ int main(int argc, char **argv) {
     QApplication app(argc, argv);
     QTemporaryDir temp;
     CHECK(temp.isValid());
+    {
+        // Non-integral cell widths, including the minimum display size.
+        radar::ui::HistoryHeatmapView map(nullptr);
+        map.resize(330, 300);
+        map.show();
+        QApplication::processEvents();
+        const auto hover = [&](QPoint pos) {
+            QHelpEvent help(QEvent::ToolTip, pos, map.mapToGlobal(pos));
+            QApplication::sendEvent(&map, &help);
+            return QToolTip::text();
+        };
+        QVector<radar::history::Record> rows(2);
+        rows[0].horizontal = rows[1].horizontal = QPointF(-0.96, 0.99);
+        rows[1].timeMs = 1000;
+        for (int n : {32, 64, 128}) {
+            map.reset(1, n, 0, {}, {});
+            map.showUntil(rows, 0, nullptr);
+            const auto pixels = map.grab().toImage();
+            const auto dpr = pixels.devicePixelRatio();
+            QPoint hit;
+            // Probe the painted pixels at the upper-left edge, including both sides of the cell.
+            for (int y = 33; y < 41; ++y) for (int x = 61; x < 72; ++x) {
+                const bool blue = pixels.pixelColor(int((x + 0.5) * dpr), int((y + 0.5) * dpr)).blue() > 180;
+                const auto text = hover({x, y});
+                CHECK(text.startsWith(blue ? QStringLiteral("本格 1 点") : QStringLiteral("本格 0 点")));
+                if (blue) hit = {x, y};
+            }
+            CHECK(!hit.isNull() && hover(hit).startsWith(QStringLiteral("本格 1 点")));
+            map.showUntil(rows, 1000, nullptr);
+            CHECK(QToolTip::text().startsWith(QStringLiteral("本格 2 点")));
+            map.showUntil(rows, 0, nullptr);
+            CHECK(QToolTip::text().startsWith(QStringLiteral("本格 1 点")));
+        }
+        const auto wrongPath = temp.filePath("data.csv");
+        CHECK(!map.savePng(wrongPath) && !QFile::exists(wrongPath));
+        CHECK(map.savePng(temp.filePath("test.PNG")));
+    }
     QUdpSocket local, peer;
     CHECK(local.bind(QHostAddress::LocalHost, 0) && peer.bind(QHostAddress::LocalHost, 0));
     const auto localPort = local.localPort(), peerPort = peer.localPort();

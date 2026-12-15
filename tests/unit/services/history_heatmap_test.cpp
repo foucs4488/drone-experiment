@@ -1,5 +1,6 @@
 #include "services/history_heatmap.h"
 #include <QElapsedTimer>
+#include <QTemporaryFile>
 #include <iostream>
 #include <limits>
 
@@ -40,6 +41,25 @@ int main() {
     CHECK(grid.advance(rows, 300) && grid.total() == 1);
     grid.reset(10, 32, 200, "a", "2");
     CHECK(!grid.advance(rows, 300));
+
+    // The two valid spellings of north must not split a peak at X = 0.
+    QTemporaryFile csv;
+    CHECK(csv.open());
+    csv.write("elapsed_ms,track_id,slant_range_m,azimuth_deg,elevation_deg\n"
+              "0,A,100,0,0\n1000,A,100,360,0\n");
+    csv.close();
+    const auto header = previewCsv(csv.fileName()).header;
+    const auto data = importCsv(csv.fileName(), header, suggestMapping(header));
+    CHECK(data.rows.size() == 2 && data.rows.last().rawSecond == 360);
+    ReplayIndex index;
+    index.build(data.rows);
+    for (int n : {32, 64, 128}) {
+        grid.reset(index.heatmapRangeM(), n, 0, {}, {});
+        CHECK(grid.advance(data.rows, 1000) && grid.total() == 2 && grid.peak() == 2);
+        CHECK(grid.advance(data.rows, 0) && grid.total() == 1 && grid.peak() == 1);
+        grid.reset(index.heatmapRangeM(), n, 0, {}, {});
+        CHECK(grid.advance(data.rows, 1000, &index) && grid.peak() == 2);
+    }
     rows.clear();
     grid.reset(10, 128, 0, {}, {});
     CHECK(!grid.advance(rows, 0));

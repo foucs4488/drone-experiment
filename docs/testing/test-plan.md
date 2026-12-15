@@ -129,7 +129,9 @@ A 维护统一基线；每名成员必须亲自完成 Qt 自检。E 本机已经
 
 使用 `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_week1.ps1 -Module All -CleanBuild` 干净配置并连续四轮运行全量 CTest。新注册回归覆盖投影、解析、源间隔和过滤、回放时钟、导出和工作台入口。另用 Qt Windows 平台运行 `history_workspace_test.exe SCREENSHOT_DIR` 抓取真实运行窗口内容、以 `history_benchmark.exe ROWS` 记录 1 万、5 万和 10 万行。Linux 与 macOS 证据取原生安装包工作流。
 
-## H-01 历史轨迹热力图
+## HM-01 历史轨迹热力图
+
+边界回归覆盖极坐标 0° 与 360° 同格且保留原始角度、最小窗口三档网格的像素与悬停读数一致、鼠标不动时累计与回退更新读数、拒绝非 PNG 后缀。保存对话框手测应检查无后缀自动补全、错误后缀重选和取消时原文件不变。
 
 执行 `ctest --test-dir build/release -R history_heatmap --output-on-failure`。单元测试覆盖坐标边界、同时间戳、筛选交集、回退和 50 万点。界面测试通过工作台加载本地 CSV 和 NGSIM，验证切换、筛选、空结果、替换、清空、PNG 解码和热区像素。可用 `history_heatmap_ui_test.exe preview.png` 截取 NGSIM，或追加一个能自动映射的本地 CSV 路径截取自选数据。
 

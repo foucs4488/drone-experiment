@@ -6,6 +6,7 @@
 #include <QDateTime>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QMessageBox>
 #include <QStackedWidget>
 #include <QHeaderView>
@@ -168,9 +169,16 @@ HistoryPlayback::HistoryPlayback(QWidget *parent)
         dialog.setAcceptMode(QFileDialog::AcceptSave);
         dialog.setDefaultSuffix(QStringLiteral("png"));
         dialog.selectFile(QStringLiteral("history-heatmap.png"));
-        if (dialog.exec() != QDialog::Accepted) return;
-        if (!heatmap_->savePng(dialog.selectedFiles().first()))
-            QMessageBox::warning(this, QStringLiteral("导出失败"), QStringLiteral("无法保存热力图，请检查输出路径。"));
+        while (dialog.exec() == QDialog::Accepted) {
+            const auto path = dialog.selectedFiles().value(0);
+            if (QFileInfo(path).suffix().compare(QStringLiteral("png"), Qt::CaseInsensitive) != 0) {
+                QMessageBox::warning(this, QStringLiteral("文件格式不符"), QStringLiteral("请使用 .png 扩展名或直接输入文件名。"));
+                continue;
+            }
+            if (!heatmap_->savePng(path))
+                QMessageBox::warning(this, QStringLiteral("导出失败"), QStringLiteral("无法保存热力图，请检查输出路径。"));
+            break;
+        }
     });
     resetHeatmap();
     filter_->setObjectName(QStringLiteral("historyFilter"));
