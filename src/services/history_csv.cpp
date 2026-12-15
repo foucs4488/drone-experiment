@@ -482,14 +482,19 @@ ImportResult importCsv(const QString &path, const QStringList &expectedHeader, c
         if (mapping.coordinates == Coordinates::Local) {
             row.horizontal = (QPointF(row.rawFirst, row.rawSecond) - result.origin) * factor;
         } else if (mapping.coordinates == Coordinates::Geographic) {
+            // Project both endpoints on the ellipsoid. Altitude remains a separate
+            // observation and must not move a stationary track in the XY plane.
             const auto p = drone::geodeticToEnu({result.origin.y(), result.origin.x(), 0},
-                                                  {row.latitudeDeg, row.longitudeDeg, row.altitudeM.value_or(0)});
+                                                {row.latitudeDeg, row.longitudeDeg, 0});
             row.horizontal = {p.eastM, p.northM};
         } else {
             const double elev = row.rawElevationDeg.value_or(0);
-            // Preserve the CSV angle, but project 360° exactly like 0° on grid boundaries.
-            const auto p = drone::polarToEnu({row.rawFirst * factor, drone::normalizeAzimuthDeg(row.rawSecond), elev});
-            row.horizontal = std::abs(elev) == 90 ? QPointF() : QPointF(p.eastM, p.northM);
+            // Keep exact zeros on the cardinal axes without rounding nearby bearings.
+            const auto az = drone::normalizeAzimuthDeg(row.rawSecond);
+            const auto p = drone::polarToEnu({row.rawFirst * factor, az, elev});
+            row.horizontal = std::abs(elev) == 90 ? QPointF()
+                : QPointF(az == 0 || az == 180 ? 0 : p.eastM,
+                          az == 90 || az == 270 ? 0 : p.northM);
         }
     }
     if (reader.canceled()) {

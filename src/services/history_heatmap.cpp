@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace radar::history {
@@ -21,7 +22,11 @@ int HistoryHeatmap::bin(QPointF point) const {
         !(std::abs(point.x()) <= rangeM_ && std::abs(point.y()) <= rangeM_)) return -1;
     // Include the outer boundary. Screen rows run downwards, local Y runs upwards.
     const auto cell = [this](double v) {
-        return std::min(side_ - 1, int((v / rangeM_ + 1.0) * 0.5 * side_));
+        const double scaled = (v / rangeM_ + 1.0) * 0.5 * side_;
+        const double edge = std::round(scaled);
+        // Only absorb floating-point noise from normalization at a cell edge.
+        const double tolerance = 8 * std::numeric_limits<double>::epsilon() * side_;
+        return std::min(side_ - 1, int(std::abs(scaled - edge) <= tolerance ? edge : scaled));
     };
     return cell(-point.y()) * side_ + cell(point.x());
 }

@@ -8,6 +8,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QHelpEvent>
+#include <QLabel>
 #include <QToolTip>
 #include <QLineEdit>
 #include <QPushButton>
@@ -57,14 +58,20 @@ int main(int argc, char **argv) {
             const auto pixels = map.grab().toImage();
             const auto dpr = pixels.devicePixelRatio();
             QPoint hit;
-            // Probe the painted pixels at the upper-left edge, including both sides of the cell.
-            for (int y = 33; y < 41; ++y) for (int x = 61; x < 72; ++x) {
-                const bool blue = pixels.pixelColor(int((x + 0.5) * dpr), int((y + 0.5) * dpr)).blue() > 180;
+            // Locate the cell independently of font-dependent caption wrapping.
+            const auto painted = [&](int x, int y) {
+                return pixels.pixelColor(int((x + 0.5) * dpr), int((y + 0.5) * dpr)).name() == "#357be6";
+            };
+            for (int y = 30; y < 110 && hit.isNull(); ++y)
+                for (int x = 60; x < 110; ++x)
+                    if (painted(x, y)) { hit = {x, y}; break; }
+            CHECK(!hit.isNull());
+            for (int y = hit.y(); y < hit.y() + 9; ++y) for (int x = hit.x(); x < hit.x() + 10; ++x) {
+                const bool blue = painted(x, y);
                 const auto text = hover({x, y});
                 CHECK(text.startsWith(blue ? QStringLiteral("本格 1 点") : QStringLiteral("本格 0 点")));
-                if (blue) hit = {x, y};
             }
-            CHECK(!hit.isNull() && hover(hit).startsWith(QStringLiteral("本格 1 点")));
+            CHECK(hover(hit).startsWith(QStringLiteral("本格 1 点")));
             map.showUntil(rows, 1000, nullptr);
             CHECK(QToolTip::text().startsWith(QStringLiteral("本格 2 点")));
             map.showUntil(rows, 0, nullptr);
@@ -73,6 +80,32 @@ int main(int argc, char **argv) {
         const auto wrongPath = temp.filePath("data.csv");
         CHECK(!map.savePng(wrongPath) && !QFile::exists(wrongPath));
         CHECK(map.savePng(temp.filePath("test.PNG")));
+        // Force a wide caption even on systems with narrow default fonts.
+        auto wide = map.font();
+        wide.setLetterSpacing(QFont::AbsoluteSpacing, 2);
+        map.setFont(wide);
+        rows[1].timeMs = 2592000000LL;
+        rows[1].id = QString(180, QChar('a')) + QStringLiteral("甲");
+        rows[1].category = QStringLiteral("车辆");
+        map.reset(3552000, 64, 1512000000, rows[1].id, rows[1].category, QStringLiteral("folder/样本.csv"));
+        map.showUntil(rows, rows[1].timeMs, nullptr);
+        const auto narrow = map.grab().toImage();
+        const auto ratio = narrow.devicePixelRatio();
+        bool secondLine = false;
+        for (int y = 0; y < int(48 * ratio); ++y) {
+            for (int x = 0; x < narrow.width(); ++x) {
+                if (narrow.pixelColor(x, y).green() < 150) continue;
+                CHECK(x >= int(5 * ratio) && x < narrow.width() - int(5 * ratio));
+                if (y >= int(26 * ratio)) secondLine = true;
+            }
+        }
+        CHECK(secondLine);
+        const auto longPath = temp.filePath("long.png");
+        CHECK(map.savePng(longPath));
+        const QImage saved(longPath);
+        CHECK(saved.text("Source") == QStringLiteral("样本.csv"));
+        CHECK(saved.text("Category") == rows[1].category && saved.text("TrackId") == rows[1].id);
+        CHECK(saved.text("Caption").contains("1512000.000") && saved.text("Caption").contains("2592000.000"));
     }
     QUdpSocket local, peer;
     CHECK(local.bind(QHostAddress::LocalHost, 0) && peer.bind(QHostAddress::LocalHost, 0));
@@ -98,6 +131,11 @@ int main(int argc, char **argv) {
     auto *start = page.findChild<QDoubleSpinBox *>("historyStart");
     auto *end = page.findChild<QDoubleSpinBox *>("historyEnd");
     auto *seek = page.findChild<QSlider *>("historyTimeline");
+    auto *play = page.findChild<QPushButton *>("historyPlay");
+    auto *position = page.findChild<QLabel *>("historyPosition");
+    auto *back = page.findChild<QPushButton *>("historyImportSettings");
+    auto *resume = page.findChild<QPushButton *>("historyReturnPlayback");
+    CHECK(play && position && back && resume);
     auto *estimate = page.findChild<QCheckBox *>("historyEstimate");
     auto *ppi = page.findChild<QWidget *>("historyPpi");
     auto *tracks = page.findChild<QTableWidget *>("historyTracks");
@@ -129,6 +167,26 @@ int main(int argc, char **argv) {
     CHECK(view->total() == 4);
     seek->setValue(0);
     CHECK(view->total() == 1);
+    play->click();
+    seek->setValue(seek->maximum() / 2);
+    CHECK(position->text().contains(QStringLiteral("播放中")));
+    back->click();
+    resume->click();
+    CHECK(position->text().contains(QStringLiteral("已暂停")) && play->text() == QStringLiteral("继续"));
+    CHECK(view->total() == 3 && seek->value() == seek->maximum() / 2);
+    end->setValue(1);
+    CHECK(position->text().contains(QStringLiteral("已结束")) && play->text() == QStringLiteral("播放"));
+    end->setValue(2);
+    CHECK(play->text() == QStringLiteral("继续"));
+    back->click();
+    CHECK(load(csv.fileName()));
+    CHECK(seek->value() == 0 && play->text() == QStringLiteral("播放") && !heat->isChecked());
+    heat->click();
+    end->setValue(0.001);
+    play->click();
+    seek->setValue(seek->maximum());
+    CHECK(position->text().contains("0.001 / 2.000") && play->text() == QStringLiteral("播放"));
+    end->setValue(2);
     scope->setCurrentIndex(0);
     start->setValue(1);
     end->setValue(1);
@@ -143,6 +201,22 @@ int main(int argc, char **argv) {
     grid->setCurrentIndex(2);
     estimate->click();
     CHECK(view->total() == 1);
+    // Same samples and rendered cells, but distinct filter and scope labels.
+    const auto filteredPath = temp.filePath("filtered.png");
+    const auto unfilteredPath = temp.filePath("unfiltered.png");
+    const auto cumulativePath = temp.filePath("cumulative.png");
+    CHECK(view->savePng(unfilteredPath));
+    category->setText("Y");
+    CHECK(view->savePng(filteredPath));
+    scope->setCurrentIndex(1);
+    CHECK(view->savePng(cumulativePath));
+    const QImage filtered(filteredPath), cumulative(cumulativePath);
+    CHECK(!filtered.isNull() && !cumulative.isNull());
+    CHECK(filtered.text("Source") == "sample.csv" && filtered.text("TrackId") == "b");
+    CHECK(filtered.text("Category") == "Y" && filtered.text("Grid") == "128");
+    CHECK(filtered.text("Scope") == "interval" && cumulative.text("Scope") == "cumulative");
+    CHECK(filtered.text("Caption").contains(QStringLiteral("估计")));
+    CHECK(filtered != QImage(unfilteredPath) && filtered != cumulative);
     CHECK(load(":/history/ngsim/us101.csv"));
     CHECK(!heat->isChecked() && view->total() == 0 && ppi->isVisible());
     heat->click();
@@ -153,6 +227,8 @@ int main(int argc, char **argv) {
     CHECK(view->savePng(path));
     const QImage png(path);
     CHECK(!png.isNull());
+    CHECK(png.text("Source") == "us101.csv" && png.text("Scope") == "interval");
+    CHECK(png.text("TrackId").isEmpty() && png.text("Category").isEmpty() && png.text("Grid") == "64");
     int hotPixels = 0;
     for (int y = png.height() / 6; y < png.height() * 5 / 6; ++y)
         for (int x = 0; x < png.width(); ++x)

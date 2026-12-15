@@ -10,6 +10,8 @@
 
 namespace radar::ui {
 namespace {
+constexpr int captionFlags = Qt::AlignCenter | Qt::TextWordWrap;
+
 QColor ramp(double t) {
     static const QColor stops[] = {QColor("#357be6"), QColor("#22ccdf"), QColor("#69e5a7"),
                                    QColor("#ffda65"), QColor("#ff614a")};
@@ -30,24 +32,37 @@ HistoryHeatmapView::HistoryHeatmapView(QWidget *parent) : QWidget(parent) {
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 }
 
-void HistoryHeatmapView::reset(double rangeM, int side, qint64 start, const QString &id, const QString &category) {
+void HistoryHeatmapView::reset(double rangeM, int side, qint64 start, const QString &id, const QString &category,
+                               const QString &sourceName) {
     clearCellTip();
     grid_.reset(rangeM, side, start, id, category);
+    sourceName_ = QFileInfo(sourceName).fileName();
+    id_ = id;
+    category_ = category;
+    cumulative_ = false;
     startMs_ = start;
     image_ = {};
     caption_.clear();
+    captionHeight_ = 24;
     setAccessibleDescription({});
     update();
 }
 
 void HistoryHeatmapView::showUntil(const QVector<history::Record> &rows, qint64 end,
-                                   const history::ReplayIndex *estimates) {
+                                   const history::ReplayIndex *estimates, bool cumulative) {
     if (rows.isEmpty()) return;
+    cumulative_ = cumulative;
     const auto offset = [&](qint64 ms) { return QString::number((ms - rows.first().timeMs) / 1000.0, 'f', 3); };
-    caption_ = QStringLiteral("%1  ·  %2 – %3 s  ·  %4 m/格")
+    const auto caption = QStringLiteral("%1  ·  %2 – %3 s  ·  %4 m/格")
         .arg(estimates ? QStringLiteral("估计") : QStringLiteral("观测"), offset(startMs_), offset(end),
              QString::number(grid_.cellM(), 'g', 3));
-    if (grid_.advance(rows, end, estimates)) {
+    const int oldHeight = captionHeight_;
+    if (caption != caption_) {
+        caption_ = caption;
+        layoutCaption();
+    }
+    const bool changed = grid_.advance(rows, end, estimates);
+    if (changed) {
         const auto n = grid_.side();
         image_ = QImage(n, n, QImage::Format_ARGB32);
         image_.fill(Qt::transparent);
@@ -59,16 +74,25 @@ void HistoryHeatmapView::showUntil(const QVector<history::Record> &rows, qint64 
             }
         }
         setAccessibleDescription(QStringLiteral("采样点 %1，峰值 %2 点/格").arg(grid_.total()).arg(grid_.peak()));
-        // Windows reports isVisible() == false during the tooltip fade-in.
-        if (!tipText_.isEmpty() && QToolTip::text() == tipText_)
-            showCellTip(tipPosition_);
     }
+    // Windows reports isVisible() == false during the tooltip fade-in.
+    if ((changed || oldHeight != captionHeight_) && !tipText_.isEmpty() && QToolTip::text() == tipText_)
+        showCellTip(tipPosition_);
     update();
 }
 
+void HistoryHeatmapView::layoutCaption() {
+    auto f = font();
+    f.setPixelSize(13);
+    const auto bounds = QFontMetrics(f, this).boundingRect(0, 0, width() - 20, height(), captionFlags, caption_);
+    captionHeight_ = std::max(24, bounds.height());
+}
+
 QRect HistoryHeatmapView::plot() const {
-    const int size = std::min(width() - 20, height() - 92);
-    return {(width() - size) / 2, 33 + (height() - 92 - size) / 2, size, size};
+    const int top = captionHeight_ + 9;
+    const int available = height() - top - 59;
+    const int size = std::max(1, std::min(width() - 20, available));
+    return {(width() - size) / 2, top + (available - size) / 2, size, size};
 }
 
 void HistoryHeatmapView::paintEvent(QPaintEvent *) {
@@ -89,7 +113,7 @@ void HistoryHeatmapView::paintEvent(QPaintEvent *) {
     auto font = p.font();
     font.setPixelSize(13);
     p.setFont(font);
-    p.drawText(QRect(0, 4, width(), 24), Qt::AlignCenter, caption_);
+    p.drawText(QRect(10, 4, width() - 20, captionHeight_), captionFlags, caption_);
     if (!grid_.total()) {
         p.drawText(rect(), Qt::AlignCenter, QStringLiteral("当前筛选范围内没有采样点"));
         return;
@@ -146,7 +170,9 @@ bool HistoryHeatmapView::event(QEvent *e) {
         showCellTip(static_cast<QHelpEvent *>(e)->pos());
         return true;
     }
-    if (e->type() == QEvent::Leave || e->type() == QEvent::Hide || e->type() == QEvent::Resize)
+    const bool relayout = e->type() == QEvent::Resize || e->type() == QEvent::FontChange;
+    if (relayout) layoutCaption();
+    if (e->type() == QEvent::Leave || e->type() == QEvent::Hide || relayout)
         clearCellTip();
     if (e->type() == QEvent::MouseMove && !tipText_.isEmpty() && QToolTip::text() == tipText_)
         showCellTip(static_cast<QMouseEvent *>(e)->pos());
@@ -156,8 +182,43 @@ bool HistoryHeatmapView::event(QEvent *e) {
 bool HistoryHeatmapView::savePng(const QString &fileName) {
     if (!grid_.total() || QFileInfo(fileName).suffix().compare(QStringLiteral("png"), Qt::CaseInsensitive) != 0)
         return false;
+    const auto chart = grab();
+    if (chart.isNull()) return false;
+    const auto dpr = chart.devicePixelRatio();
+    const int w = std::max(640, width());
+    constexpr int header = 100;
+    QImage output(qRound(w * dpr), qRound(header * dpr) + chart.height(), QImage::Format_RGB32);
+    if (output.isNull()) return false;
+    output.setDevicePixelRatio(dpr);
+    output.fill(QColor("#101c28"));
+    QPainter painter(&output);
+    painter.drawPixmap((w - width()) / 2, header, chart);
+    auto labelFont = font();
+    labelFont.setPixelSize(14);
+    painter.setFont(labelFont);
+    painter.setPen(QColor("#d3e7f1"));
+    const auto line = [&](int i, const QString &text) {
+        const auto visible = painter.fontMetrics().elidedText(text, Qt::ElideMiddle, w - 36);
+        painter.drawText(QRect(16, 4 + i * 23, w - 32, 23), Qt::AlignCenter | Qt::TextSingleLine, visible);
+    };
+    line(0, QStringLiteral("轨迹热力图  ·  %1  ·  %2 × %2")
+        .arg(cumulative_ ? QStringLiteral("累计到当前") : QStringLiteral("整个区间")).arg(grid_.side()));
+    line(1, QStringLiteral("数据集  ") + (sourceName_.isEmpty() ? QStringLiteral("未命名") : sourceName_));
+    const auto filter = [](const QString &s) {
+        return s.isEmpty() ? QStringLiteral("全部") : QStringLiteral("「%1」").arg(s);
+    };
+    line(2, QStringLiteral("ID  ") + filter(id_));
+    line(3, QStringLiteral("类别  ") + filter(category_));
+    painter.end();
+    // Keep full filter values even when a long label is elided in the image.
+    output.setText("Source", sourceName_);
+    output.setText("TrackId", id_);
+    output.setText("Category", category_);
+    output.setText("Scope", cumulative_ ? "cumulative" : "interval");
+    output.setText("Grid", QString::number(grid_.side()));
+    output.setText("Caption", caption_);
     QSaveFile file(fileName);
-    return file.open(QIODevice::WriteOnly) && grab().save(&file, "PNG") && file.commit();
+    return file.open(QIODevice::WriteOnly) && output.save(&file, "PNG") && file.commit();
 }
 
 } // namespace radar::ui

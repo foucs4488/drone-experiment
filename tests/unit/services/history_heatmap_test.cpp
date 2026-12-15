@@ -60,6 +60,59 @@ int main() {
         grid.reset(index.heatmapRangeM(), n, 0, {}, {});
         CHECK(grid.advance(data.rows, 1000, &index) && grid.peak() == 2);
     }
+    // A change of altitude alone must never spread a stationary horizontal track.
+    for (const QByteArray location : {QByteArray("36.1,120.4"), QByteArray("31.2,121.5")}) {
+        QTemporaryFile geo;
+        CHECK(geo.open());
+        geo.write("elapsed_ms,track_id,latitude,longitude,altitude_m\n");
+        int t = 0;
+        for (int h : {0, 10, 30, 60, 90}) {
+            geo.write(QByteArray::number(t) + ",A," + location + "," + QByteArray::number(h) + "\n");
+            t += 1000;
+        }
+        geo.close();
+        const auto fields = previewCsv(geo.fileName()).header;
+        auto mapping = suggestMapping(fields);
+        for (bool custom : {false, true}) {
+            if (custom) mapping.origin = QPointF(120, 35);
+            const auto track = importCsv(geo.fileName(), fields, mapping);
+            CHECK(track.rows.size() == 5 && track.rows.last().altitudeM == 90);
+            index.build(track.rows);
+            for (int n : {32, 64, 128}) {
+                grid.reset(index.heatmapRangeM(), n, 0, {}, {});
+                CHECK(grid.advance(track.rows, 4000) && grid.peak() == 5);
+                CHECK(grid.advance(track.rows, 1000) && grid.peak() == 2);
+                grid.reset(index.heatmapRangeM(), n, 0, {}, {});
+                CHECK(grid.advance(track.rows, 4000, &index) && grid.peak() == 5);
+            }
+            for (const auto &r : track.rows) CHECK(r.horizontal == track.rows.first().horizontal);
+        }
+    }
+    for (int angle : {0, 90, 180, 270, 360}) {
+        QTemporaryFile polar;
+        CHECK(polar.open());
+        polar.write("elapsed_ms,track_id,slant_range_m,azimuth_deg,elevation_deg\n");
+        int t = 0;
+        for (const auto *distance : {"95.17", "95.20", "100"}) {
+            polar.write(QByteArray::number(t) + ",A," + distance + "," + QByteArray::number(angle) + ",0\n");
+            t += 1000;
+        }
+        polar.close();
+        const auto track = importCsv(polar.fileName(), header, suggestMapping(header));
+        CHECK(track.rows.size() == 3 && track.rows.first().rawSecond == angle);
+        index.build(track.rows);
+        for (int n : {32, 64, 128}) {
+            grid.reset(index.heatmapRangeM(), n, 0, {}, {});
+            CHECK(grid.advance(track.rows, 2000) && grid.total() == 3 && grid.peak() == 2);
+        }
+        for (const auto &r : track.rows) CHECK((angle % 180 ? r.horizontal.y() : r.horizontal.x()) == 0);
+    }
+    rows.clear();
+    add(0, "a", "1", {-1e-15, 0});
+    add(1, "a", "1", {0, 0});
+    add(2, "a", "1", {-1e-8, 0});
+    grid.reset(1, 64, 0, {}, {});
+    CHECK(grid.advance(rows, 2) && grid.count(32, 32) == 2 && grid.count(31, 32) == 1);
     rows.clear();
     grid.reset(10, 128, 0, {}, {});
     CHECK(!grid.advance(rows, 0));

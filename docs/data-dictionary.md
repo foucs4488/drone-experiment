@@ -112,6 +112,7 @@ ReviewGrouping（课程复核）：复核组编号、成员批号、核对项数
 | 导入质量 | 拒收、重复、文件逆序、缺速度或高度、缺俯仰按零计数 |
 | Estimate | 单独存放估计 X/Y 和速度，初始化/更新/间隔/时间/创新重置状态 |
 | HistoryHeatmap | 离线派生网格。side 表示每边格数，cellM 表示格长（米），count(x,y) 为单格记录数，total 为筛选后记录数，peak 为最大单格记录数。左上角是第 0 列第 0 行，横轴向右、纵坐标正向朝上。 |
+| 热力图 PNG 文本字段 | Source 为文件名，TrackId、Category 为空或缺省表示不限，Scope 为 interval（整个区间）或 cumulative（累计到当前），Grid 为每边格数，Caption 含观测或估计、相对秒区间和每格米数。 |
 | 实时水平距离 | `distance * cos(elevation)`，俯仰 ±90° 的水平距离为 0；原始斜距、方位、俯仰值保留 |
 
 NGSIM 的 0.3048 精确换算适用于英尺、ft/s 和 ft/s² 的空间单位。界面标示来源为公开车辆历史轨迹（视频提取）。

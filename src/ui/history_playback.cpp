@@ -164,7 +164,6 @@ HistoryPlayback::HistoryPlayback(QWidget *parent)
     connect(heatScope_, &QComboBox::currentIndexChanged, this, [this] { renderFrame(); });
     connect(exportHeat_, &QPushButton::clicked, this, [this] {
         suspend();
-        renderFrame();
         QFileDialog dialog(this, QStringLiteral("导出轨迹热力图"), {}, QStringLiteral("PNG (*.png)"));
         dialog.setAcceptMode(QFileDialog::AcceptSave);
         dialog.setDefaultSuffix(QStringLiteral("png"));
@@ -246,10 +245,7 @@ HistoryPlayback::HistoryPlayback(QWidget *parent)
         const auto ns = elapsed_.nsecsElapsed();
         elapsed_.restart();
         clock_.advance(double(ns) / 1e6, speeds[speed_->currentIndex()]);
-        if (clock_.offset() >= lastMs_) {
-            clock_.seek(lastMs_);
-            suspend();
-        }
+        if (clock_.offset() >= lastMs_) clock_.seek(lastMs_);
         renderFrame();
     });
     connect(play_, &QPushButton::clicked, this, &HistoryPlayback::togglePlay);
@@ -302,10 +298,18 @@ void HistoryPlayback::load(PlaybackData data, const QString &source) {
 }
 
 void HistoryPlayback::clear() {
-    suspend();
+    timer_->stop();
     data_ = {};
     frame_ = {};
     clock_.reset(0);
+    firstMs_ = lastMs_ = 0;
+    play_->setText(QStringLiteral("播放"));
+    play_->setEnabled(false);
+    time_->clear();
+    time_->setToolTip({});
+    const QSignalBlocker timelineSignals(timeline_);
+    timeline_->setValue(0);
+    timeline_->setEnabled(false);
     selection_.clear();
     selected_ = -1;
     const QSignalBlocker filterSignals(filter_);
@@ -325,14 +329,12 @@ void HistoryPlayback::clear() {
 
 void HistoryPlayback::suspend() {
     timer_->stop();
-    play_->setText(clock_.offset() > firstMs_ && clock_.offset() < lastMs_
-        ? QStringLiteral("继续") : QStringLiteral("播放"));
+    renderFrame();
 }
 
 void HistoryPlayback::leave() {
-    suspend();
     selection_.clear();
-    renderFrame();
+    suspend();
 }
 
 QString HistoryPlayback::filterId() const {
@@ -358,7 +360,6 @@ void HistoryPlayback::changeWindow() {
         end_->setValue(start_->value());
     }
     clock_.seek(std::clamp(clock_.offset(), firstMs_, lastMs_));
-    if (firstMs_ == lastMs_) suspend();
     resetHeatmap();
     renderFrame();
 }
@@ -371,18 +372,16 @@ void HistoryPlayback::resetHeatmap() {
     exportHeat_->setEnabled(false);
     const auto window = filterTime();
     heatmap_->reset(data_.index.heatmapRangeM(), heatGrid_->currentData().toInt(),
-                    window ? window->first : 0, filterId(), filterCategory());
+                    window ? window->first : 0, filterId(), filterCategory(), data_.dataset.name);
 }
 
 void HistoryPlayback::togglePlay() {
     if (timer_->isActive()) {
         suspend();
-        renderFrame();
     } else if (lastMs_ > firstMs_) {
         if (clock_.offset() >= lastMs_) clock_.seek(firstMs_);
         elapsed_.start();
         timer_->start();
-        play_->setText(QStringLiteral("暂停"));
         renderFrame();
     }
 }
@@ -399,10 +398,13 @@ void HistoryPlayback::select(qsizetype index) {
 void HistoryPlayback::renderFrame() {
     const auto &dataset = data_.dataset;
     if (dataset.rows.isEmpty()) return;
+    // Time ticks, seeks and changes to the playback window can all reach the end.
+    if (clock_.offset() >= lastMs_) timer_->stop();
     const auto at = dataset.rows.first().timeMs + clock_.offset();
     if (showHeat_->isChecked()) {
-        const auto end = heatScope_->currentIndex() == 0 ? dataset.rows.first().timeMs + lastMs_ : at;
-        heatmap_->showUntil(dataset.rows, end, estimate_->isChecked() ? &data_.index : nullptr);
+        const bool cumulative = heatScope_->currentIndex() == 1;
+        const auto end = cumulative ? at : dataset.rows.first().timeMs + lastMs_;
+        heatmap_->showUntil(dataset.rows, end, estimate_->isChecked() ? &data_.index : nullptr, cumulative);
         exportHeat_->setEnabled(heatmap_->total() > 0);
     }
     auto next = data_.index.frame(dataset.rows, at, filterId(), filterCategory(), dataset.rows.first().timeMs + firstMs_);
@@ -456,13 +458,17 @@ void HistoryPlayback::renderFrame() {
     timeline_->setValue(clock_.slider());
     timeline_->setEnabled(clock_.duration() > 0);
     play_->setEnabled(lastMs_ > firstMs_);
+    const bool inProgress = clock_.offset() > firstMs_ && clock_.offset() < lastMs_;
+    play_->setText(timer_->isActive() ? QStringLiteral("暂停")
+        : inProgress ? QStringLiteral("继续") : QStringLiteral("播放"));
     const QString state = clock_.duration() == 0 ? QStringLiteral("单时刻")
         : clock_.offset() == lastMs_ ? QStringLiteral("已结束")
         : timer_->isActive() ? QStringLiteral("播放中") : QStringLiteral("已暂停");
     const auto timestamp = dataset.time == history::TimeFormat::ElapsedMilliseconds
         ? QString() : QDateTime::fromMSecsSinceEpoch(at, Qt::UTC).toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz 'UTC'")) + QStringLiteral(" · ");
     time_->setText(QStringLiteral("%1%2 / %3 秒 · %4%5 条 · %6")
-        .arg(timestamp, number(clock_.offset() / 1000.0), number(clock_.duration() / 1000.0))
+        .arg(timestamp, QString::number(clock_.offset() / 1000.0, 'f', 3),
+             QString::number(clock_.duration() / 1000.0, 'f', 3))
         .arg(frame_.indices.size()).arg(frame_.truncated ? QStringLiteral("+") : QString(), state));
     time_->setToolTip(frame_.truncated ? QStringLiteral("帧显示已达处理上限。可输入完整 ID 查找任意轨迹。") : QString());
     canvas_->update();
