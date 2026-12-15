@@ -38,6 +38,8 @@ sudo apt install ./OUC-Radar-Workbench-1.1.0-linux-x64.deb
 
 ## 工作台
 
+**轨迹热力图（候选）**　进入「历史数据」，校验并载入 CSV 或内置样本，勾选「轨迹热力图」。可按筛选区间查看每格采样点数，也可边播放边累计，支持悬停读数及导出 PNG。详见[热力图使用说明](docs/user-guide.md#轨迹热力图)。
+
 ![已安装的 Windows 工作台显示八条仿真航迹](docs/product-polish/screenshots/installed-live.png)
 
 | 页面 | 功能 |

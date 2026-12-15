@@ -25,10 +25,12 @@ public:
     QVector<qsizetype> tail(const QVector<Record> &rows, qsizetype selected) const;
     const Estimate &estimate(qsizetype index) const { return estimates_.at(index); }
     double maxRangeM() const { return rangeM_; }
+    double heatmapRangeM() const { return heatRangeM_ > 0 ? heatRangeM_ : 1.0; }
 private:
     QHash<QString, QVector<qsizetype>> tracks_;
     QVector<Estimate> estimates_;
     double rangeM_ = 10.0;
+    double heatRangeM_ = 0.0;
 };
 
 class ReplayClock {

@@ -60,6 +60,7 @@ target_include_directories(radar_models INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/s
 
 add_library(radar_history_csv STATIC
     src/services/history_csv.cpp
+    src/services/history_heatmap.cpp
     src/services/history_replay.cpp
     src/services/history_reporting.cpp
     src/services/trajectory_filter.cpp)
@@ -238,6 +239,16 @@ if(BUILD_TESTING)
     add_executable(history_replay_test tests/unit/services/history_replay_test.cpp)
     target_link_libraries(history_replay_test PRIVATE radar_history_csv)
     add_test(NAME history_replay COMMAND history_replay_test)
+
+    add_executable(history_heatmap_test tests/unit/services/history_heatmap_test.cpp)
+    target_link_libraries(history_heatmap_test PRIVATE radar_history_csv)
+    add_test(NAME history_heatmap COMMAND history_heatmap_test)
+
+    add_executable(history_heatmap_ui_test tests/ui/history_heatmap_ui_test.cpp)
+    target_link_libraries(history_heatmap_ui_test PRIVATE command_center_window)
+    radar_history_examples(history_heatmap_ui_test)
+    add_test(NAME history_heatmap_ui COMMAND history_heatmap_ui_test)
+    set_tests_properties(history_heatmap_ui PROPERTIES TIMEOUT 25 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(history_experiment tools/history_experiment.cpp)
     target_link_libraries(history_experiment PRIVATE radar_history_csv radar_history_export)

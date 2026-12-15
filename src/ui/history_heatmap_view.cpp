@@ -1,0 +1,124 @@
+#include "history_heatmap_view.h"
+#include <QHelpEvent>
+#include <QPainter>
+#include <QSaveFile>
+#include <QToolTip>
+#include <algorithm>
+#include <cmath>
+
+namespace radar::ui {
+namespace {
+QColor ramp(double t) {
+    static const QColor stops[] = {QColor("#357be6"), QColor("#22ccdf"), QColor("#69e5a7"),
+                                   QColor("#ffda65"), QColor("#ff614a")};
+    const int i = std::min(3, int(t * 4));
+    const double f = t * 4 - i;
+    const auto &a = stops[i], &b = stops[i + 1];
+    return QColor::fromRgbF(a.redF() + f * (b.redF() - a.redF()),
+                            a.greenF() + f * (b.greenF() - a.greenF()),
+                            a.blueF() + f * (b.blueF() - a.blueF()));
+}
+}
+
+HistoryHeatmapView::HistoryHeatmapView(QWidget *parent) : QWidget(parent) {
+    setObjectName(QStringLiteral("historyHeatmapView"));
+    setAccessibleName(QStringLiteral("轨迹热力图，颜色表示每格采样点数"));
+    setMinimumSize(330, 300);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+}
+
+void HistoryHeatmapView::reset(double rangeM, int side, qint64 start, const QString &id, const QString &category) {
+    grid_.reset(rangeM, side, start, id, category);
+    startMs_ = start;
+    image_ = {};
+    caption_.clear();
+    setAccessibleDescription({});
+    update();
+}
+
+void HistoryHeatmapView::showUntil(const QVector<history::Record> &rows, qint64 end,
+                                   const history::ReplayIndex *estimates) {
+    if (rows.isEmpty()) return;
+    const auto offset = [&](qint64 ms) { return QString::number((ms - rows.first().timeMs) / 1000.0, 'f', 3); };
+    caption_ = QStringLiteral("%1  ·  %2 – %3 s  ·  %4 m/格")
+        .arg(estimates ? QStringLiteral("估计") : QStringLiteral("观测"), offset(startMs_), offset(end),
+             QString::number(grid_.cellM(), 'g', 3));
+    if (grid_.advance(rows, end, estimates)) {
+        const auto n = grid_.side();
+        image_ = QImage(n, n, QImage::Format_ARGB32);
+        image_.fill(Qt::transparent);
+        const auto scale = std::log(std::max(2, grid_.peak()));
+        for (int y = 0; y < n; ++y) {
+            for (int x = 0; x < n; ++x) {
+                const auto count = grid_.count(x, y);
+                if (count) image_.setPixelColor(x, y, ramp(std::log(count) / scale));
+            }
+        }
+        setAccessibleDescription(QStringLiteral("采样点 %1，峰值 %2 点/格").arg(grid_.total()).arg(grid_.peak()));
+    }
+    update();
+}
+
+QRectF HistoryHeatmapView::plot() const {
+    const double size = std::min(width() - 20, height() - 92);
+    return {(width() - size) / 2, 33 + (height() - 92 - size) / 2, size, size};
+}
+
+void HistoryHeatmapView::paintEvent(QPaintEvent *) {
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.fillRect(rect(), QColor("#101c28"));
+    const auto box = plot();
+    p.setPen(QColor("#294358"));
+    for (int i = 0; i <= 8; ++i) {
+        const double d = i * box.width() / 8;
+        p.drawLine(box.topLeft() + QPointF(d, 0), box.bottomLeft() + QPointF(d, 0));
+        p.drawLine(box.topLeft() + QPointF(0, d), box.topRight() + QPointF(0, d));
+    }
+    p.setPen(QColor("#53728a"));
+    p.drawLine(QPointF(box.left(), box.center().y()), QPointF(box.right(), box.center().y()));
+    p.drawLine(QPointF(box.center().x(), box.top()), QPointF(box.center().x(), box.bottom()));
+    p.setPen(QColor("#d3e7f1"));
+    auto font = p.font();
+    font.setPixelSize(13);
+    p.setFont(font);
+    p.drawText(QRect(0, 4, width(), 24), Qt::AlignCenter, caption_);
+    if (!grid_.total()) {
+        p.drawText(rect(), Qt::AlignCenter, QStringLiteral("当前筛选范围内没有采样点"));
+        return;
+    }
+    p.drawImage(box, image_);
+    const auto legend = QRectF((width() - 180) / 2.0, height() - 45, 180, 10);
+    QLinearGradient gradient(legend.topLeft(), legend.topRight());
+    for (int i = 0; i <= 4; ++i) gradient.setColorAt(i / 4.0, ramp(i / 4.0));
+    p.fillRect(legend, grid_.peak() == 1 ? QBrush(ramp(0)) : QBrush(gradient));
+    p.drawText(QRectF(0, height() - 52, legend.left() - 8, 24), Qt::AlignRight | Qt::AlignVCenter, "1");
+    p.drawText(QRectF(legend.right() + 8, height() - 52, legend.left() - 8, 24),
+               Qt::AlignLeft | Qt::AlignVCenter, QString::number(grid_.peak()));
+    p.drawText(QRect(0, height() - 30, width(), 25), Qt::AlignCenter,
+               QStringLiteral("共 %1 点  ·  点/格（对数色阶）  ·  +Y ↑  +X →").arg(grid_.total()));
+}
+
+bool HistoryHeatmapView::event(QEvent *e) {
+    if (e->type() != QEvent::ToolTip) return QWidget::event(e);
+    const auto *help = static_cast<QHelpEvent *>(e);
+    const auto box = plot();
+    const auto v = (QPointF(help->pos()) - box.topLeft()) * (grid_.side() / box.width());
+    if (v.x() >= 0 && v.x() < grid_.side() && v.y() >= 0 && v.y() < grid_.side()) {
+        const int x = int(v.x()), y = int(v.y());
+        QToolTip::showText(help->globalPos(), QStringLiteral("本格 %1 点\n中心 X %2 m，Y %3 m")
+            .arg(grid_.count(x, y)).arg((x + 0.5 - grid_.side() / 2.0) * grid_.cellM(), 0, 'g', 4)
+            .arg((grid_.side() / 2.0 - y - 0.5) * grid_.cellM(), 0, 'g', 4), this);
+    } else {
+        QToolTip::hideText();
+    }
+    return true;
+}
+
+bool HistoryHeatmapView::savePng(const QString &fileName) {
+    if (!grid_.total()) return false;
+    QSaveFile file(fileName);
+    return file.open(QIODevice::WriteOnly) && grab().save(&file, "PNG") && file.commit();
+}
+
+} // namespace radar::ui
