@@ -129,6 +129,14 @@ A 维护统一基线；每名成员必须亲自完成 Qt 自检。E 本机已经
 
 使用 `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_week1.ps1 -Module All -CleanBuild` 干净配置并连续四轮运行全量 CTest。新注册回归覆盖投影、解析、源间隔和过滤、回放时钟、导出和工作台入口。另用 Qt Windows 平台运行 `history_workspace_test.exe SCREENSHOT_DIR` 抓取真实运行窗口内容、以 `history_benchmark.exe ROWS` 记录 1 万、5 万和 10 万行。Linux 与 macOS 证据取原生安装包工作流。
 
+## HM-01 历史轨迹热力图
+
+第二轮回归覆盖两组经纬度在默认及自定义原点下的纯高度变化、四个正方向、网格边界舍入及真实相邻点。界面测试检查暂停返回、替换数据、调整终点及毫秒读数。用相同热区对比筛选和统计模式不同的 PNG，回读中文、长 ID 与不含目录的文件名。在 330 × 300 小窗口检查长标题换行、留白和悬停位置。
+
+边界回归覆盖极坐标 0° 与 360° 同格且保留原始角度、最小窗口三档网格的像素与悬停读数一致、鼠标不动时累计与回退更新读数、拒绝非 PNG 后缀。保存对话框手测应检查无后缀自动补全、错误后缀重选和取消时原文件不变。
+
+执行 `ctest --test-dir build/release -R history_heatmap --output-on-failure`。单元测试覆盖坐标边界、同时间戳、筛选交集、回退和 50 万点。界面测试通过工作台加载本地 CSV 和 NGSIM，验证切换、筛选、空结果、替换、清空、PNG 解码和热区像素。可用 `history_heatmap_ui_test.exe preview.png` 截取 NGSIM，或追加一个能自动映射的本地 CSV 路径截取自选数据。
+
 ## 候选回归入口
 
 保留原有 CTest。course_simulation_review、course_review_grouping、course_review_workspace 分别覆盖纯算法、分组契约和正式 Qt 入口。Windows 使用 verify_week1.ps1 -Module All -CleanBuild，对固定候选文件树连续执行四轮。以 Windows Qt 平台另跑 course_review_workspace_test.exe SCREENSHOT_DIR 验证真实窗口。Linux 与 macOS 分别从 CI 取构建、CTest、安装和双进程冒烟证据。

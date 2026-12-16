@@ -10,6 +10,7 @@ void ReplayIndex::build(const QVector<Record> &rows, ImportControl *control) {
     estimates_.clear();
     estimates_.resize(rows.size());
     rangeM_ = 10.0;
+    heatRangeM_ = 0.0;
     QHash<QString, TrajectoryFilter> filters;
     for (qsizetype i = 0; i < rows.size(); ++i) {
         if (control && control->canceled) return;
@@ -17,6 +18,10 @@ void ReplayIndex::build(const QVector<Record> &rows, ImportControl *control) {
         tracks_[row.id].append(i);
         estimates_[i] = filters[row.id].update(row.timeMs, row.horizontal);
         const auto &estimated = estimates_.at(i).position;
+        // Keep the heatmap scale stable across filters, without the PPI's 10 m floor.
+        heatRangeM_ = std::max({heatRangeM_, 1.05 * std::abs(row.horizontal.x()),
+                                1.05 * std::abs(row.horizontal.y()), 1.05 * std::abs(estimated.x()),
+                                1.05 * std::abs(estimated.y())});
         rangeM_ = std::max({rangeM_, 1.08 * std::hypot(row.horizontal.x(), row.horizontal.y()),
                            1.08 * std::hypot(estimated.x(), estimated.y())});
     }

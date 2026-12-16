@@ -48,7 +48,9 @@ HistoryPage::HistoryPage(QWidget *parent) : QWidget(parent) {
     auto *root = new QVBoxLayout(this);
     auto *navigation = new QHBoxLayout;
     auto *back = new QPushButton(QStringLiteral("导入设置"), this);
+    back->setObjectName(QStringLiteral("historyImportSettings"));
     returnPlayback_ = new QPushButton(QStringLiteral("返回回放"), this);
+    returnPlayback_->setObjectName(QStringLiteral("historyReturnPlayback"));
     clear_ = new QPushButton(QStringLiteral("清空数据集"), this);
     clear_->setObjectName(QStringLiteral("historyClear"));
     navigation->addWidget(back);

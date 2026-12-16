@@ -12,6 +12,7 @@ class QLabel;
 class QLineEdit;
 class QPushButton;
 class QSlider;
+class QStackedWidget;
 class QTableWidget;
 class QTimer;
 
@@ -24,6 +25,7 @@ struct PlaybackData {
 };
 
 class HistoryCanvas;
+class HistoryHeatmapView;
 
 class HistoryPlayback final : public QWidget {
 public:
@@ -39,6 +41,7 @@ public:
 private:
     friend class HistoryCanvas;
     void renderFrame();
+    void resetHeatmap();
     void select(qsizetype index);
     void togglePlay();
     void changeWindow();
@@ -50,6 +53,12 @@ private:
     QElapsedTimer elapsed_;
     QTimer *timer_;
     HistoryCanvas *canvas_;
+    HistoryHeatmapView *heatmap_;
+    QStackedWidget *views_;
+    QCheckBox *showHeat_;
+    QComboBox *heatScope_;
+    QComboBox *heatGrid_;
+    QPushButton *exportHeat_;
     QTableWidget *list_;
     QLabel *source_;
     QLabel *time_;

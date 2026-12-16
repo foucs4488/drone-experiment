@@ -1,9 +1,14 @@
 #include "history_playback.h"
+#include "history_heatmap_view.h"
 
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDoubleSpinBox>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QMessageBox>
+#include <QStackedWidget>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
@@ -120,9 +125,61 @@ HistoryPlayback::HistoryPlayback(QWidget *parent)
     layout->addWidget(source_);
     auto *body = new QHBoxLayout;
     layout->addLayout(body, 1);
-    body->addWidget(canvas_, 3);
+    views_ = new QStackedWidget(this);
+    heatmap_ = new HistoryHeatmapView(this);
+    views_->addWidget(canvas_);
+    views_->addWidget(heatmap_);
+    body->addWidget(views_, 3);
     auto *tracks = new QVBoxLayout;
     body->addLayout(tracks, 2);
+    showHeat_ = new QCheckBox(QStringLiteral("轨迹热力图"), this);
+    showHeat_->setObjectName(QStringLiteral("historyHeatmap"));
+    showHeat_->setToolTip(QStringLiteral("每条采样记录计一次。采样频率会影响颜色，悬停查看本格点数。"));
+    heatScope_ = new QComboBox(this);
+    heatScope_->setObjectName(QStringLiteral("historyHeatScope"));
+    heatScope_->setAccessibleName(QStringLiteral("热力图统计时段"));
+    heatScope_->addItems({QStringLiteral("整个区间"), QStringLiteral("累计到当前")});
+    heatGrid_ = new QComboBox(this);
+    heatGrid_->setObjectName(QStringLiteral("historyHeatGrid"));
+    heatGrid_->setAccessibleName(QStringLiteral("热力图网格"));
+    for (int side : {32, 64, 128}) heatGrid_->addItem(QStringLiteral("%1 × %1").arg(side), side);
+    heatGrid_->setCurrentIndex(1);
+    exportHeat_ = new QPushButton(QStringLiteral("导出 PNG"), this);
+    exportHeat_->setObjectName(QStringLiteral("historyHeatExport"));
+    tracks->addWidget(showHeat_);
+    auto *heatControls = new QHBoxLayout;
+    heatControls->addWidget(heatScope_);
+    heatControls->addWidget(heatGrid_);
+    heatControls->addWidget(exportHeat_);
+    tracks->addLayout(heatControls);
+    connect(showHeat_, &QCheckBox::toggled, this, [this](bool enabled) {
+        views_->setCurrentWidget(enabled ? static_cast<QWidget *>(heatmap_) : canvas_);
+        resetHeatmap();
+        renderFrame();
+    });
+    connect(heatGrid_, &QComboBox::currentIndexChanged, this, [this] {
+        resetHeatmap();
+        renderFrame();
+    });
+    connect(heatScope_, &QComboBox::currentIndexChanged, this, [this] { renderFrame(); });
+    connect(exportHeat_, &QPushButton::clicked, this, [this] {
+        suspend();
+        QFileDialog dialog(this, QStringLiteral("导出轨迹热力图"), {}, QStringLiteral("PNG (*.png)"));
+        dialog.setAcceptMode(QFileDialog::AcceptSave);
+        dialog.setDefaultSuffix(QStringLiteral("png"));
+        dialog.selectFile(QStringLiteral("history-heatmap.png"));
+        while (dialog.exec() == QDialog::Accepted) {
+            const auto path = dialog.selectedFiles().value(0);
+            if (QFileInfo(path).suffix().compare(QStringLiteral("png"), Qt::CaseInsensitive) != 0) {
+                QMessageBox::warning(this, QStringLiteral("文件格式不符"), QStringLiteral("请使用 .png 扩展名或直接输入文件名。"));
+                continue;
+            }
+            if (!heatmap_->savePng(path))
+                QMessageBox::warning(this, QStringLiteral("导出失败"), QStringLiteral("无法保存热力图，请检查输出路径。"));
+            break;
+        }
+    });
+    resetHeatmap();
     filter_->setObjectName(QStringLiteral("historyFilter"));
     filter_->setPlaceholderText(QStringLiteral("输入完整轨迹 ID 筛选"));
     filter_->setClearButtonEnabled(true);
@@ -188,10 +245,7 @@ HistoryPlayback::HistoryPlayback(QWidget *parent)
         const auto ns = elapsed_.nsecsElapsed();
         elapsed_.restart();
         clock_.advance(double(ns) / 1e6, speeds[speed_->currentIndex()]);
-        if (clock_.offset() >= lastMs_) {
-            clock_.seek(lastMs_);
-            suspend();
-        }
+        if (clock_.offset() >= lastMs_) clock_.seek(lastMs_);
         renderFrame();
     });
     connect(play_, &QPushButton::clicked, this, &HistoryPlayback::togglePlay);
@@ -206,14 +260,17 @@ HistoryPlayback::HistoryPlayback(QWidget *parent)
     });
     connect(estimate_, &QCheckBox::toggled, this, [this] {
         frame_.indices.clear();
+        resetHeatmap();
         renderFrame();
     });
     connect(filter_, &QLineEdit::textChanged, this, [this] {
         selection_.clear();
+        resetHeatmap();
         renderFrame();
     });
     connect(category_, &QLineEdit::textChanged, this, [this] {
         selection_.clear();
+        resetHeatmap();
         renderFrame();
     });
     connect(start_, &QDoubleSpinBox::valueChanged, this, [this] { changeWindow(); });
@@ -241,10 +298,18 @@ void HistoryPlayback::load(PlaybackData data, const QString &source) {
 }
 
 void HistoryPlayback::clear() {
-    suspend();
+    timer_->stop();
     data_ = {};
     frame_ = {};
     clock_.reset(0);
+    firstMs_ = lastMs_ = 0;
+    play_->setText(QStringLiteral("播放"));
+    play_->setEnabled(false);
+    time_->clear();
+    time_->setToolTip({});
+    const QSignalBlocker timelineSignals(timeline_);
+    timeline_->setValue(0);
+    timeline_->setEnabled(false);
     selection_.clear();
     selected_ = -1;
     const QSignalBlocker filterSignals(filter_);
@@ -253,6 +318,9 @@ void HistoryPlayback::clear() {
     const QSignalBlocker categorySignals(category_);
     category_->clear();
     estimate_->setChecked(false);
+    showHeat_->setChecked(false);
+    heatScope_->setCurrentIndex(0);
+    resetHeatmap();
     list_->setRowCount(0);
     details_->clear();
     source_->clear();
@@ -261,14 +329,12 @@ void HistoryPlayback::clear() {
 
 void HistoryPlayback::suspend() {
     timer_->stop();
-    play_->setText(clock_.offset() > firstMs_ && clock_.offset() < lastMs_
-        ? QStringLiteral("继续") : QStringLiteral("播放"));
+    renderFrame();
 }
 
 void HistoryPlayback::leave() {
-    suspend();
     selection_.clear();
-    renderFrame();
+    suspend();
 }
 
 QString HistoryPlayback::filterId() const {
@@ -294,19 +360,28 @@ void HistoryPlayback::changeWindow() {
         end_->setValue(start_->value());
     }
     clock_.seek(std::clamp(clock_.offset(), firstMs_, lastMs_));
-    if (firstMs_ == lastMs_) suspend();
+    resetHeatmap();
     renderFrame();
+}
+
+void HistoryPlayback::resetHeatmap() {
+    const bool enabled = showHeat_->isChecked();
+    heatGrid_->setVisible(enabled);
+    heatScope_->setVisible(enabled);
+    exportHeat_->setVisible(enabled);
+    exportHeat_->setEnabled(false);
+    const auto window = filterTime();
+    heatmap_->reset(data_.index.heatmapRangeM(), heatGrid_->currentData().toInt(),
+                    window ? window->first : 0, filterId(), filterCategory(), data_.dataset.name);
 }
 
 void HistoryPlayback::togglePlay() {
     if (timer_->isActive()) {
         suspend();
-        renderFrame();
     } else if (lastMs_ > firstMs_) {
         if (clock_.offset() >= lastMs_) clock_.seek(firstMs_);
         elapsed_.start();
         timer_->start();
-        play_->setText(QStringLiteral("暂停"));
         renderFrame();
     }
 }
@@ -323,7 +398,15 @@ void HistoryPlayback::select(qsizetype index) {
 void HistoryPlayback::renderFrame() {
     const auto &dataset = data_.dataset;
     if (dataset.rows.isEmpty()) return;
+    // Time ticks, seeks and changes to the playback window can all reach the end.
+    if (clock_.offset() >= lastMs_) timer_->stop();
     const auto at = dataset.rows.first().timeMs + clock_.offset();
+    if (showHeat_->isChecked()) {
+        const bool cumulative = heatScope_->currentIndex() == 1;
+        const auto end = cumulative ? at : dataset.rows.first().timeMs + lastMs_;
+        heatmap_->showUntil(dataset.rows, end, estimate_->isChecked() ? &data_.index : nullptr, cumulative);
+        exportHeat_->setEnabled(heatmap_->total() > 0);
+    }
     auto next = data_.index.frame(dataset.rows, at, filterId(), filterCategory(), dataset.rows.first().timeMs + firstMs_);
     if (next.indices != frame_.indices || list_->rowCount() != next.indices.size()) {
         list_->setUpdatesEnabled(false);
@@ -366,20 +449,26 @@ void HistoryPlayback::renderFrame() {
             .arg(value(item.altitudeM), value(item.speedMps), value(item.headingDeg),
                  item.category.isEmpty() ? QStringLiteral("—") : item.category));
     } else {
-        details_->setText(QStringLiteral("在列表或 PPI 中选择轨迹。"));
+        details_->setText(showHeat_->isChecked()
+            ? QStringLiteral("悬停查看网格点数。列表显示当前帧，按 ID 或类别筛选热力图。")
+            : QStringLiteral("在列表或 PPI 中选择轨迹。"));
     }
 
     const QSignalBlocker block(timeline_);
     timeline_->setValue(clock_.slider());
     timeline_->setEnabled(clock_.duration() > 0);
     play_->setEnabled(lastMs_ > firstMs_);
+    const bool inProgress = clock_.offset() > firstMs_ && clock_.offset() < lastMs_;
+    play_->setText(timer_->isActive() ? QStringLiteral("暂停")
+        : inProgress ? QStringLiteral("继续") : QStringLiteral("播放"));
     const QString state = clock_.duration() == 0 ? QStringLiteral("单时刻")
         : clock_.offset() == lastMs_ ? QStringLiteral("已结束")
         : timer_->isActive() ? QStringLiteral("播放中") : QStringLiteral("已暂停");
     const auto timestamp = dataset.time == history::TimeFormat::ElapsedMilliseconds
         ? QString() : QDateTime::fromMSecsSinceEpoch(at, Qt::UTC).toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz 'UTC'")) + QStringLiteral(" · ");
     time_->setText(QStringLiteral("%1%2 / %3 秒 · %4%5 条 · %6")
-        .arg(timestamp, number(clock_.offset() / 1000.0), number(clock_.duration() / 1000.0))
+        .arg(timestamp, QString::number(clock_.offset() / 1000.0, 'f', 3),
+             QString::number(clock_.duration() / 1000.0, 'f', 3))
         .arg(frame_.indices.size()).arg(frame_.truncated ? QStringLiteral("+") : QString(), state));
     time_->setToolTip(frame_.truncated ? QStringLiteral("帧显示已达处理上限。可输入完整 ID 查找任意轨迹。") : QString());
     canvas_->update();
