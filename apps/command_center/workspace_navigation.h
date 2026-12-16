@@ -14,6 +14,10 @@ public:
         setCursor(Qt::PointingHandCursor);
         setFocusPolicy(Qt::StrongFocus);
     }
+    void setCompact(bool compact) {
+        compact_ = compact;
+        update();
+    }
 
 protected:
     void paintEvent(QPaintEvent *) override {
@@ -30,11 +34,12 @@ protected:
         }
         if (isChecked()) p.fillRect(QRectF(3, 8, 2, height() - 16), accent);
         p.save();
-        p.translate(12, (height() - 18) / 2.0);
+        p.translate(compact_ ? (width() - 18) / 2.0 : 12.0, (height() - 18) / 2.0);
         p.setBrush(Qt::NoBrush);
         p.setPen(QPen(isChecked() ? accent : textColor, 1.35, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         drawIcon(p);
         p.restore();
+        if (compact_) return;
         auto labelFont = font();
         labelFont.setWeight(isChecked() ? QFont::DemiBold : QFont::Normal);
         p.setFont(labelFont);
@@ -87,6 +92,7 @@ private:
     }
 
     WorkspaceIcon icon_;
+    bool compact_ = false;
 };
 
 } // namespace radar::app

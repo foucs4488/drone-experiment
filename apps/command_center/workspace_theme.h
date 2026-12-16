@@ -70,12 +70,15 @@ private:
             }
             QFrame#navigation { background: @nav@; }
             QFrame#topBar { background: @nav@; border-bottom: 1px solid @border@; }
+            QFrame#workspaceTabStrip { background: @nav@; border-bottom: 1px solid @border@; }
+            QFrame#workspaceOutput { background: @nav@; border-top: 1px solid @border@; }
             QFrame#workspaceStatusBar { background: @nav@; border-top: 1px solid @border@; }
             QFrame#workspaceStatusBar QLabel { font-size: 12px; }
             QFrame#surface, QWidget#detailContent, QWidget#detailViewport { background: @panel@; }
             QTabWidget::pane { background: @panel@; border-top: 1px solid @border@; }
             QLabel#productName { font-size: 19px; font-weight: 650; color: @text@; }
             QLabel#sectionTitle { font-size: 15px; font-weight: 650; }
+            QLabel#outputTitle { font-size: 12px; font-weight: 650; }
             QLabel#navSection { color: @muted@; font-size: 12px; font-weight: 650; padding: 5px 12px; }
             QLabel#minor, QLabel[detailRole="name"] { color: @muted@; font-size: 12px; }
             QLabel[detailRole="value"], QLabel#linkStatus { font-weight: 600; }
@@ -85,6 +88,16 @@ private:
             QTabBar::tab:selected {
                 background: @selection@; border-color: @accent@;
             }
+            QTabBar#workspaceTabs::tab {
+                background: @nav@; border: 0; border-top: 2px solid transparent;
+                border-right: 1px solid @border@; padding: 5px 10px; min-height: 18px;
+            }
+            QTabBar#workspaceTabs::tab:selected { background: @panel@; border-top-color: @accent@; }
+            QTabBar#workspaceTabs::tab:!selected:hover { background: @secondary@; }
+            QToolButton#workspaceTabClose {
+                color: @muted@; background: transparent; border: 0; border-radius: 3px; font-size: 16px;
+            }
+            QToolButton#workspaceTabClose:hover { color: @text@; background: @selection@; }
             QSplitter::handle { background: @border@; border: 3px solid @bg@; }
             QScrollArea { border: 0; background: transparent; }
             QTableView, QPlainTextEdit, QTextEdit, QTextBrowser, QListView, QTreeView {
@@ -98,6 +111,7 @@ private:
                 font-family: "Cascadia Mono", "Consolas", "Microsoft YaHei UI", monospace;
                 font-size: 12px;
             }
+            QPlainTextEdit#eventLog { background: @bg@; border: 0; }
             QHeaderView::section, QTabBar::tab {
                 background: @secondary@; color: @text@; padding: 6px 8px;
                 border: 0; border-bottom: 1px solid @border@;
@@ -120,6 +134,14 @@ private:
             QDoubleSpinBox:disabled { background: @panel@; color: @disabled@; }
             QPushButton#startSimulator:enabled, QPushButton#openSetup:enabled,
             QPushButton#applyObservationCsv:enabled { background: @selection@; border-color: @accent@; }
+            QToolButton#workspaceLayoutMenu, QToolButton#toggleRuntimeLog {
+                background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 3px 6px;
+            }
+            QToolButton#workspaceLayoutMenu:hover, QToolButton#toggleRuntimeLog:hover,
+            QToolButton#toggleRuntimeLog:checked { background: @selection@; }
+            QPushButton#workspaceQuickJump { color: @muted@; }
+            QDialog#workspaceJumpDialog { border: 1px solid @accent@; }
+            QListWidget#workspaceJumpResults::item { min-height: 24px; padding: 3px 8px; }
             QToolTip { background: @panel@; color: @text@; border: 1px solid @border@; }
             QScrollBar:vertical { background: @bg@; width: 10px; }
             QScrollBar:horizontal { background: @bg@; height: 10px; }

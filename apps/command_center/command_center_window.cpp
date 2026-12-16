@@ -6,6 +6,7 @@
 
 #include "simulation_panel.h"
 #include "workspace_navigation.h"
+#include "workspace_page_controls.h"
 #include "workspace_theme.h"
 #include "config/config_panel.h"
 #include "config/radar_config_command_service.h"
@@ -14,6 +15,7 @@
 #include "ui/target_detail.h"
 #include "ui/target_list.h"
 
+#include <QAction>
 #include <QButtonGroup>
 #include <QCloseEvent>
 #include <QComboBox>
@@ -25,14 +27,17 @@
 #include <QHBoxLayout>
 #include <QKeySequence>
 #include <QLabel>
+#include <QMenu>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSettings>
+#include <QShortcut>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStyle>
+#include <QTabBar>
 #include <QTableWidget>
 #include <QTextDocument>
 #include <QToolButton>
@@ -112,13 +117,24 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     theme->addItems({QStringLiteral("深色"), QStringLiteral("浅色")});
     theme->setCurrentIndex(settings && settings->value(QStringLiteral("window/lightTheme"), false).toBool() ? 1 : 0);
     topLayout->addWidget(theme);
+    auto *layoutMenu = new QToolButton(top);
+    layoutMenu->setObjectName(QStringLiteral("workspaceLayoutMenu"));
+    layoutMenu->setText(QStringLiteral("布局"));
+    layoutMenu->setPopupMode(QToolButton::InstantPopup);
+    auto *menu = new QMenu(layoutMenu);
+    layoutMenu->setMenu(menu);
+    topLayout->addWidget(layoutMenu);
+    auto *compactMode = menu->addAction(QStringLiteral("图标活动栏和标签页"));
+    compactMode->setObjectName(QStringLiteral("workspaceCompactMode"));
+    compactMode->setCheckable(true);
+    compactMode->setChecked(!settings || settings->value(QStringLiteral("workspace/compactNavigation"), true).toBool());
     connect(theme, &QComboBox::currentIndexChanged, root, [root, settings](int index) {
         ThemeManager::apply(*root, index == 1);
         if (settings) settings->setValue(QStringLiteral("window/lightTheme"), index == 1);
     });
     layout->addWidget(top);
 
-    auto *pages = new QStackedWidget(root);
+    auto *pages = new WorkspacePages(root);
     pages->setObjectName(QStringLiteral("workspacePages"));
     auto *navigation = new QFrame(root);
     navigation->setObjectName(QStringLiteral("navigation"));
@@ -131,14 +147,18 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
                                 QStringLiteral("航迹复核"), QStringLiteral("运行监控"),
                                 QStringLiteral("历史数据"), QStringLiteral("仿真复核"),
                                 QStringLiteral("观测评估"), QStringLiteral("航迹数据校验")};
+    topLayout->insertWidget(2, createPageJump(top, *pages, pageNames));
+    topLayout->insertStretch(3);
     constexpr std::array<WorkspaceIcon, 8> icons{WorkspaceIcon::Radar, WorkspaceIcon::Controls,
         WorkspaceIcon::Review, WorkspaceIcon::Monitor, WorkspaceIcon::History,
         WorkspaceIcon::Scenario, WorkspaceIcon::Analysis, WorkspaceIcon::Document};
-    navigationLayout->addWidget(label(navigation, QStringLiteral("本机监测"), QStringLiteral("navSection")));
+    auto *monitoringHeading = label(navigation, QStringLiteral("本机监测"), QStringLiteral("navSection"));
+    auto *offlineHeading = label(navigation, QStringLiteral("离线数据"), QStringLiteral("navSection"));
+    navigationLayout->addWidget(monitoringHeading);
     for (int page = 0; page < pageNames.size(); ++page) {
         if (page == 4) {
             navigationLayout->addSpacing(12);
-            navigationLayout->addWidget(label(navigation, QStringLiteral("离线数据"), QStringLiteral("navSection")));
+            navigationLayout->addWidget(offlineHeading);
         }
         auto *entry = new WorkspaceNavigationButton(icons.at(page), navigation);
         entry->setObjectName(QStringLiteral("workspaceNavigation"));
@@ -161,8 +181,36 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     auto *workArea = new QHBoxLayout;
     workArea->setSpacing(1);
     workArea->addWidget(navigation);
-    workArea->addWidget(pages, 1);
+    auto *editorSplit = new QSplitter(Qt::Vertical, root);
+    editorSplit->setObjectName(QStringLiteral("workspaceEditorSplit"));
+    editorSplit->setChildrenCollapsible(false);
+    editorSplit->setHandleWidth(6);
+    auto *editor = new QWidget(editorSplit);
+    auto *editorLayout = new QVBoxLayout(editor);
+    editorLayout->setContentsMargins(0, 0, 0, 0);
+    editorLayout->setSpacing(0);
+    auto *tabStrip = new QFrame(editor);
+    tabStrip->setObjectName(QStringLiteral("workspaceTabStrip"));
+    auto *tabLayout = new QHBoxLayout(tabStrip);
+    tabLayout->setContentsMargins(0, 0, 0, 0);
+    auto *tabs = new QTabBar(tabStrip);
+    tabLayout->addWidget(tabs, 1);
+    editorLayout->addWidget(tabStrip);
+    editorLayout->addWidget(pages, 1);
+    editorSplit->addWidget(editor);
+    workArea->addWidget(editorSplit, 1);
     layout->addLayout(workArea, 1);
+    const auto setCompact = [navigation, navigationGroup, monitoringHeading, offlineHeading, tabStrip, settings](bool value) {
+        navigation->setFixedWidth(value ? 54 : 172);
+        monitoringHeading->setVisible(!value);
+        offlineHeading->setVisible(!value);
+        tabStrip->setVisible(value);
+        for (auto *button : navigationGroup->buttons())
+            static_cast<WorkspaceNavigationButton *>(button)->setCompact(value);
+        if (settings) settings->setValue(QStringLiteral("workspace/compactNavigation"), value);
+    };
+    connect(compactMode, &QAction::toggled, navigation, setCompact);
+    setCompact(compactMode->isChecked());
 
     auto *splitter = new QSplitter(Qt::Horizontal, pages);
     ppiLayout_ = splitter;
@@ -289,21 +337,32 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
                             QStringLiteral("minor"));
     countNote->setWordWrap(true);
     monitor->layout()->addWidget(countNote);
-    auto *logTitle = new QPushButton(QStringLiteral("运行日志"), monitor);
-    logTitle->setObjectName(QStringLiteral("toggleRuntimeLog"));
-    logTitle->setCheckable(true);
-    logTitle->setChecked(!settings || settings->value(QStringLiteral("window/showLog"), true).toBool());
-    monitor->layout()->addWidget(logTitle);
-    eventLog_ = new QPlainTextEdit(monitor);
+    auto *monitorLog = new QPushButton(QStringLiteral("打开运行日志"), monitor);
+    static_cast<QVBoxLayout *>(monitor->layout())->addWidget(monitorLog, 0, Qt::AlignLeft);
+    auto *output = new QFrame(editorSplit);
+    output->setObjectName(QStringLiteral("workspaceOutput"));
+    auto *outputLayout = new QVBoxLayout(output);
+    outputLayout->setContentsMargins(0, 0, 0, 0);
+    outputLayout->setSpacing(0);
+    auto *outputBar = new QWidget(output);
+    auto *outputTools = new QHBoxLayout(outputBar);
+    outputTools->setContentsMargins(12, 2, 8, 2);
+    outputTools->addWidget(label(outputBar, QStringLiteral("运行日志"), QStringLiteral("outputTitle")));
+    outputTools->addStretch();
+    auto *hideOutput = new QToolButton(outputBar);
+    hideOutput->setText(QStringLiteral("×"));
+    hideOutput->setAccessibleName(QStringLiteral("收起运行日志"));
+    outputTools->addWidget(hideOutput);
+    outputLayout->addWidget(outputBar);
+    eventLog_ = new QPlainTextEdit(output);
     eventLog_->setObjectName(QStringLiteral("eventLog"));
     eventLog_->setReadOnly(true);
-    eventLog_->setVisible(logTitle->isChecked());
+    eventLog_->setMinimumHeight(56);
     eventLog_->document()->setMaximumBlockCount(250);
-    monitor->layout()->addWidget(eventLog_);
-    connect(logTitle, &QPushButton::toggled, eventLog_, [this, settings](bool visible) {
-        eventLog_->setVisible(visible);
-        if (settings) settings->setValue(QStringLiteral("window/showLog"), visible);
-    });
+    outputLayout->addWidget(eventLog_, 1);
+    editorSplit->addWidget(output);
+    editorSplit->setStretchFactor(0, 1);
+    editorSplit->setStretchFactor(1, 0);
     if (settings) {
         const QString path = QFileInfo(settings->fileName()).absolutePath();
         if (!path.isEmpty() && QDir().mkpath(path)) {
@@ -311,11 +370,12 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
             (void)logFile_.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text);
         }
         auto *logPath = label(monitor, logFile_.isOpen() ? QStringLiteral("日志文件 · command-center.log")
-            : QStringLiteral("日志文件不可写，可在本页查看本次会话。"), QStringLiteral("minor"));
+            : QStringLiteral("日志文件不可写，可在日志面板查看本次会话。"), QStringLiteral("minor"));
         logPath->setWordWrap(true);
         logPath->setToolTip(logFile_.fileName());
         monitor->layout()->addWidget(logPath);
     }
+    static_cast<QVBoxLayout *>(monitor->layout())->addStretch();
     pages->addWidget(monitor);
     auto *bottom = new QFrame(root);
     bottom->setObjectName(QStringLiteral("workspaceStatusBar"));
@@ -331,6 +391,41 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     bottomLayout->addWidget(offlineStatus);
     bottomLayout->addStretch();
     bottomLayout->addWidget(radarLabel_);
+    auto *toggleOutput = new QToolButton(bottom);
+    toggleOutput->setObjectName(QStringLiteral("toggleRuntimeLog"));
+    toggleOutput->setText(QStringLiteral("日志"));
+    toggleOutput->setCheckable(true);
+    toggleOutput->setToolTip(QStringLiteral("运行日志 (Ctrl+J)"));
+    toggleOutput->setAccessibleName(QStringLiteral("显示或收起运行日志"));
+    bottomLayout->addWidget(toggleOutput);
+    auto *showLogAction = menu->addAction(QStringLiteral("运行日志"));
+    showLogAction->setCheckable(true);
+    auto *logShortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+J")), this);
+    connect(logShortcut, &QShortcut::activated, toggleOutput, [toggleOutput] { toggleOutput->toggle(); });
+    connect(monitorLog, &QPushButton::clicked, toggleOutput, [toggleOutput] { toggleOutput->setChecked(true); });
+    connect(hideOutput, &QToolButton::clicked, toggleOutput, [toggleOutput] { toggleOutput->setChecked(false); });
+    connect(showLogAction, &QAction::toggled, toggleOutput, &QToolButton::setChecked);
+    connect(toggleOutput, &QToolButton::toggled, showLogAction, &QAction::setChecked);
+    const auto setOutputVisible = [editorSplit, output, settings](bool visible) {
+        if (!visible && !output->isHidden() && settings && output->height() >= 96)
+            settings->setValue(QStringLiteral("workspace/logHeight"), output->height());
+        output->setVisible(visible);
+        if (visible) {
+            const int height = qBound(96, settings ? settings->value(QStringLiteral("workspace/logHeight"), 168).toInt() : 168, 260);
+            editorSplit->setSizes({qMax(320, editorSplit->height() - height), height});
+        }
+        if (settings) settings->setValue(QStringLiteral("window/showLog"), visible);
+    };
+    const bool showOutput = settings && settings->value(QStringLiteral("window/showLog"), false).toBool();
+    toggleOutput->setChecked(showOutput);
+    showLogAction->setChecked(showOutput);
+    setOutputVisible(showOutput);
+    connect(toggleOutput, &QToolButton::toggled, output, setOutputVisible);
+    if (settings) {
+        connect(editorSplit, &QSplitter::splitterMoved, output, [output, settings] {
+            if (output->isVisible()) settings->setValue(QStringLiteral("workspace/logHeight"), output->height());
+        });
+    }
     layout->addWidget(bottom);
     auto *history = new ui::HistoryPage(pages);
     pages->addWidget(history);
@@ -358,6 +453,7 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
         if (!reviewMode) courseReview->pause();
         if (!assessmentMode) recordingAssessment->pause();
     });
+    connectPageTabs(*tabs, *pages, pageNames, settings);
     setCentralWidget(root);
     ThemeManager::apply(*root, theme->currentIndex() == 1);
 

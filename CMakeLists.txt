@@ -174,6 +174,7 @@ add_library(command_center_window STATIC
     apps/command_center/observation_page.cpp
     apps/command_center/recording_assessment_page.cpp
     apps/command_center/simulation_panel.cpp
+    apps/command_center/workspace_page_controls.cpp
     apps/command_center/simulation_panel.h)
 set_target_properties(command_center_window PROPERTIES AUTOMOC ON)
 target_include_directories(command_center_window PUBLIC apps/command_center)

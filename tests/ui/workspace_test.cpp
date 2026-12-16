@@ -2,18 +2,22 @@
 #include "ui/radar_view.h"
 #include "ui/target_list.h"
 
+#include <QAction>
 #include <QApplication>
 #include <QComboBox>
 #include <cmath>
+#include <QDialog>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSettings>
 #include <QStackedWidget>
+#include <QTabBar>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolButton>
@@ -117,6 +121,38 @@ int main(int argc, char **argv) {
         inspector->click();
         CHECK(list->isVisibleTo(&window));
         theme->setCurrentIndex(0);
+        auto *editorTabs = window.findChild<QTabBar *>("workspaceTabs");
+        auto *jump = window.findChild<QPushButton *>("workspaceQuickJump");
+        auto *jumpDialog = window.findChild<QDialog *>("workspaceJumpDialog");
+        auto *jumpFilter = window.findChild<QLineEdit *>("workspaceJumpFilter");
+        auto *jumpResults = window.findChild<QListWidget *>("workspaceJumpResults");
+        auto *compact = window.findChild<QAction *>("workspaceCompactMode");
+        auto *toggleLog = window.findChild<QToolButton *>("toggleRuntimeLog");
+        CHECK(editorTabs && jump && jumpDialog && jumpFilter && jumpResults && compact && toggleLog);
+        CHECK(editorTabs->count() == 1 && editorTabs->isVisibleTo(&window));
+        compact->trigger();
+        CHECK(!editorTabs->isVisibleTo(&window) && !settings.value(QStringLiteral("workspace/compactNavigation")).toBool());
+        compact->trigger();
+        CHECK(editorTabs->isVisibleTo(&window));
+        jump->click();
+        CHECK(jumpDialog->isVisible() && jumpResults->count() == 8);
+        jumpFilter->setText(QStringLiteral("校验"));
+        CHECK(jumpResults->count() == 1);
+        if (!captureDirectory.isEmpty())
+            CHECK(jumpDialog->grab().save(QDir(captureDirectory).filePath(QStringLiteral("quick-jump.png"))));
+        CHECK(QMetaObject::invokeMethod(jumpFilter, "returnPressed"));
+        CHECK(!jumpDialog->isVisible() && tabs->currentIndex() == 7 && editorTabs->count() == 2);
+        editorTabs->setCurrentIndex(0);
+        CHECK(tabs->currentIndex() == 0);
+        auto *closeTab = qobject_cast<QToolButton *>(editorTabs->tabButton(1, QTabBar::RightSide));
+        CHECK(closeTab);
+        closeTab->click();
+        CHECK(editorTabs->count() == 1);
+        CHECK(!events->isVisibleTo(&window));
+        toggleLog->click();
+        CHECK(events->isVisibleTo(&window) && tabs->currentIndex() == 0);
+        toggleLog->click();
+        CHECK(!events->isVisibleTo(&window));
         const auto capture = [&](int page, const QString &name) {
             if (captureDirectory.isEmpty()) {
                 return true;
@@ -162,7 +198,11 @@ int main(int argc, char **argv) {
         CHECK(waitFor([&] { return history->rowCount() == 2 &&
                                    history->item(1, 4)->text() == QStringLiteral("1"); }));
         CHECK(capture(1, QStringLiteral("configuration")));
-        CHECK(capture(3, QStringLiteral("monitor")));
+        if (!captureDirectory.isEmpty()) {
+            toggleLog->click();
+            CHECK(capture(3, QStringLiteral("monitor")));
+            toggleLog->click();
+        }
         if (!captureDirectory.isEmpty()) {
             CHECK(capture(4, QStringLiteral("history")));
             CHECK(capture(5, QStringLiteral("simulation-review")));
@@ -173,8 +213,14 @@ int main(int argc, char **argv) {
             CHECK(capture(1, QStringLiteral("configuration-light")));
             CHECK(capture(3, QStringLiteral("monitor-light")));
             CHECK(capture(7, QStringLiteral("observation-light")));
+            compact->trigger();
+            CHECK(capture(0, QStringLiteral("classic-layout-light")));
+            compact->trigger();
             theme->setCurrentIndex(0);
             CHECK(capture(0, QStringLiteral("live-restored")));
+            toggleLog->click();
+            CHECK(capture(0, QStringLiteral("live-with-output")));
+            toggleLog->click();
         }
         stop->click();
         CHECK(waitFor([&] { return start->isEnabled() &&
@@ -188,6 +234,7 @@ int main(int argc, char **argv) {
         radarReserve.close();
         start->click();
         CHECK(waitFor([&] { return status->text().contains(QStringLiteral("运行中 · PID")); }));
+        CHECK(settings.value(QStringLiteral("workspace/openTabs")).toStringList().size() >= 2);
         window.close();
         CHECK(settings.contains(QStringLiteral("window/ppiSplit")) &&
               settings.contains(QStringLiteral("window/sidebarSplit")));
