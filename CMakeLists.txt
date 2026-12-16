@@ -123,6 +123,11 @@ add_library(radar_course_review STATIC
     src/decision/recording_risk.cpp
     src/decision/recording_metrics.cpp
     src/decision/recording_groups.cpp)
+add_library(radar_observation STATIC src/services/observation_dataset.cpp)
+target_link_libraries(radar_observation PUBLIC radar_models Qt6::Core PRIVATE radar_simulation_core)
+if(MSVC)
+    target_compile_options(radar_observation PRIVATE /utf-8)
+endif()
 target_link_libraries(radar_course_review PUBLIC radar_simulation_core)
 add_executable(recording_experiment tools/recording_experiment.cpp)
 target_link_libraries(recording_experiment PRIVATE radar_course_review Qt6::Core)
@@ -166,6 +171,7 @@ target_link_libraries(RadarSimulator PRIVATE radar_simulation_core radar_simulat
 add_library(command_center_window STATIC
     apps/command_center/command_center_window.cpp
     apps/command_center/course_review_page.cpp
+    apps/command_center/observation_page.cpp
     apps/command_center/recording_assessment_page.cpp
     apps/command_center/simulation_panel.cpp
     apps/command_center/simulation_panel.h)
@@ -173,7 +179,7 @@ set_target_properties(command_center_window PROPERTIES AUTOMOC ON)
 target_include_directories(command_center_window PUBLIC apps/command_center)
 target_link_libraries(command_center_window PUBLIC radar_models radar_ui_adapter
     radar_config_ui radar_config_udp_adapter radar_history_ui
-    PRIVATE radar_history_export radar_course_review Qt6::Concurrent)
+    PRIVATE radar_history_export radar_course_review radar_observation Qt6::Concurrent)
 add_executable(CommandCenter apps/command_center/main.cpp)
 target_link_libraries(CommandCenter PRIVATE command_center_window)
 if(WIN32)
@@ -186,7 +192,8 @@ function(radar_history_examples target)
         BASE "data/samples"
         FILES data/samples/ngsim/us101.csv data/samples/ngsim/README.md
               data/samples/uzh-fpv/uzh-leica-indoor-forward-3.csv data/samples/uzh-fpv/README.md
-              data/samples/overhead-crossing.csv data/samples/history-template.csv)
+              data/samples/overhead-crossing.csv data/samples/history-template.csv
+              data/samples/track-observation-template.csv)
 endfunction()
 radar_history_examples(CommandCenter)
 
@@ -224,6 +231,24 @@ if(MSVC)
 endif()
 
 if(BUILD_TESTING)
+    add_executable(observation_csv_test tests/unit/services/observation_csv_test.cpp)
+    target_link_libraries(observation_csv_test PRIVATE radar_observation)
+    add_test(NAME observation_csv COMMAND observation_csv_test)
+    add_executable(observation_workspace_test tests/ui/observation_workspace_test.cpp)
+    target_link_libraries(observation_workspace_test PRIVATE command_center_window radar_observation)
+    if(MSVC)
+        target_compile_options(observation_workspace_test PRIVATE /utf-8)
+    endif()
+    if(WIN32)
+        target_link_libraries(observation_workspace_test PRIVATE psapi)
+    endif()
+    add_test(NAME observation_workspace COMMAND observation_workspace_test)
+    set_tests_properties(observation_workspace PROPERTIES TIMEOUT 35 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    foreach(rows 1000 10000 100000 500000)
+        add_test(NAME observation_benchmark_${rows} COMMAND observation_workspace_test ${rows})
+        set_tests_properties(observation_benchmark_${rows} PROPERTIES TIMEOUT 35 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endforeach()
+
     add_executable(local_system_test tests/integration/services/local_system_test.cpp)
     target_link_libraries(local_system_test PRIVATE command_center_window)
     if(MSVC)
@@ -232,6 +257,15 @@ if(BUILD_TESTING)
     add_dependencies(local_system_test RadarSimulator)
     add_test(NAME local_system COMMAND local_system_test $<TARGET_FILE:RadarSimulator>)
     set_tests_properties(local_system PROPERTIES TIMEOUT 55 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(workbench_lifecycle_test tests/integration/services/workbench_lifecycle_test.cpp)
+    target_link_libraries(workbench_lifecycle_test PRIVATE command_center_window)
+    add_dependencies(workbench_lifecycle_test CommandCenter RadarSimulator)
+    if(MSVC)
+        target_compile_options(workbench_lifecycle_test PRIVATE /utf-8)
+    endif()
+    add_test(NAME workbench_lifecycle COMMAND workbench_lifecycle_test $<TARGET_FILE:CommandCenter>)
+    set_tests_properties(workbench_lifecycle PROPERTIES TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(workspace_test tests/ui/workspace_test.cpp)
     target_link_libraries(workspace_test PRIVATE command_center_window)

@@ -247,7 +247,8 @@ void RadarView::paintEvent(QPaintEvent *event) {
     Q_UNUSED(event);
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.fillRect(rect(), kBackground);
+    const bool light = palette().base().color().lightness() > 160;
+    painter.fillRect(rect(), light ? palette().window().color() : kBackground);
 
     if (circleRadius() <= 8.0) {
         return;
@@ -265,12 +266,13 @@ void RadarView::paintBase(QPainter &painter) {
     const QPointF center = centerPoint();
     const qreal radius = circleRadius();
 
-    painter.setPen(QPen(kRim, 2.0));
-    painter.setBrush(kDisc);
+    const bool light = palette().base().color().lightness() > 160;
+    painter.setPen(QPen(light ? palette().link().color() : kRim, 2.0));
+    painter.setBrush(light ? palette().base().color() : kDisc);
     painter.drawEllipse(center, radius, radius);
 
     // 十字基线：0/90/180/270，弱化显示，帮助判读方位
-    painter.setPen(QPen(kRing, 1.0, Qt::DashLine));
+    painter.setPen(QPen(light ? palette().mid().color() : kRing, 1.0, Qt::DashLine));
     painter.drawLine(QPointF(center.x(), center.y() - radius),
                      QPointF(center.x(), center.y() + radius));
     painter.drawLine(QPointF(center.x() - radius, center.y()),
@@ -294,14 +296,16 @@ void RadarView::paintGrid(QPainter &painter) {
     labelFont.setPixelSize(11);
     const QFontMetricsF metrics(labelFont);
 
-    painter.setPen(QPen(kRing, 1.0));
+    const bool light = palette().base().color().lightness() > 160;
+    const auto ringColor = light ? palette().mid().color() : kRing;
+    painter.setPen(QPen(ringColor, 1.0));
     painter.setFont(labelFont);
     const double labelRad = qDegreesToRadians(45.0);
     for (float distance = step; distance <= maxRangeM_ + 0.5f; distance += step) {
         const qreal ringRadius =
             radius * std::min(1.0, static_cast<double>(distance) / maxRangeM_);
         painter.setBrush(Qt::NoBrush);
-        painter.setPen(QPen(kRing, 1.0));
+        painter.setPen(QPen(ringColor, 1.0));
         painter.drawEllipse(center, ringRadius, ringRadius);
 
         // 环标签沿 45° 方向放置：该方向没有 30° 整数刻度数字，冲突最少
@@ -310,8 +314,9 @@ void RadarView::paintGrid(QPainter &painter) {
                              center.y() - ringRadius * std::cos(labelRad));
         const QRectF box(anchor.x() + 6.0, anchor.y() - metrics.height() / 2.0,
                          metrics.horizontalAdvance(text) + 8.0, metrics.height());
-        painter.fillRect(box.adjusted(-3.0, -1.0, 3.0, 1.0), QColor(11, 16, 18, 220));
-        painter.setPen(kText);
+        painter.fillRect(box.adjusted(-3.0, -1.0, 3.0, 1.0),
+                         light ? palette().base().color() : QColor(11, 16, 18, 220));
+        painter.setPen(light ? palette().text().color() : kText);
         painter.drawText(box, Qt::AlignLeft | Qt::AlignVCenter, text);
     }
 }
@@ -325,6 +330,7 @@ void RadarView::paintTicks(QPainter &painter) {
     QFont northFont = tickFont;
     northFont.setBold(true);
     northFont.setPixelSize(13);
+    const bool light = palette().base().color().lightness() > 160;
 
     for (int deg = 0; deg < 360; deg += 10) {
         const bool major = (deg % 30 == 0);
@@ -334,7 +340,7 @@ void RadarView::paintTicks(QPainter &painter) {
         const QPointF start = PpiGeometry::toScreen(
             maxRangeM_ * (inner / radius), static_cast<float>(deg), center, radius, maxRangeM_);
 
-        painter.setPen(QPen(major ? kTick : kRing, major ? 1.6 : 1.0));
+        painter.setPen(QPen(light ? palette().mid().color() : (major ? kTick : kRing), major ? 1.6 : 1.0));
         painter.drawLine(start, outer);
 
         if (!major) {
@@ -348,11 +354,11 @@ void RadarView::paintTicks(QPainter &painter) {
         const QRectF box(labelPos.x() - 16.0, labelPos.y() - 8.0, 32.0, 16.0);
         if (deg == 0) {
             painter.setFont(northFont);
-            painter.setPen(kAccent);
+            painter.setPen(light ? palette().link().color() : kAccent);
             painter.drawText(box, Qt::AlignCenter, QStringLiteral("N"));
         } else {
             painter.setFont(tickFont);
-            painter.setPen(kText);
+            painter.setPen(light ? palette().text().color() : kText);
             painter.drawText(box, Qt::AlignCenter, QString::number(deg));
         }
     }
@@ -537,7 +543,9 @@ void RadarView::paintTracks(QPainter &painter) {
         tagFont.setPixelSize(10);
         tagFont.setBold(selected);
         painter.setFont(tagFont);
-        QColor tagColor = selected ? QColor(255, 255, 255) : QColor(150, 206, 190);
+        const bool light = palette().base().color().lightness() > 160;
+        QColor tagColor = light ? palette().text().color()
+                                : (selected ? QColor(255, 255, 255) : QColor(150, 206, 190));
         tagColor.setAlpha(static_cast<int>(230 * alpha));
         painter.setPen(tagColor);
         painter.drawText(QRectF(pos.x() + radius + 6.0, pos.y() - radius - 6.0, 44.0, 14.0),
@@ -573,7 +581,7 @@ void RadarView::paintRangeReadout(QPainter &painter) {
     QFont readoutFont = painter.font();
     readoutFont.setPixelSize(11);
     painter.setFont(readoutFont);
-    painter.setPen(kText);
+    painter.setPen(palette().base().color().lightness() > 160 ? palette().text().color() : kText);
     const QString text = QStringLiteral("水平量程 %1  ·  环距 %2  ·  滚轮切换量程")
                              .arg(formatDistance(maxRangeM_), formatDistance(ringStep()));
     painter.drawText(QRectF(0.0, height() - 22.0, width(), 18.0),

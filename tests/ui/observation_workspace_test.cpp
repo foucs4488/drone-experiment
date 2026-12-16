@@ -1,0 +1,176 @@
+#include "observation_page.h"
+
+#include <QApplication>
+#include <QComboBox>
+#include <QDialog>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QEvent>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QTableView>
+#include <QTemporaryDir>
+#include <QTextStream>
+#include <QThread>
+#include <algorithm>
+#include <functional>
+#include <iostream>
+
+#ifdef Q_OS_WIN
+#  define NOMINMAX
+#  include <windows.h>
+#  include <psapi.h>
+#else
+#  include <sys/resource.h>
+#endif
+
+namespace {
+bool waitFor(const std::function<bool()> &predicate, int timeout = 15000) {
+    QElapsedTimer time;
+    time.start();
+    do {
+        QApplication::processEvents();
+        if (predicate()) return true;
+        QThread::msleep(1);
+    } while (time.elapsed() < timeout);
+    return false;
+}
+
+class PaintCount : public QObject {
+public:
+    int frames = 0;
+    bool eventFilter(QObject *, QEvent *event) override {
+        if (event->type() == QEvent::Paint) ++frames;
+        return false;
+    }
+};
+
+qint64 peakBytes() {
+#ifdef Q_OS_WIN
+    PROCESS_MEMORY_COUNTERS info{};
+    if (GetProcessMemoryInfo(GetCurrentProcess(), &info, sizeof(info))) return qint64(info.PeakWorkingSetSize);
+#else
+    rusage usage{};
+    if (getrusage(RUSAGE_SELF, &usage) == 0) {
+#  ifdef Q_OS_MACOS
+        return usage.ru_maxrss;
+#  else
+        return qint64(usage.ru_maxrss) * 1024;
+#  endif
+    }
+#endif
+    return -1;
+}
+}
+
+#define CHECK(expr) do { if (!(expr)) { std::cerr << __LINE__ << ": " #expr "\n"; return 1; } } while (false)
+
+int main(int argc, char **argv) {
+    QApplication app(argc, argv);
+    QTemporaryDir temp;
+    CHECK(temp.isValid());
+    const int records = app.arguments().value(1).toInt();
+    const auto path = temp.filePath("observations.csv");
+    QFile file(path);
+    CHECK(file.open(QIODevice::WriteOnly));
+    {
+        QTextStream out(&file);
+        out << "timestamp_ms,track_id,distance_m,azimuth_deg,speed_mps\n";
+        if (records) {
+            for (int i = records - 1; i >= 0; --i)
+                out << 1735689600000LL + (i / 10000) * 500 << ',' << i % 10000
+                    << ',' << i % 1000 << ',' << i % 360 << ",12.5\n";
+        } else {
+            out << "1735689600500,65535,80,90,3\n1735689600000,0,0,0,0\n"
+                   "1735689600000,65535,100,90,4\n";
+        }
+    }
+    file.close();
+    radar::app::ObservationPage page;
+    page.resize(1024, 640);
+    page.show();
+    auto *source = page.findChild<QComboBox *>("observationSource");
+    auto *frame = page.findChild<QSpinBox *>("observationFrame");
+    auto *apply = page.findChild<QPushButton *>("applyObservationCsv");
+    auto *detail = page.findChild<QPlainTextEdit *>("observationReading");
+    auto *report = page.findChild<QPlainTextEdit *>("observationValidationReport");
+    auto *table = page.findChild<QTableView *>("observationTable");
+    auto *canvas = page.findChild<QWidget *>("observationPpi");
+    auto *dialog = page.findChild<QDialog *>();
+    CHECK(source && frame && apply && detail && report && table && canvas && dialog);
+    CHECK(table->model()->rowCount() == 8);
+    table->selectRow(0);
+    CHECK(!table->selectionModel()->selectedRows().isEmpty());
+    PaintCount paint;
+    canvas->installEventFilter(&paint);
+
+    QTimer heartbeat;
+    QElapsedTimer timer, sinceBeat;
+    qint64 maxBeat = 0;
+    int beats = 0;
+    heartbeat.setTimerType(Qt::PreciseTimer);
+    QObject::connect(&heartbeat, &QTimer::timeout, [&] {
+        ++beats;
+        maxBeat = std::max(maxBeat, sinceBeat.restart());
+    });
+    timer.start();
+    sinceBeat.start();
+    heartbeat.start(20);
+    page.openCsv(path);
+    CHECK(waitFor([&] { return apply->isEnabled(); }));
+    const auto validationMs = timer.elapsed();
+    CHECK(source->currentIndex() == 0 && table->model()->rowCount() == 8);
+    const auto validationReport = report->toPlainText();
+    timer.restart();
+    paint.frames = 0;
+    apply->click();
+    CHECK(waitFor([&] { return paint.frames > 0; }));
+    const auto firstPaintMs = timer.elapsed();
+    CHECK(source->currentIndex() == 1);
+    CHECK(table->selectionModel()->selectedRows().isEmpty());
+    if (records) {
+        CHECK(table->model()->rowCount() == std::min(records, 10000));
+        QElapsedTimer refresh;
+        refresh.start();
+        paint.frames = 0;
+        for (int i = 0; i < 50; ++i) {
+            frame->setValue(1 + i % frame->maximum());
+            table->selectRow(i);
+            QCoreApplication::processEvents();
+        }
+        const double fps = paint.frames * 1000.0 / std::max<qint64>(1, refresh.elapsed());
+        heartbeat.stop();
+        const auto sortLine = validationReport.split(u'\n').filter(QStringLiteral("μs")).join(' ');
+        std::cout << "rows=" << records << " validated_ms=" << validationMs << " first_paint_ms=" << firstPaintMs
+                  << " peak_rss_bytes=" << peakBytes() << " beats=" << beats << " max_beat_ms=" << maxBeat
+                  << " paint_fps_in_50_selection_updates=" << fps << " " << qPrintable(sortLine) << '\n';
+        return 0;
+    }
+    heartbeat.stop();
+    CHECK(frame->maximum() == 2 && table->model()->rowCount() == 2);
+    table->selectRow(0);
+    CHECK(detail->toPlainText().contains(QStringLiteral("批号 0")) &&
+          detail->toPlainText().contains(QStringLiteral("elevation_deg  缺失")));
+    frame->setValue(2);
+    CHECK(table->model()->rowCount() == 1 && table->selectionModel()->selectedRows().isEmpty());
+    source->setCurrentIndex(0);
+    CHECK(table->model()->rowCount() == 8);
+    source->setCurrentIndex(1);
+    CHECK(table->model()->rowCount() == 2);
+    const auto invalidPath = temp.filePath("bad.csv");
+    QFile invalid(invalidPath);
+    CHECK(invalid.open(QIODevice::WriteOnly));
+    invalid.write("timestamp_ms,track_id,distance_m,azimuth_deg,speed_mps\n123,9,0,0,NaN\n");
+    invalid.close();
+    page.openCsv(invalidPath);
+    CHECK(waitFor([&] { return report->toPlainText().contains(QStringLiteral("第 2 行")); }));
+    CHECK(!apply->isEnabled() && table->model()->rowCount() == 2);
+    dialog->reject();
+    page.openCsv(path);
+    dialog->reject();
+    CHECK(waitFor([&] { return !dialog->isVisible(); }));
+    CHECK(!apply->isEnabled() && table->model()->rowCount() == 2);
+    std::cout << "Import confirmation, exact snapshots, selection, source switches, rejection and cancellation passed\n";
+    return 0;
+}

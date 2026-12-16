@@ -180,7 +180,7 @@ int main(int argc, char **argv) {
     if (exitAfterMs) {
         QTimer::singleShot(exitAfterMs, Qt::PreciseTimer, &app, &QCoreApplication::quit);
     }
-    std::cout << "READY " << radarPort << " -> " << centerPort << " local UDP; "
+    std::cout << "READY " << service.localPort() << " -> " << centerPort << " local UDP; "
               << scenario.name << ", seed=" << scenario.seed << ", targets=" << scenario.targets.size() << std::endl;
     return app.exec();
 }

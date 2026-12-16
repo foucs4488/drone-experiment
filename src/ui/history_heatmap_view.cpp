@@ -98,18 +98,18 @@ QRect HistoryHeatmapView::plot() const {
 void HistoryHeatmapView::paintEvent(QPaintEvent *) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    p.fillRect(rect(), QColor("#101c28"));
+    p.fillRect(rect(), palette().base());
     const QRectF box(plot());
-    p.setPen(QColor("#294358"));
+    p.setPen(palette().mid().color());
     for (int i = 0; i <= 8; ++i) {
         const double d = i * box.width() / 8;
         p.drawLine(box.topLeft() + QPointF(d, 0), box.bottomLeft() + QPointF(d, 0));
         p.drawLine(box.topLeft() + QPointF(0, d), box.topRight() + QPointF(0, d));
     }
-    p.setPen(QColor("#53728a"));
+    p.setPen(palette().mid().color());
     p.drawLine(QPointF(box.left(), box.center().y()), QPointF(box.right(), box.center().y()));
     p.drawLine(QPointF(box.center().x(), box.top()), QPointF(box.center().x(), box.bottom()));
-    p.setPen(QColor("#d3e7f1"));
+    p.setPen(palette().text().color());
     auto font = p.font();
     font.setPixelSize(13);
     p.setFont(font);
@@ -190,13 +190,13 @@ bool HistoryHeatmapView::savePng(const QString &fileName) {
     QImage output(qRound(w * dpr), qRound(header * dpr) + chart.height(), QImage::Format_RGB32);
     if (output.isNull()) return false;
     output.setDevicePixelRatio(dpr);
-    output.fill(QColor("#101c28"));
+    output.fill(palette().base().color());
     QPainter painter(&output);
     painter.drawPixmap((w - width()) / 2, header, chart);
     auto labelFont = font();
     labelFont.setPixelSize(14);
     painter.setFont(labelFont);
-    painter.setPen(QColor("#d3e7f1"));
+    painter.setPen(palette().text().color());
     const auto line = [&](int i, const QString &text) {
         const auto visible = painter.fontMetrics().elidedText(text, Qt::ElideMiddle, w - 36);
         painter.drawText(QRect(16, 4 + i * 23, w - 32, 23), Qt::AlignCenter | Qt::TextSingleLine, visible);

@@ -1,0 +1,4 @@
+timestamp_ms,track_id,distance_m,azimuth_deg,elevation_deg,speed_mps,longitude_deg,latitude_deg,altitude_m,heading_deg,intensity_db,target_type,target_size,point_type,track_type,lost_count,quality,raw_distance_m,raw_azimuth_deg,raw_elevation_deg
+1735689600000,1001,850.5,45.2,3.1,12.3,120.123456,30.123456,35.0,90.0,18.5,1,0,0,1,0,95,850.7,45.3,3.0
+1735689600500,1001,844.3,45.8,3.0,12.5,120.123500,30.123600,35.1,90.0,18.7,1,0,0,1,0,96,844.5,45.9,3.0
+1735689600000,1002,1200.0,120.0,1.2,8.5,120.124000,30.124000,36.0,180.0,12.0,2,1,0,1,0,88,1200.2,120.1,1.2

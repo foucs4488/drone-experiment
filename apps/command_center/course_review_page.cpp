@@ -108,25 +108,6 @@ CourseReviewPage::CourseReviewPage(QWidget *parent) : QWidget(parent) {
     radar_ = new ui::RadarView(splitter);
     radar_->setObjectName(QStringLiteral("courseRadar"));
     auto *panels = new QTabWidget(splitter);
-    panels->setStyleSheet(QStringLiteral(R"(
-        QTabWidget::pane {
-            background-color: #101b25;
-            border: 1px solid #2b4457;
-        }
-        QWidget#courseObservationsPanel, QWidget#courseGroupPanel, QWidget#courseDetail {
-            background-color: #101b25;
-        }
-        QTabBar::tab {
-            background-color: #172a39;
-            color: #d7ebf5;
-            border: 1px solid #2b4457;
-            padding: 7px 13px;
-        }
-        QTabBar::tab:selected {
-            background-color: #214642;
-            border-color: #4b8279;
-        }
-    )"));
     splitter->addWidget(radar_);
     splitter->addWidget(panels);
     splitter->setStretchFactor(0, 1);

@@ -3,6 +3,7 @@
 #include "ui/target_list.h"
 
 #include <QApplication>
+#include <QComboBox>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -82,6 +83,17 @@ int main(int argc, char **argv) {
         auto *view = window.findChild<radar::ui::RadarView *>("liveRadar");
         CHECK(tabs && start && stop && seed && status && rates && link && review &&
               history && events && list && view);
+        auto *theme = window.findChild<QComboBox *>("workspaceTheme");
+        auto *inspector = window.findChild<QPushButton *>("toggleLiveInspector");
+        CHECK(theme && inspector && theme->currentIndex() == 0);
+        theme->setCurrentIndex(1);
+        CHECK(settings.value(QStringLiteral("window/lightTheme")).toBool());
+        CHECK(view->palette().base().color() == QColor("#FFFFFF"));
+        inspector->click();
+        CHECK(list->isHidden() || !list->isVisibleTo(&window));
+        inspector->click();
+        CHECK(list->isVisibleTo(&window));
+        theme->setCurrentIndex(0);
         const auto capture = [&](int page, const QString &name) {
             if (captureDirectory.isEmpty()) {
                 return true;
@@ -98,6 +110,7 @@ int main(int argc, char **argv) {
         CHECK(openSetup && openSetup->isVisible());
         openSetup->click();
         CHECK(tabs->currentIndex() == 1);
+        CHECK(waitFor([&] { return start->isEnabled(); }));
         seed->setText(QStringLiteral("4294967296"));
         start->click();
         CHECK(status->text().contains(QStringLiteral("整数")) && !stop->isEnabled());
@@ -129,7 +142,7 @@ int main(int argc, char **argv) {
         CHECK(capture(3, QStringLiteral("monitor")));
         stop->click();
         CHECK(waitFor([&] { return start->isEnabled() &&
-                                   status->text().contains(QStringLiteral("正常退出")); }));
+                                   status->text().contains(QStringLiteral("已停止")); }));
         CHECK(waitFor([&] { return link->text().contains(QStringLiteral("超时")); }));
         CHECK(capture(0, QStringLiteral("disconnected")));
         CHECK(radarReserve.bind(QHostAddress::LocalHost, radarPort, QAbstractSocket::DontShareAddress));
@@ -138,7 +151,7 @@ int main(int argc, char **argv) {
                                    status->text().contains(QStringLiteral("端口占用")); }));
         radarReserve.close();
         start->click();
-        CHECK(waitFor([&] { return status->text().contains(QStringLiteral("已绑定")); }));
+        CHECK(waitFor([&] { return status->text().contains(QStringLiteral("运行中 · PID")); }));
         window.close();
         CHECK(settings.contains(QStringLiteral("window/ppiSplit")) &&
               settings.contains(QStringLiteral("window/sidebarSplit")));

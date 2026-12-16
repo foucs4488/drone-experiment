@@ -35,7 +35,8 @@ class SimulationPanel;
 
 class CommandCenterWindow final : public QMainWindow {
 public:
-    CommandCenterWindow(quint16 localPort, quint16 radarPort, QSettings *settings = nullptr);
+    CommandCenterWindow(quint16 localPort, quint16 radarPort, QSettings *settings = nullptr,
+                        int startupMs = 5000, int heartbeatMs = 1500);
     ~CommandCenterWindow() override;
     bool hasReceivedStatus() const { return status_.has_value(); }
 
@@ -66,6 +67,7 @@ private:
     QSplitter *ppiLayout_ = nullptr;
     QSplitter *sidebarLayout_ = nullptr;
     QSettings *settings_ = nullptr;
+    quint64 heartbeatTimeoutMs_;
     QLabel *trackCountLabel_ = nullptr;
     QLabel *reviewSummary_ = nullptr;
     QLabel *reviewSelection_ = nullptr;
@@ -88,6 +90,7 @@ private:
     QString lastErrorLogged_;
     QString linkError_;
     bool tracksChanged_ = false;
+    bool closing_ = false;
 };
 
 } // namespace radar::app

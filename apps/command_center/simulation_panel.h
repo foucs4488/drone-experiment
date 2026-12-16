@@ -2,6 +2,7 @@
 
 #include <QLocalServer>
 #include <QProcess>
+#include <QTimer>
 #include <QWidget>
 
 class QComboBox;
@@ -19,19 +20,30 @@ class SimulationPanel final : public QWidget {
     Q_OBJECT
 
 public:
-    SimulationPanel(quint16 centerPort, quint16 radarPort, QSettings *settings, QWidget *parent);
+    SimulationPanel(quint16 centerPort, quint16 radarPort, QSettings *settings, QWidget *parent,
+                    int startupMs, int heartbeatMs, const QString &executable = {});
     ~SimulationPanel() override;
 
+    void receiverReady();
+    void receiverUnavailable(const QString &error);
+    void statusReceived();
     void stop();
     void exportCsv(const QString &path);
 
 signals:
     void eventLogged(const QString &level, const QString &message);
+    void processStatusChanged(const QString &message);
 
 private:
+    enum class State { BindingReceiver, ReceiverReady, StartingSimulator, AwaitingReady,
+                       Running, Stopping, Error };
     void launch();
     void restore();
-    void setRunning(bool running);
+    void setState(State state);
+    bool waitingForReady() const;
+    void maybeRunning();
+    void fail(const QString &reason);
+    void closeControl();
     void report(const QString &message, const QString &level = QStringLiteral("INFO"));
 
     quint16 centerPort_;
@@ -40,6 +52,10 @@ private:
     QLocalServer control_;
     QLocalSocket *child_ = nullptr;
     QProcess process_;
+    QTimer startupTimer_;
+    QTimer heartbeatTimer_;
+    QTimer stopTimer_;
+    QString executable_;
     QComboBox *scene_ = nullptr;
     QSpinBox *targets_ = nullptr;
     QLineEdit *seed_ = nullptr;
@@ -50,7 +66,11 @@ private:
     QPushButton *export_ = nullptr;
     QLabel *exportStatus_ = nullptr;
     QLabel *status_ = nullptr;
-    bool stopping_ = false;
+    State state_ = State::BindingReceiver;
+    bool receiverBound_ = false;
+    bool readySeen_ = false;
+    bool statusSeen_ = false;
+    QString diagnostic_;
     QByteArray pendingOutput_;
 };
 

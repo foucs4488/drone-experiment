@@ -59,8 +59,9 @@ int main(int argc, char **argv) {
     auto *page = window.findChild<radar::app::RecordingAssessmentPage *>("recordingAssessmentPage");
     auto *stack = window.findChild<QStackedWidget *>("workspacePages");
     const auto navigation = window.findChildren<QToolButton *>("workspaceNavigation");
-    CHECK(page && stack && navigation.size() == 7);
-    navigation.last()->click();
+    CHECK(page && stack && navigation.size() == 8);
+    CHECK(navigation.at(6)->text() == QStringLiteral("观测评估"));
+    navigation.at(6)->click();
     CHECK(stack->currentWidget() == page);
     auto *initialize = page->findChild<QPushButton *>("recordingInitialize");
     auto *cancel = page->findChild<QPushButton *>("recordingCancel");

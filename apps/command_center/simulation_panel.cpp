@@ -26,8 +26,10 @@ constexpr int kStopTimeoutMs = 1500;
 }
 
 SimulationPanel::SimulationPanel(quint16 centerPort, quint16 radarPort,
-                                 QSettings *settings, QWidget *parent)
-    : QWidget(parent), centerPort_(centerPort), radarPort_(radarPort), settings_(settings) {
+                                 QSettings *settings, QWidget *parent, int startupMs,
+                                 int heartbeatMs, const QString &executable)
+    : QWidget(parent), centerPort_(centerPort), radarPort_(radarPort), settings_(settings),
+      executable_(executable) {
     auto *grid = new QGridLayout(this);
     grid->setContentsMargins(0, 0, 0, 0);
     grid->setHorizontalSpacing(12);
@@ -65,6 +67,7 @@ SimulationPanel::SimulationPanel(quint16 centerPort, quint16 radarPort,
     grid->addWidget(defaults_, 3, 2, 1, 2);
     status_ = new QLabel(this);
     status_->setObjectName(QStringLiteral("simulatorProcessStatus"));
+    status_->setTextFormat(Qt::PlainText);
     status_->setWordWrap(true);
     grid->addWidget(status_, 4, 0, 1, 4);
     export_ = new QPushButton(QStringLiteral("导出场景 CSV…"), this);
@@ -84,8 +87,33 @@ SimulationPanel::SimulationPanel(quint16 centerPort, quint16 radarPort,
         seed_->setText(settings_->value(QStringLiteral("scenario/seed"), kDefaultSeed).toString());
         duration_->setValue(settings_->value(QStringLiteral("scenario/seconds"), kDefaultDuration).toInt());
     }
-    setRunning(false);
-    status_->setText(QStringLiteral("未启动本窗口管理的仿真。外部启动的仿真仍可通过本机端口接入。"));
+    setState(State::BindingReceiver);
+    status_->setText(QStringLiteral("正在绑定 UDP 接收端口 %1").arg(centerPort_));
+    if (executable_.isEmpty()) {
+        executable_ = QCoreApplication::applicationDirPath() +
+#ifdef Q_OS_WIN
+            QStringLiteral("/RadarSimulator.exe");
+#else
+            QStringLiteral("/RadarSimulator");
+#endif
+    }
+    startupTimer_.setSingleShot(true);
+    startupTimer_.setInterval(startupMs);
+    heartbeatTimer_.setSingleShot(true);
+    heartbeatTimer_.setInterval(heartbeatMs);
+    stopTimer_.setSingleShot(true);
+    stopTimer_.setInterval(kStopTimeoutMs);
+    connect(&startupTimer_, &QTimer::timeout, this, [this] {
+        fail(QStringLiteral("仿真启动超时 · PID %1 · READY %2 · 控制通道 %3 · UDP 状态帧 %4")
+            .arg(process_.processId()).arg(readySeen_).arg(child_ != nullptr).arg(statusSeen_));
+    });
+    connect(&heartbeatTimer_, &QTimer::timeout, this, [this] {
+        fail(QStringLiteral("仿真状态帧超时 · PID %1 · UDP %2")
+            .arg(process_.processId()).arg(centerPort_));
+    });
+    connect(&stopTimer_, &QTimer::timeout, this, [this] {
+        if (process_.state() != QProcess::NotRunning) process_.kill();
+    });
     control_.setSocketOptions(QLocalServer::UserAccessOption);
     connect(start_, &QPushButton::clicked, this, &SimulationPanel::launch);
     connect(stop_, &QPushButton::clicked, this, &SimulationPanel::stop);
@@ -99,71 +127,93 @@ SimulationPanel::SimulationPanel(quint16 centerPort, quint16 radarPort,
         }
     });
     connect(&control_, &QLocalServer::newConnection, this, [this] {
-        auto *connection = control_.nextPendingConnection();
-        if (stopping_ || child_) {
-            connection->disconnectFromServer();
-            connection->deleteLater();
-            return;
+        while (auto *connection = control_.nextPendingConnection()) {
+            if (!waitingForReady() || child_) {
+                connection->disconnectFromServer();
+                connection->deleteLater();
+                continue;
+            }
+            child_ = connection;
+            connect(child_, &QLocalSocket::disconnected, this, [this] {
+                if (waitingForReady() || state_ == State::Running) {
+                    fail(QStringLiteral("仿真进程控制通道已断开 · PID %1").arg(process_.processId()));
+                }
+            });
+            if (child_->state() != QLocalSocket::ConnectedState) {
+                fail(QStringLiteral("仿真进程控制通道已断开"));
+            } else {
+                maybeRunning();
+            }
         }
-        child_ = connection;
+    });
+    connect(&process_, &QProcess::started, this, [this] {
+        if (state_ != State::StartingSimulator) return;
+        setState(State::AwaitingReady);
+        report(QStringLiteral("等待仿真 READY 和首帧 · PID %1").arg(process_.processId()));
+        maybeRunning();
     });
     connect(&process_, &QProcess::readyReadStandardOutput, this, [this] {
-        pendingOutput_ += process_.readAllStandardOutput();
+        const auto output = process_.readAllStandardOutput();
+        if (!waitingForReady()) return;
+        pendingOutput_ += output;
+        const auto prefix = QStringLiteral("READY %1 -> %2 local UDP;")
+            .arg(radarPort_).arg(centerPort_).toLatin1();
         qsizetype end = pendingOutput_.indexOf('\n');
         while (end >= 0) {
             const auto line = pendingOutput_.left(end).trimmed();
             pendingOutput_.remove(0, end + 1);
-            if (line.startsWith("READY ") && !stopping_) {
-                report(QStringLiteral("仿真已绑定端口 · %1").arg(QString::fromUtf8(line.mid(6))));
-                if (settings_) {
-                    settings_->setValue(QStringLiteral("scenario/kind"), scene_->currentData());
-                    settings_->setValue(QStringLiteral("scenario/targets"), targets_->value());
-                    settings_->setValue(QStringLiteral("scenario/seed"), seed_->text());
-                    settings_->setValue(QStringLiteral("scenario/seconds"), duration_->value());
-                    settings_->sync();
+            if (line.startsWith("READY ")) {
+                if (!line.startsWith(prefix)) {
+                    fail(QStringLiteral("仿真 READY 端口不匹配 · %1").arg(QString::fromUtf8(line.left(256))));
+                    return;
                 }
+                readySeen_ = true;
+                maybeRunning();
+                return;
             }
             end = pendingOutput_.indexOf('\n');
         }
+        if (pendingOutput_.size() > 8192) {
+            fail(QStringLiteral("仿真启动输出超过限制，尚未收到 READY"));
+        }
     });
     connect(&process_, &QProcess::readyReadStandardError, this, [this] {
-        const auto lines = QString::fromUtf8(process_.readAllStandardError()).trimmed();
-        if (!lines.isEmpty()) {
+        const auto lines = QString::fromUtf8(process_.readAllStandardError().left(2048)).trimmed();
+        if (!lines.isEmpty() && lines != diagnostic_) {
+            diagnostic_ = lines;
             status_->setToolTip(lines);
-            report(lines, QStringLiteral("ERROR"));
+            emit eventLogged(QStringLiteral("ERROR"), lines);
         }
     });
     connect(&process_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart) {
-            control_.close();
-            setRunning(false);
-            report(QStringLiteral("无法启动 RadarSimulator · %1").arg(process_.errorString()),
-                   QStringLiteral("ERROR"));
+            fail(QStringLiteral("无法启动 RadarSimulator · %1").arg(process_.errorString()));
         }
     });
     connect(&process_, qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
             this, [this](int code, QProcess::ExitStatus status) {
-        if (child_) {
-            child_->deleteLater();
-            child_ = nullptr;
-        }
-        control_.close();
-        setRunning(false);
-        if (status == QProcess::NormalExit && code == 0) {
-            report(QStringLiteral("本地仿真已正常退出"));
+        startupTimer_.stop();
+        heartbeatTimer_.stop();
+        stopTimer_.stop();
+        closeControl();
+        if (state_ == State::Error) {
+            setState(State::Error);
+        } else if (state_ == State::Stopping && receiverBound_) {
+            setState(State::ReceiverReady);
+            report(QStringLiteral("本地仿真已停止 · UDP %1 就绪").arg(centerPort_));
         } else {
-            report(QStringLiteral("仿真退出 · 退出码 %1。请检查端口占用和运行日志。").arg(code),
-                   QStringLiteral("ERROR"));
+            const auto detail = diagnostic_.isEmpty()
+                ? (status == QProcess::CrashExit ? QStringLiteral("进程异常退出") : QStringLiteral("进程提前退出"))
+                : diagnostic_;
+            fail(QStringLiteral("仿真退出 · 退出码 %1 · %2 · 请检查 UDP 端口占用和日志")
+                .arg(code).arg(detail));
         }
     });
 }
 
 SimulationPanel::~SimulationPanel() {
     disconnect(&process_, nullptr, this, nullptr);
-    control_.close();
-    if (child_) {
-        child_->abort();
-    }
+    closeControl();
     if (process_.state() != QProcess::NotRunning && !process_.waitForFinished(kStopTimeoutMs)) {
         process_.kill();
         process_.waitForFinished(kStopTimeoutMs);
@@ -172,6 +222,7 @@ SimulationPanel::~SimulationPanel() {
 
 void SimulationPanel::report(const QString &message, const QString &level) {
     status_->setText(message);
+    emit processStatusChanged(message);
     emit eventLogged(level, message);
 }
 
@@ -186,47 +237,110 @@ void SimulationPanel::restore() {
     }
 }
 
-void SimulationPanel::setRunning(bool running) {
-    start_->setEnabled(!running);
-    stop_->setEnabled(running);
-    defaults_->setEnabled(!running);
-    scene_->setEnabled(!running);
-    seed_->setEnabled(!running);
-    targets_->setEnabled(!running);
-    duration_->setEnabled(!running);
+void SimulationPanel::setState(State state) {
+    state_ = state;
+    const bool idle = process_.state() == QProcess::NotRunning &&
+        (state == State::ReceiverReady || state == State::BindingReceiver || state == State::Error);
+    start_->setEnabled(idle && receiverBound_);
+    start_->setText(state == State::Error && receiverBound_ ? QStringLiteral("重试本地仿真")
+                                                             : QStringLiteral("启动本地仿真"));
+    stop_->setEnabled(waitingForReady() || state == State::Running);
+    defaults_->setEnabled(idle);
+    scene_->setEnabled(idle);
+    seed_->setEnabled(idle);
+    targets_->setEnabled(idle);
+    duration_->setEnabled(idle);
+}
+
+bool SimulationPanel::waitingForReady() const {
+    return state_ == State::StartingSimulator || state_ == State::AwaitingReady;
+}
+
+void SimulationPanel::receiverReady() {
+    receiverBound_ = true;
+    setState(State::ReceiverReady);
+    report(QStringLiteral("UDP %1 已绑定 · 可启动本地仿真或接收外部仿真").arg(centerPort_));
+}
+
+void SimulationPanel::receiverUnavailable(const QString &error) {
+    receiverBound_ = false;
+    fail(error);
+}
+
+void SimulationPanel::statusReceived() {
+    if (state_ == State::AwaitingReady && readySeen_) {
+        statusSeen_ = true;
+        maybeRunning();
+    } else if (state_ == State::Running) {
+        heartbeatTimer_.start();
+    }
+}
+
+void SimulationPanel::maybeRunning() {
+    if (state_ != State::AwaitingReady || !readySeen_ || !statusSeen_ || !child_ ||
+        child_->state() != QLocalSocket::ConnectedState) return;
+    startupTimer_.stop();
+    heartbeatTimer_.start();
+    setState(State::Running);
+    report(QStringLiteral("本地仿真运行中 · PID %1 · UDP %2 → %3")
+        .arg(process_.processId()).arg(radarPort_).arg(centerPort_));
+    if (settings_) {
+        settings_->setValue(QStringLiteral("scenario/kind"), scene_->currentData());
+        settings_->setValue(QStringLiteral("scenario/targets"), targets_->value());
+        settings_->setValue(QStringLiteral("scenario/seed"), seed_->text());
+        settings_->setValue(QStringLiteral("scenario/seconds"), duration_->value());
+    }
+}
+
+void SimulationPanel::closeControl() {
+    control_.close();
+    if (child_) {
+        disconnect(child_, nullptr, this, nullptr);
+        child_->disconnectFromServer();
+        child_->deleteLater();
+        child_ = nullptr;
+    }
+}
+
+void SimulationPanel::fail(const QString &reason) {
+    startupTimer_.stop();
+    heartbeatTimer_.stop();
+    setState(State::Error);
+    closeControl();
+    if (process_.state() != QProcess::NotRunning) stopTimer_.start();
+    report(reason, QStringLiteral("ERROR"));
 }
 
 void SimulationPanel::launch() {
-    if (process_.state() != QProcess::NotRunning) {
+    if (!receiverBound_ || process_.state() != QProcess::NotRunning ||
+        (state_ != State::ReceiverReady && state_ != State::Error)) {
         return;
     }
+    setState(State::ReceiverReady); // A user retry begins after the previous process has exited.
     bool validSeed = false;
     const auto seed = seed_->text().toUInt(&validSeed);
     if (!validSeed) {
         report(QStringLiteral("随机种子须为 0 到 4294967295 的整数"), QStringLiteral("WARN"));
         return;
     }
-    const auto path = QCoreApplication::applicationDirPath() +
-#ifdef Q_OS_WIN
-        QStringLiteral("/RadarSimulator.exe");
-#else
-        QStringLiteral("/RadarSimulator");
-#endif
-    if (!QFileInfo(path).isFile()) {
-        report(QStringLiteral("请将 RadarSimulator 与 CommandCenter 放在同一个目录"), QStringLiteral("ERROR"));
+    if (!QFileInfo(executable_).isFile()) {
+        fail(QStringLiteral("找不到 RadarSimulator · %1").arg(executable_));
         return;
     }
     const auto session = QStringLiteral("radar-sim-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
     if (!control_.listen(session)) {
-        report(QStringLiteral("本地进程控制不可用 · %1").arg(control_.errorString()), QStringLiteral("ERROR"));
+        fail(QStringLiteral("本地进程控制不可用 · %1").arg(control_.errorString()));
         return;
     }
-    stopping_ = false;
+    readySeen_ = false;
+    statusSeen_ = false;
+    diagnostic_.clear();
     pendingOutput_.clear();
     status_->setToolTip({});
-    setRunning(true);
+    setState(State::StartingSimulator);
+    startupTimer_.start();
     report(QStringLiteral("正在启动本地仿真"));
-    process_.start(path, {QStringLiteral("--radar-port"), QString::number(radarPort_),
+    process_.start(executable_, {QStringLiteral("--radar-port"), QString::number(radarPort_),
                           QStringLiteral("--center-port"), QString::number(centerPort_),
                           QStringLiteral("--scene"), scene_->currentData().toString(),
                           QStringLiteral("--targets"), QString::number(targets_->value()),
@@ -236,22 +350,15 @@ void SimulationPanel::launch() {
 }
 
 void SimulationPanel::stop() {
-    if (process_.state() == QProcess::NotRunning || stopping_) {
+    if (!waitingForReady() && state_ != State::Running) {
         return;
     }
-    stopping_ = true;
-    stop_->setEnabled(false);
+    startupTimer_.stop();
+    heartbeatTimer_.stop();
+    setState(State::Stopping);
     report(QStringLiteral("正在停止本地仿真"));
-    control_.close();
-    if (child_) {
-        child_->disconnectFromServer();
-    }
-    const qint64 processId = process_.processId();
-    QTimer::singleShot(kStopTimeoutMs, this, [this, processId] {
-        if (stopping_ && process_.state() != QProcess::NotRunning && process_.processId() == processId) {
-            process_.kill();
-        }
-    });
+    closeControl();
+    stopTimer_.start();
 }
 
 void SimulationPanel::exportCsv(const QString &path) {

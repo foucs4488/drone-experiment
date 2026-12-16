@@ -53,7 +53,7 @@ int main(int argc, char **argv) {
     auto *pages = window.findChild<QStackedWidget *>("workspacePages");
     CHECK(history && simulation && pages);
     const auto controls = window.findChildren<QToolButton *>("workspaceNavigation");
-    CHECK(controls.size() == 7 && controls.at(4)->text() == QStringLiteral("历史数据"));
+    CHECK(controls.size() == 8 && controls.at(4)->text() == QStringLiteral("历史数据"));
     controls.at(4)->click();
     CHECK(pages->currentWidget() == history);
     const auto path = dir.filePath("simulation.csv");

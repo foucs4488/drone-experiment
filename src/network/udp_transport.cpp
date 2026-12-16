@@ -52,7 +52,13 @@ void UdpTransport::scheduleDrain() {
 bool UdpTransport::bind(const QHostAddress &address, quint16 port, QString *error) {
     if (error) error->clear();
     if (socket_.state()!=QAbstractSocket::UnconnectedState) { if(error) *error="socket already bound"; return false; }
-    if (!socket_.bind(address,port)) { if(error) *error=socket_.errorString(); return false; }
+    if (!socket_.bind(address, port, QUdpSocket::DontShareAddress)) {
+        if (error) {
+            *error = QStringLiteral("UDP %1:%2 (%3): %4")
+                .arg(address.toString()).arg(port).arg(int(socket_.error())).arg(socket_.errorString());
+        }
+        return false;
+    }
     return true;
 }
 

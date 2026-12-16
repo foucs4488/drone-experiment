@@ -91,10 +91,11 @@ int main(int argc, char **argv) {
         map.showUntil(rows, rows[1].timeMs, nullptr);
         const auto narrow = map.grab().toImage();
         const auto ratio = narrow.devicePixelRatio();
+        const int backgroundGreen = narrow.pixelColor(0, 0).green();
         bool secondLine = false;
         for (int y = 0; y < int(48 * ratio); ++y) {
             for (int x = 0; x < narrow.width(); ++x) {
-                if (narrow.pixelColor(x, y).green() < 150) continue;
+                if (qAbs(narrow.pixelColor(x, y).green() - backgroundGreen) < 70) continue;
                 CHECK(x >= int(5 * ratio) && x < narrow.width() - int(5 * ratio));
                 if (y >= int(26 * ratio)) secondLine = true;
             }

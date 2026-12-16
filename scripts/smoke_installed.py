@@ -26,7 +26,7 @@ def main():
     processes = []
     try:
         center = subprocess.Popen(
-            [str(args.bin_dir / "CommandCenter"), *ports, "--exit-after-ms", "4900",
+            [str(args.bin_dir / "CommandCenter"), *ports, "--allow-multiple", "--exit-after-ms", "4900",
              "--screenshot", str(args.screenshot)],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
         )

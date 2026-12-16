@@ -72,7 +72,7 @@ try {
         try {
             $watch = [Diagnostics.Stopwatch]::StartNew()
             $centerArgs = @{FilePath=$shortcut.TargetPath; WindowStyle='Normal'; PassThru=$true
-                ArgumentList=($ports + @('--exit-after-ms', ($seconds * 1000 + 900), '--screenshot', ('"{0}"' -f $image)))
+                ArgumentList=($ports + @('--allow-multiple', '--exit-after-ms', ($seconds * 1000 + 900), '--screenshot', ('"{0}"' -f $image)))
                 RedirectStandardOutput=$centerOut; RedirectStandardError=$centerErr}
             $centerProcess = Start-Process @centerArgs
             $null = $centerProcess.Handle
