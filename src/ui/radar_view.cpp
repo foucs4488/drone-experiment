@@ -21,12 +21,12 @@
 namespace radar::ui {
 namespace {
 
-const QColor kBackground(11, 16, 18);
-const QColor kDisc(16, 24, 26);
-const QColor kRim(58, 110, 100);
-const QColor kRing(44, 84, 78);
-const QColor kTick(70, 120, 110);
-const QColor kText(150, 206, 190);
+const QColor kBackground(12, 21, 39);
+const QColor kDisc(15, 26, 47);
+const QColor kRim(53, 93, 117);
+const QColor kRing(42, 58, 82);
+const QColor kTick(77, 112, 140);
+const QColor kText(148, 171, 197);
 const QColor kAccent(232, 186, 96);
 const QColor kProbe(232, 120, 88);
 
@@ -53,6 +53,7 @@ std::optional<float> trackGroundRange(const TrackItem &track) {
 } // namespace
 
 RadarView::RadarView(QWidget *parent) : QWidget(parent) {
+    setProperty("workspaceCanvas", true);
     setMinimumSize(320, 320);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     setAutoFillBackground(false);
@@ -370,7 +371,7 @@ void RadarView::paintSweep(QPainter &painter) {
         return;
     }
     const QPointF center = centerPoint();
-    const QColor sweep(232, 186, 96);
+    const auto sweep = palette().linkVisited().color();
     painter.setPen(QPen(sweep, 2.0));
     painter.drawLine(center, mapToScreen(maxRangeM_, sweepAzimuthDeg_));
     for (int i = 0; i < 2; ++i) {
@@ -545,7 +546,7 @@ void RadarView::paintTracks(QPainter &painter) {
         painter.setFont(tagFont);
         const bool light = palette().base().color().lightness() > 160;
         QColor tagColor = light ? palette().text().color()
-                                : (selected ? QColor(255, 255, 255) : QColor(150, 206, 190));
+                                : (selected ? QColor(255, 255, 255) : kText);
         tagColor.setAlpha(static_cast<int>(230 * alpha));
         painter.setPen(tagColor);
         painter.drawText(QRectF(pos.x() + radius + 6.0, pos.y() - radius - 6.0, 44.0, 14.0),

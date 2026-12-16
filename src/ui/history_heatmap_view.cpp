@@ -25,6 +25,7 @@ QColor ramp(double t) {
 }
 
 HistoryHeatmapView::HistoryHeatmapView(QWidget *parent) : QWidget(parent) {
+    setProperty("workspaceCanvas", true);
     setObjectName(QStringLiteral("historyHeatmapView"));
     setMouseTracking(true);
     setAccessibleName(QStringLiteral("轨迹热力图，颜色表示每格采样点数"));

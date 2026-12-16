@@ -14,6 +14,7 @@
 #include <iostream>
 
 int main(int argc, char **argv) {
+    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("CommandCenter"));
     QCoreApplication::setOrganizationName(QStringLiteral("OUC Radar Lab"));
@@ -92,6 +93,9 @@ int main(int argc, char **argv) {
     }
     radar::app::CommandCenterWindow window(centerPort, radarPort, multiple ? nullptr : &settings,
                                           startupMs, heartbeatMs);
+    QObject::connect(&window, &radar::app::CommandCenterWindow::receiverReady, &app, [](quint16 port) {
+        std::cout << "RECEIVER_READY " << port << std::endl;
+    });
     QObject::connect(&activations, &QLocalServer::newConnection, &window, [&] {
         while (auto *socket = activations.nextPendingConnection()) {
             if (window.isMinimized()) window.showNormal();
@@ -104,7 +108,7 @@ int main(int argc, char **argv) {
             socket->deleteLater();
         }
     });
-    if (window.restoreGeometry(settings.value(QStringLiteral("window/geometry")).toByteArray())) {
+    if (multiple || window.restoreGeometry(settings.value(QStringLiteral("window/geometry")).toByteArray())) {
         window.show();
     } else {
         window.showMaximized();
@@ -118,6 +122,7 @@ int main(int argc, char **argv) {
         const QString screenshot = parser.value(screenshotOpt);
         QTimer::singleShot(quitMs, Qt::PreciseTimer, &window, [&app, &window, screenshot] {
             std::cout << "STATUS_RECEIVED " << window.hasReceivedStatus() << std::endl;
+            std::cout << "STATUS_SPAN_MS " << window.receivedStatusSpanMs() << std::endl;
             if (!screenshot.isEmpty() && !window.grab().save(screenshot, "PNG")) {
                 std::cerr << "Could not save window screenshot.\n";
                 app.exit(1);

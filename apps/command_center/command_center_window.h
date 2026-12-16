@@ -34,11 +34,18 @@ namespace radar::app {
 class SimulationPanel;
 
 class CommandCenterWindow final : public QMainWindow {
+    Q_OBJECT
 public:
     CommandCenterWindow(quint16 localPort, quint16 radarPort, QSettings *settings = nullptr,
                         int startupMs = 5000, int heartbeatMs = 1500);
     ~CommandCenterWindow() override;
     bool hasReceivedStatus() const { return status_.has_value(); }
+    quint64 receivedStatusSpanMs() const {
+        return status_ && firstStatusAt_ ? status_->receivedAtMs - *firstStatusAt_ : 0;
+    }
+
+signals:
+    void receiverReady(quint16 port);
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -78,6 +85,7 @@ private:
     QFile logFile_;
     QMap<quint16, ui::TrackItem> tracks_;
     std::optional<ui::StatusItem> status_;
+    std::optional<quint64> firstStatusAt_;
     quint16 selectedTrack_ = 0;
     quint32 errorCount_ = 0;
     quint32 expiredCount_ = 0;

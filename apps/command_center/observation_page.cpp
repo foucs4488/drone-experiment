@@ -78,12 +78,15 @@ public:
         return names.value(col);
     }
     QVariant data(const QModelIndex &index, int role) const override {
-        if (!index.isValid() || (role != Qt::DisplayRole && role != Qt::UserRole)) return {};
+        if (!index.isValid()) return {};
+        if (role == Qt::TextAlignmentRole) return int(Qt::AlignRight | Qt::AlignVCenter);
+        if (role != Qt::DisplayRole && role != Qt::UserRole && role != Qt::ToolTipRole) return {};
         const auto &row = at(index.row());
         if (index.column() == 0) return int(row.trackId);
         const auto value = row.value(Columns[index.column() - 1]);
         if (!value) return role == Qt::DisplayRole ? QVariant(QStringLiteral("—")) : QVariant();
-        return role == Qt::DisplayRole ? QVariant(QString::number(*value, 'g', 12)) : QVariant(*value);
+        if (role == Qt::UserRole) return *value;
+        return QString::number(*value, 'g', role == Qt::DisplayRole ? 6 : 17);
     }
 private:
     std::shared_ptr<const Dataset> dataset_;
@@ -92,7 +95,10 @@ private:
 
 class ObservationPlot final : public QWidget {
 public:
-    explicit ObservationPlot(QWidget *parent) : QWidget(parent) { setMinimumSize(210, 210); }
+    explicit ObservationPlot(QWidget *parent) : QWidget(parent) {
+        setProperty("workspaceCanvas", true);
+        setMinimumSize(210, 210);
+    }
 
     void reset(const ObservationTable &model) {
         points_.clear();
@@ -195,6 +201,11 @@ ObservationPage::ObservationPage(QWidget *parent) : QWidget(parent), builtIn_(bu
     filters->addWidget(frame_);
     filters->addWidget(time_, 1);
     filters->addWidget(filter);
+    auto *inspector = new QPushButton(QStringLiteral("字段详情"), this);
+    inspector->setObjectName(QStringLiteral("toggleObservationInspector"));
+    inspector->setCheckable(true);
+    inspector->setChecked(true);
+    filters->addWidget(inspector);
     layout->addLayout(filters);
 
     auto *split = new QSplitter(this);
@@ -211,13 +222,17 @@ ObservationPage::ObservationPage(QWidget *parent) : QWidget(parent), builtIn_(bu
     table_->setSortingEnabled(true);
     table_->sortByColumn(0, Qt::AscendingOrder);
     table_->setAlternatingRowColors(true);
-    table_->horizontalHeader()->setDefaultSectionSize(78);
+    table_->setShowGrid(false);
+    constexpr std::array<int, 7> widths{48, 71, 65, 73, 63, 61, 71};
+    for (int col = 0; col < int(widths.size()); ++col) table_->setColumnWidth(col, widths.at(col));
     table_->verticalHeader()->setVisible(false);
     table_->verticalHeader()->setDefaultSectionSize(30);
     plot_ = new ObservationPlot(split);
     plot_->setObjectName(QStringLiteral("observationPpi"));
     reading_ = readOnlyText(split);
     reading_->setObjectName(QStringLiteral("observationReading"));
+    reading_->setAccessibleName(QStringLiteral("航迹原始字段详情"));
+    connect(inspector, &QPushButton::toggled, reading_, &QWidget::setVisible);
     split->addWidget(table_);
     split->addWidget(plot_);
     split->addWidget(reading_);

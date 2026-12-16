@@ -1,8 +1,10 @@
 #pragma once
 
 #include <QColor>
+#include <QApplication>
 #include <QFont>
 #include <QPalette>
+#include <QVariant>
 #include <QWidget>
 #include <array>
 #include <utility>
@@ -37,49 +39,64 @@ public:
         palette.setColor(QPalette::Highlight, QColor(theme.selection));
         palette.setColor(QPalette::HighlightedText, QColor(theme.text));
         palette.setColor(QPalette::Link, QColor(theme.accent));
+        palette.setColor(QPalette::LinkVisited, QColor(theme.radar));
+        palette.setColor(QPalette::Accent, QColor(theme.accent));
         palette.setColor(QPalette::ToolTipBase, QColor(theme.panel));
         palette.setColor(QPalette::ToolTipText, QColor(theme.text));
         for (const auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText})
             palette.setColor(QPalette::Disabled, role, QColor(theme.disabled));
-        workspace.setPalette(palette);
         QFont font = workspace.font();
         font.setFamilies({QStringLiteral("Segoe UI"), QStringLiteral("Microsoft YaHei UI"),
                           QStringLiteral("Noto Sans CJK SC"), QStringLiteral("sans-serif")});
         font.setPixelSize(13);
+        qApp->setPalette(palette);
         workspace.setFont(font);
         workspace.setStyleSheet(componentStyles(theme));
+        workspace.setPalette(palette);
+        for (auto *canvas : workspace.findChildren<QWidget *>()) {
+            if (canvas->property("workspaceCanvas").toBool()) {
+                canvas->setPalette(palette);
+                canvas->update();
+            }
+        }
     }
 
 private:
     static QString componentStyles(const ColorTokens &theme) {
         auto css = QStringLiteral(R"(
-            QWidget#workspace, QDialog { background: @bg@; color: @text@; }
-            QFrame#navigation { background: @nav@; border-right: 1px solid @border@; }
-            QFrame#topBar, QFrame#surface, QWidget#detailContent, QWidget#detailViewport,
-            QTabWidget::pane {
-                background: @panel@; border: 1px solid @border@; border-radius: 5px;
+            QWidget { color: @text@; }
+            QWidget#workspace, QWidget#configurationPage, QWidget#configurationViewport, QDialog {
+                background: @bg@;
             }
-            QLabel#productName { font-size: 20px; font-weight: 650; }
+            QFrame#navigation { background: @nav@; }
+            QFrame#topBar { background: @nav@; border-bottom: 1px solid @border@; }
+            QFrame#workspaceStatusBar { background: @nav@; border-top: 1px solid @border@; }
+            QFrame#workspaceStatusBar QLabel { font-size: 12px; }
+            QFrame#surface, QWidget#detailContent, QWidget#detailViewport { background: @panel@; }
+            QTabWidget::pane { background: @panel@; border-top: 1px solid @border@; }
+            QLabel#productName { font-size: 19px; font-weight: 650; color: @text@; }
             QLabel#sectionTitle { font-size: 15px; font-weight: 650; }
+            QLabel#navSection { color: @muted@; font-size: 12px; font-weight: 650; padding: 5px 12px; }
             QLabel#minor, QLabel[detailRole="name"] { color: @muted@; font-size: 12px; }
             QLabel[detailRole="value"], QLabel#linkStatus { font-weight: 600; }
-            QLabel#linkStatus { color: @success@; }
-            QLabel#linkStatus[warning="true"] { color: @warning@; }
+            QLabel#linkStatus { color: @text@; border-left: 2px solid @success@; padding-left: 8px; }
+            QLabel#linkStatus[warning="true"] { border-color: @warning@; }
             QLabel#errorLabel { color: @error@; }
-            QToolButton#workspaceNavigation {
-                background: transparent; border: 1px solid transparent; border-radius: 4px;
-                padding: 7px 10px; text-align: left; min-height: 16px;
-            }
-            QToolButton#workspaceNavigation:checked, QTabBar::tab:selected {
+            QTabBar::tab:selected {
                 background: @selection@; border-color: @accent@;
             }
-            QToolButton#workspaceNavigation:hover:!checked { background: @secondary@; }
             QSplitter::handle { background: @border@; border: 3px solid @bg@; }
             QScrollArea { border: 0; background: transparent; }
-            QTableView, QPlainTextEdit, QTextBrowser, QListView {
+            QTableView, QPlainTextEdit, QTextEdit, QTextBrowser, QListView, QTreeView {
                 background: @panel@; alternate-background-color: @secondary@;
                 border: 1px solid @border@; gridline-color: @border@;
                 selection-background-color: @selection@; selection-color: @text@;
+                color: @text@;
+            }
+            QPlainTextEdit#eventLog, QPlainTextEdit#observationReading,
+            QPlainTextEdit#observationValidationReport {
+                font-family: "Cascadia Mono", "Consolas", "Microsoft YaHei UI", monospace;
+                font-size: 12px;
             }
             QHeaderView::section, QTabBar::tab {
                 background: @secondary@; color: @text@; padding: 6px 8px;
@@ -91,6 +108,12 @@ private:
             }
             QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus,
             QPushButton:focus, QToolButton:focus { border-color: @accent@; }
+            QComboBox QAbstractItemView, QMenu {
+                color: @text@; background: @panel@; border: 1px solid @border@;
+                selection-background-color: @selection@; selection-color: @text@;
+            }
+            QMenu::item:selected { background: @selection@; }
+            QPushButton:checked { background: @selection@; }
             QPushButton:hover { background: @selection@; border-color: @accent@; }
             QPushButton:pressed { border-color: @radar@; }
             QPushButton:disabled, QComboBox:disabled, QLineEdit:disabled, QSpinBox:disabled,
@@ -98,9 +121,9 @@ private:
             QPushButton#startSimulator:enabled, QPushButton#openSetup:enabled,
             QPushButton#applyObservationCsv:enabled { background: @selection@; border-color: @accent@; }
             QToolTip { background: @panel@; color: @text@; border: 1px solid @border@; }
-            QScrollBar:vertical { background: @bg@; width: 12px; }
-            QScrollBar:horizontal { background: @bg@; height: 12px; }
-            QScrollBar::handle { background: @muted@; min-height: 24px; min-width: 24px; border-radius: 4px; }
+            QScrollBar:vertical { background: @bg@; width: 10px; }
+            QScrollBar:horizontal { background: @bg@; height: 10px; }
+            QScrollBar::handle { background: @disabled@; min-height: 24px; min-width: 24px; border-radius: 4px; }
             QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
             QProgressBar { background: @panel@; border: 1px solid @border@; text-align: center; }
             QProgressBar::chunk { background: @selection@; }

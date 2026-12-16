@@ -88,6 +88,8 @@ RecordingAssessmentPage::RecordingAssessmentPage(QWidget *parent) : QWidget(pare
     setObjectName(QStringLiteral("recordingAssessmentPage"));
     auto *layout = new QVBoxLayout(this);
     auto *controls = new QGridLayout;
+    controls->setHorizontalSpacing(8);
+    for (int column = 1; column < 8; column += 2) controls->setColumnStretch(column, 1);
     layout->addLayout(controls);
     const auto option = [this](const QStringList &items, const char *name) {
         auto *box = new QComboBox(this);

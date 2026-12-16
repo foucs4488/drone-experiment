@@ -4,6 +4,7 @@
 
 #include <QApplication>
 #include <QComboBox>
+#include <cmath>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -15,6 +16,7 @@
 #include <QStackedWidget>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QToolButton>
 #include <QUdpSocket>
 
 #include <iostream>
@@ -47,6 +49,7 @@ void settle() {
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     app.setStyle(QStringLiteral("Fusion"));
+    app.setStyle(QStringLiteral("Fusion"));
     app.setQuitOnLastWindowClosed(false);
     QTemporaryDir temp;
     CHECK(temp.isValid());
@@ -66,7 +69,7 @@ int main(int argc, char **argv) {
     {
         radar::app::CommandCenterWindow window(centerPort, radarPort, &settings);
         if (!captureDirectory.isEmpty() && qEnvironmentVariableIsSet("RADAR_WORKSPACE_COMPACT")) {
-            window.resize(900, 600);
+            window.resize(1024, 640);
         }
         window.show();
         auto *tabs = window.findChild<QStackedWidget *>("workspacePages");
@@ -86,9 +89,29 @@ int main(int argc, char **argv) {
         auto *theme = window.findChild<QComboBox *>("workspaceTheme");
         auto *inspector = window.findChild<QPushButton *>("toggleLiveInspector");
         CHECK(theme && inspector && theme->currentIndex() == 0);
+        const auto luminance = [](const QColor &color) {
+            const auto toLinear = [](double component) {
+                return component <= 0.04045 ? component / 12.92 : std::pow((component + 0.055) / 1.055, 2.4);
+            };
+            return 0.2126 * toLinear(color.redF()) + 0.7152 * toLinear(color.greenF()) + 0.0722 * toLinear(color.blueF());
+        };
+        const auto contrast = [&](const QColor &text, const QColor &background) {
+            const auto a = luminance(text), b = luminance(background);
+            return (qMax(a, b) + 0.05) / (qMin(a, b) + 0.05);
+        };
+        const auto *title = window.findChild<QLabel *>("productName");
+        const auto *navigation = window.findChild<QToolButton *>("workspaceNavigation");
+        CHECK(title && navigation);
+        const auto legible = [&] {
+            return contrast(title->palette().windowText().color(), title->palette().window().color()) >= 4.5 &&
+                   contrast(navigation->palette().windowText().color(), navigation->palette().highlight().color()) >= 4.5 &&
+                   contrast(list->palette().text().color(), list->palette().base().color()) >= 4.5 &&
+                   contrast(events->palette().text().color(), events->palette().base().color()) >= 4.5;
+        };
+        CHECK(view->palette().base().color() == QColor("#1E293B") && legible());
         theme->setCurrentIndex(1);
         CHECK(settings.value(QStringLiteral("window/lightTheme")).toBool());
-        CHECK(view->palette().base().color() == QColor("#FFFFFF"));
+        CHECK(view->palette().base().color() == QColor("#FFFFFF") && legible());
         inspector->click();
         CHECK(list->isHidden() || !list->isVisibleTo(&window));
         inspector->click();
@@ -140,6 +163,19 @@ int main(int argc, char **argv) {
                                    history->item(1, 4)->text() == QStringLiteral("1"); }));
         CHECK(capture(1, QStringLiteral("configuration")));
         CHECK(capture(3, QStringLiteral("monitor")));
+        if (!captureDirectory.isEmpty()) {
+            CHECK(capture(4, QStringLiteral("history")));
+            CHECK(capture(5, QStringLiteral("simulation-review")));
+            CHECK(capture(6, QStringLiteral("recording-assessment")));
+            CHECK(capture(7, QStringLiteral("observation")));
+            theme->setCurrentIndex(1);
+            CHECK(capture(0, QStringLiteral("live-light")));
+            CHECK(capture(1, QStringLiteral("configuration-light")));
+            CHECK(capture(3, QStringLiteral("monitor-light")));
+            CHECK(capture(7, QStringLiteral("observation-light")));
+            theme->setCurrentIndex(0);
+            CHECK(capture(0, QStringLiteral("live-restored")));
+        }
         stop->click();
         CHECK(waitFor([&] { return start->isEnabled() &&
                                    status->text().contains(QStringLiteral("已停止")); }));
