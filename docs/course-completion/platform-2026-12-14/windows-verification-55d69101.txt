@@ -1,0 +1,5 @@
+Install validation with only Windows system directories in PATH
+PASS install, app registration, and Start menu target (1.2.0)
+PASS installed apps soak, 7.13 s, receipt=1, both exit=0
+PASS installed apps restart, 5.09 s, receipt=1, both exit=0
+PASS isolated installation uninstalled

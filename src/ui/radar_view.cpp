@@ -377,6 +377,12 @@ void RadarView::paintSweep(QPainter &painter) {
 
 // S3：目标符号层。先画尾迹（在下层），再画符号 + 质量弧 + 选中圈 + 批号。
 // 帧龄 = 单调时钟 - receivedAtMs；receivedAtMs 为 0 视为新鲜（不渐隐）。
+void RadarView::setObservationColors(const QHash<quint16, QColor> &colors) {
+    if (observationColors_ == colors) return;
+    observationColors_ = colors;
+    update();
+}
+
 void RadarView::paintTracks(QPainter &painter) {
     if (tracks_.isEmpty()) {
         return;
@@ -398,7 +404,7 @@ void RadarView::paintTracks(QPainter &painter) {
         if (live.size() < 2) {
             continue;
         }
-        QColor trailColor = SymbolStyle::colorForType(t.targetType);
+        QColor trailColor = observationColors_.value(t.trackId, SymbolStyle::colorForType(t.targetType));
         trailColor.setAlpha(static_cast<int>(110 * alpha));
         painter.setPen(QPen(trailColor, 1.4));
         QPainterPath line;
@@ -438,7 +444,7 @@ void RadarView::paintTracks(QPainter &painter) {
         const QPointF pos = *projected;
         const float radius = SymbolStyle::symbolRadiusPx(t.targetSize);
         const SymbolStyle::Shape shape = SymbolStyle::shapeForType(t.targetType);
-        const QColor base = SymbolStyle::colorForType(t.targetType);
+        const QColor base = observationColors_.value(t.trackId, SymbolStyle::colorForType(t.targetType));
 
         QColor stroke = base;
         stroke.setAlpha(static_cast<int>(230 * alpha));

@@ -9,6 +9,14 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS Core Network Concurrent)
 include(CTest)
 add_subdirectory(tools/qt_env_check)
 
+if(BUILD_TESTING)
+    find_package(Python3 QUIET COMPONENTS Interpreter)
+    if(Python3_FOUND)
+        add_test(NAME uzh_leica_conversion
+            COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/services/test_convert_uzh_leica.py")
+    endif()
+endif()
+
 add_library(radar_protocol src/protocol/radar_protocol.cpp)
 target_include_directories(radar_protocol PUBLIC src/protocol)
 target_link_libraries(radar_protocol PUBLIC Qt6::Core)
@@ -111,14 +119,22 @@ endif()
 
 add_library(radar_course_review STATIC
     src/decision/simulation_review.cpp
-    src/decision/review_grouping.cpp)
+    src/decision/review_grouping.cpp
+    src/decision/recording_risk.cpp
+    src/decision/recording_metrics.cpp
+    src/decision/recording_groups.cpp)
 target_link_libraries(radar_course_review PUBLIC radar_simulation_core)
+add_executable(recording_experiment tools/recording_experiment.cpp)
+target_link_libraries(recording_experiment PRIVATE radar_course_review Qt6::Core)
+if(WIN32)
+    target_link_libraries(recording_experiment PRIVATE psapi)
+endif()
 if(MSVC)
     target_compile_options(radar_course_review PUBLIC /utf-8)
 endif()
 
 if(BUILD_TESTING)
-    foreach(case simulation_review review_grouping)
+    foreach(case simulation_review review_grouping recording_risk recording_groups)
         add_executable(${case}_test tests/unit/decision/${case}_test.cpp)
         target_link_libraries(${case}_test PRIVATE radar_course_review)
         add_test(NAME course_${case} COMMAND ${case}_test)
@@ -150,6 +166,7 @@ target_link_libraries(RadarSimulator PRIVATE radar_simulation_core radar_simulat
 add_library(command_center_window STATIC
     apps/command_center/command_center_window.cpp
     apps/command_center/course_review_page.cpp
+    apps/command_center/recording_assessment_page.cpp
     apps/command_center/simulation_panel.cpp
     apps/command_center/simulation_panel.h)
 set_target_properties(command_center_window PROPERTIES AUTOMOC ON)
@@ -168,6 +185,7 @@ function(radar_history_examples target)
         PREFIX "/history"
         BASE "data/samples"
         FILES data/samples/ngsim/us101.csv data/samples/ngsim/README.md
+              data/samples/uzh-fpv/uzh-leica-indoor-forward-3.csv data/samples/uzh-fpv/README.md
               data/samples/overhead-crossing.csv data/samples/history-template.csv)
 endfunction()
 radar_history_examples(CommandCenter)
@@ -231,6 +249,13 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME course_review_workspace COMMAND course_review_workspace_test)
     set_tests_properties(course_review_workspace PROPERTIES TIMEOUT 20 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    add_executable(recording_assessment_workspace_test tests/ui/recording_assessment_workspace_test.cpp)
+    target_link_libraries(recording_assessment_workspace_test PRIVATE command_center_window)
+    if(MSVC)
+        target_compile_options(recording_assessment_workspace_test PRIVATE /utf-8)
+    endif()
+    add_test(NAME recording_assessment_workspace COMMAND recording_assessment_workspace_test)
+    set_tests_properties(recording_assessment_workspace PROPERTIES TIMEOUT 25 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(history_csv_test tests/unit/services/history_csv_test.cpp)
     target_link_libraries(history_csv_test PRIVATE radar_history_csv radar_history_export)

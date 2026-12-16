@@ -34,4 +34,12 @@ struct ReviewGrouping {
 
 ReviewGrouping groupReviewWork(const ReviewBatch &batch, GroupingConfig config);
 
+struct ReviewWorkItem {
+    std::uint16_t id;
+    int items;
+};
+
+// Shared workload baseline. The caller supplies validated, unique IDs and prechecked capacity.
+std::vector<ReviewGroup> balanceReviewWork(std::vector<ReviewWorkItem> items, GroupingConfig config);
+
 } // namespace radar::course

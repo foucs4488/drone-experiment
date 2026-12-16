@@ -1,4 +1,5 @@
 #include "course_review_page.h"
+#include "course_observation_view.h"
 
 #include "ui/radar_view.h"
 #include "ui/target_detail.h"
@@ -60,32 +61,7 @@ void putRow(QTableWidget *table, int row, const QStringList &values) {
         table->setItem(row, column, new QTableWidgetItem(values.at(column)));
 }
 
-ui::TrackItem toView(const drone::TargetTrack &track) {
-    ui::TrackItem item;
-    item.trackId = track.trackId;
-    item.insValid = 1;
-    item.longitude = track.longitude;
-    item.latitude = track.latitude;
-    item.altitude = track.altitude;
-    item.distance = track.distance;
-    item.azimuth = track.azimuth;
-    item.elevation = track.elevation;
-    item.speed = track.speed;
-    item.heading = track.heading;
-    item.intensity = track.intensity;
-    item.targetType = quint8(track.targetType);
-    item.targetSize = quint8(track.targetSize);
-    item.pointType = quint8(track.trackPointType);
-    item.trackType = quint8(track.trackType);
-    item.lostCount = track.lostCount;
-    item.quality = track.quality;
-    item.rawDistance = track.rawDistance;
-    item.rawAzimuth = track.rawAzimuth;
-    item.rawElevation = track.rawElevation;
-    // Snapshot age is available in the review table, in the scenario clock domain.
-    // RadarView's live aging uses wall-session steady time and must not consume it.
-    return item;
-}
+
 
 } // namespace
 
@@ -273,7 +249,7 @@ void CourseReviewPage::advanceFrame() {
         .arg(batch_.expiredCount).arg(excluded));
     QVector<ui::TrackItem> display;
     for (const auto &entry : batch_.observations) {
-        if (entry.rank) display.append(toView(entry.track));
+        if (entry.rank) display.append(toCourseView(entry.track));
     }
     radar_->setTracks(display);
     invalidateGroups();
@@ -325,7 +301,7 @@ void CourseReviewPage::selectObservation(quint16 id) {
         return;
     }
     radar_->setSelectedTrack(found->rank ? id : 0);
-    detail_->setTrack(toView(found->track));
+    detail_->setTrack(toCourseView(found->track));
     if (found->rank) {
         explanation_->setText(QStringLiteral("批号 %1 · 核对项 %2（基础 1，质量低于 50 +%3，连续丢失 +%4，外推 +%5）")
             .arg(id).arg(found->reviewItems()).arg(found->lowQuality ? 1 : 0)

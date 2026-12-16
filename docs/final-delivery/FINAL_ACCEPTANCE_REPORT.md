@@ -1,5 +1,7 @@
 # v1.2.0 候选软件验收
 
+以下为 2026-12-13 固定候选的历史报告。最新扩展见 [2026-12-14 软件验收](../course-completion/2026-12-14-SOFTWARE_ACCEPTANCE.md) 和 [续接记录](../course-completion/CODEX_CONTINUATION_STATE.md)。本轮仍使用候选版本号。
+
 [2026-12-02 原始历史报告](2026-12-02-FINAL_ACCEPTANCE_REPORT.md) · [逐项课程矩阵](../course-completion/task-coverage-matrix.md) · [人工待办](../course-completion/manual-checklist.md)
 
 ## 基线

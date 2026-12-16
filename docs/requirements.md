@@ -1,5 +1,16 @@
 # 需求基线 V0.2
 
+## 2026-12-14 观测评估扩展
+
+| ID | 验收范围 | 代码与验证 |
+| --- | --- | --- |
+| OBS-01 | 合成录像中断评分和独立可信度，支持三种算法及解释 | `recording_risk` 与 `recording_metrics`，`course_recording_risk` |
+| OBS-02 | 复核任务容量受限，分组可解释可复现 | `recording_groups`，`course_recording_groups` |
+| OBS-03 | 独立 Qt 工作台，回放、选择联动、异步计算、取消与导出 | `recording_assessment_page`，`recording_assessment_workspace` |
+| OBS-04 | 公开光学参考原始数据、转换报告和正式历史页验收 | `convert_uzh_leica.py`，`uzh_leica_conversion` 与 `history_workspace` |
+
+从 [主指令和课程材料核对](course-completion/2026-12-14-BASELINE.md) 追踪原始要求。下列编号保留既有课程需求。
+
 | ID | 需求 | 来源 | 最终责任人 | 验收 |
 |---|---|---|---|---|
 | FR-01 | 阅读协议并建立协议映射 | 课程任务1 | B | 字段、偏移、类型、单位、ID、校验和未确认项有记录 |

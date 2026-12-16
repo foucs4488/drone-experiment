@@ -1,5 +1,7 @@
 # A2 课程仿真批量接口与展示契约
 
+课堂录像中断与容量复核是独立接口。Qt 页使用 `RecordingRiskInput` 和 `RecordingGroupingConfig`，独立真值传给排序评价。新字段和指标见 [观测评估契约](recording-assessment.md)。下列 A2 契约保留其历史版本语义。
+
 ## 候选工作台现行接口
 
 新增 course::ReviewScenario 在 UI 进程内生成真实 TargetTrack 类型的合成快照。reviewObservations 读取原始字段做数据质量核对，groupReviewWork 分配复核工作量。仿真模式、UDP 实时遥测和 CSV 回放各有独立 PPI 及状态。场景的虚拟单调时钟与 Qt 视图的实时帧龄分开。

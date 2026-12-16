@@ -19,7 +19,7 @@ ReviewGrouping groupReviewWork(const ReviewBatch &batch, GroupingConfig config) 
     std::map<std::uint16_t, std::size_t> counts;
     for (const auto &row : batch.observations) ++counts[row.track.trackId];
 
-    std::vector<const ObservationReview *> available;
+    std::vector<ReviewWorkItem> available;
     for (const auto &row : batch.observations) {
         const auto id = row.track.trackId;
         if (counts.at(id) > 1) {
@@ -29,7 +29,7 @@ ReviewGrouping groupReviewWork(const ReviewBatch &batch, GroupingConfig config) 
         } else if (id == 0 || !row.rank || *row.rank == 0) {
             result.excluded.push_back({id, ObservationStatus::InvalidFields});
         } else {
-            available.push_back(&row);
+            available.push_back({id, row.reviewItems()});
         }
     }
 
@@ -39,14 +39,19 @@ ReviewGrouping groupReviewWork(const ReviewBatch &batch, GroupingConfig config) 
         return result;
     }
 
-    std::sort(available.begin(), available.end(), [](const auto *a, const auto *b) {
-        return std::make_tuple(-a->reviewItems(), a->track.trackId) <
-               std::make_tuple(-b->reviewItems(), b->track.trackId);
+    result.groups = balanceReviewWork(std::move(available), config);
+    return result;
+}
+
+std::vector<ReviewGroup> balanceReviewWork(std::vector<ReviewWorkItem> items, GroupingConfig config) {
+    std::sort(items.begin(), items.end(), [](const auto &a, const auto &b) {
+        return std::make_tuple(-a.items, a.id) < std::make_tuple(-b.items, b.id);
     });
-    for (int id = 1; id <= config.groupCount; ++id) result.groups.push_back({id, {}, 0});
-    for (const auto *entry : available) {
+    std::vector<ReviewGroup> groups;
+    for (int id = 1; id <= config.groupCount; ++id) groups.push_back({id, {}, 0});
+    for (const auto &entry : items) {
         ReviewGroup *best = nullptr;
-        for (auto &group : result.groups) {
+        for (auto &group : groups) {
             if (group.memberIds.size() == std::size_t(config.capacityPerGroup)) continue;
             const auto order = [](const ReviewGroup &g) {
                 return std::make_tuple(g.reviewItems, g.memberIds.size(), g.id);
@@ -54,10 +59,10 @@ ReviewGrouping groupReviewWork(const ReviewBatch &batch, GroupingConfig config) 
             if (!best || order(group) < order(*best)) best = &group;
         }
         // Prechecked total capacity ensures one non-full group per available record.
-        best->memberIds.push_back(entry->track.trackId);
-        best->reviewItems += entry->reviewItems();
+        best->memberIds.push_back(entry.id);
+        best->reviewItems += entry.items;
     }
-    return result;
+    return groups;
 }
 
 } // namespace radar::course

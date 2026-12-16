@@ -84,9 +84,13 @@ try {
             $null = $radarProcess.Handle
             Confirm-Exit $centerProcess (($seconds + 15) * 1000) 'Installed CommandCenter'
             $elapsed = $watch.Elapsed.TotalSeconds
+            $centerStatus = Get-Content -LiteralPath $centerOut -Raw
+            if ($elapsed -lt $seconds -or $centerStatus -notmatch 'STATUS_RECEIVED 1') {
+                Note ('FAIL installed CommandCenter {0}, elapsed {1:F2} s, exit code {2}, UDP receipt missing or duration too short' -f $name, $elapsed, $centerProcess.ExitCode)
+                throw "Installed CommandCenter did not complete the timed UDP check in $name."
+            }
             Confirm-Exit $radarProcess 15000 'Installed RadarSimulator'
             if (!(Test-Path -LiteralPath $image -PathType Leaf) -or
-                (Get-Content -LiteralPath $centerOut -Raw) -notmatch 'STATUS_RECEIVED 1' -or
                 (Get-Content -LiteralPath $radarOut -Raw) -notmatch '(?m)^READY ' -or
                 (Get-Item -LiteralPath $centerErr).Length -gt 0 -or (Get-Item -LiteralPath $radarErr).Length -gt 0) {
                 throw "Installed applications did not confirm UDP readiness in $name."
