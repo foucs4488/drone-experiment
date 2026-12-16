@@ -1,5 +1,7 @@
 # A2 课程仿真批量接口与展示契约
 
+航迹数据校验页使用独立的标准观测快照。用户 CSV 可以校验、查阅及观察时刻和字段。A2 离线实验、航迹质量复核及合成录像设备指标继续使用各自的既有输入。[严格航迹 CSV](../data/track-observation-csv.md)
+
 课堂录像中断与容量复核是独立接口。Qt 页使用 `RecordingRiskInput` 和 `RecordingGroupingConfig`，独立真值传给排序评价。新字段和指标见 [观测评估契约](recording-assessment.md)。下列 A2 契约保留其历史版本语义。
 
 ## 候选工作台现行接口

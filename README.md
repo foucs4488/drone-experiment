@@ -6,6 +6,8 @@
 
 「观测评估」页提供虚构录像中断评分、容量受限的人工复核分组、算法比较与实验导出。「历史数据」新增 UZH-FPV Leica 光学样本，按常规预览、校验、确认和回放流程操作。[观测评估](docs/algorithm/recording-assessment.md) · [公开样本和许可](data/samples/uzh-fpv/README.md)
 
+本集成候选新增「航迹数据校验」，支持内置仿真、严格 CSV、按时刻浏览和确认后整批替换。默认实例先绑定接收端，再启动受管仿真进程。新版外壳采用分区导航、紧凑工具栏、底部状态栏和可收起检查器。顶部可切换深浅主题。[严格 CSV 格式与模板](docs/data/track-observation-csv.md) · [功能测试手册](docs/testing/manual-test-cases.md)
+
 ## v1.1.0 历史回放
 
 打开「历史数据」，导入 UTF‑8 CSV 或点击「NGSIM 样本」「中心穿越示例」。检查预览与字段单位，校验后确认载入。新页提供播放、暂停、时间轴、0.5×/1×/2×/4×、完整轨迹 ID 筛选，以及 PPI、列表和详情联动。默认显示原始观测，可选估计轨迹。实时 PPI 的量程、拾取和尾迹使用水平投影，详情保留斜距、俯仰角与协议原始值。
@@ -53,6 +55,7 @@ sudo apt install ./OUC-Radar-Workbench-1.1.0-linux-x64.deb
 | 历史数据 | 用户 CSV 与 NGSIM 的离线校验、回放和统计 |
 | 仿真复核（候选） | 内置场景、观测排序、复核分组和 PPI 选择联动 |
 | 观测评估（候选） | 合成录像中断指数、独立可信度、组别颜色、时间轴和实验导出 |
+| 航迹数据校验（候选） | 内置仿真或用户 CSV、报告、确认替换、选时、字段详情和水平投影 |
 
 [仿真配置](docs/product-polish/screenshots/configuration.png) · [航迹复核](docs/product-polish/screenshots/track-review.png) · [运行监控](docs/product-polish/screenshots/monitor.png) · [改版前界面](docs/product-polish/screenshots/baseline-live.png)
 

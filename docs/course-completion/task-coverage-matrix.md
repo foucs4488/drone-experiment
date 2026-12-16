@@ -6,6 +6,8 @@
 
 ## 课程任务
 
+本集成候选额外提供严格航迹数据检查、互斥双来源、进程回收与主题。C-05、C-06、C-07 保持 PARTIAL。已有复核页的用途和证据见 [功能清单](../testing/feature-inventory.md)。
+
 | ID | 软件任务 | 状态 | 实现与证据 |
 | --- | --- | --- | --- |
 | C-01 | 协议理解、边界和映射 | PASS | 固定 32 字节帧头、显式字段读写、0x1004 固定向量、航迹/状态字段偏移与 ACK。基线 protocol_unit、network_integration 与 [协议映射](../protocol/protocol-mapping.md)。外部确认见下表。 |

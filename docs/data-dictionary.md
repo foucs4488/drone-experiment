@@ -1,5 +1,9 @@
 # 项目数据字典 V0.1
 
+## 严格航迹校验记录
+
+Observation 以 uint16 批号、毫秒时间戳和可选数值字段保留观测，CSV 另保留物理源行号。字段存在性独立保存，缺失值与有效的 0 可区分。Dataset 持有唯一标识、来源、时钟域、观测和不重叠的时刻区间索引。CSV 时间使用 UTC Unix 毫秒，内置仿真使用相对场景开始的虚拟毫秒。实时 UDP 的协议 UTC 与接收端单调时钟仍由 FrameMeta 管理。[完整字段表](data/track-observation-csv.md)
+
 `RecordingContext`、`RecordingRiskInput`、`RecordingTruth`、`RecordingRiskBatch` 和 `RecordingGrouping` 由合成观测评估模块独立维护。无量纲输入、数据可信度、百分制中断指数、真值计数和组指标见 [观测评估数据字典](algorithm/recording-assessment.md#数据与评分)。公开光学样本的仪器座标系、相对毫秒、区间速度和许可见 [UZH-FPV 来源](../data/samples/uzh-fpv/README.md)。
 
 B维护协议字段映射；各模块负责人维护内部字段；E检查完整性。协议字段权威来源为 docs/source/ieye-radar-command-center-protocol-v1.00.07.md。

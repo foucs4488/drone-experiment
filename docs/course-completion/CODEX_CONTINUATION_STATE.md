@@ -1,5 +1,9 @@
 # 课程交付续接记录
 
+## 2026-12-16 集成候选
+
+新工作树为 D:/drone-experiment/build/final-course-completion，分支 codex/final-course-completion。基于 PR #45 已合并的 main 提交 45777d5，将 PR #44 的四个提交纳入双亲提交 3f8a851。继续在新工作树验证，原候选和开发根目录作为历史现场保留。最新实测见 [候选软件验收](../final-delivery/FINAL_ACCEPTANCE_REPORT.md)。下方是 PR #44 当时的固定记录。
+
 更新于 2026-12-14。独立工作树为 `D:/drone-experiment/build/course-observation-v12`，分支 `codex/course-observation-v12`。进入工作树后先核对 `git status --short --branch`、`git rev-parse HEAD` 和 `git ls-remote origin refs/heads/main`。原根目录 `verify/week1` 的未提交文件和删除保留，备份入口见 [基线记录](2026-12-14-BASELINE.md)。
 
 候选功能已提交并推送，代码 SHA 为 `44bc621f87092d4d355a246e63b343738847bc68`。[草稿 PR #44](https://github.com/foucs4488/drone-experiment/pull/44) · [当前验收报告](2026-12-14-SOFTWARE_ACCEPTANCE.md)

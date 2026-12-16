@@ -1,0 +1,26 @@
+# 功能、代码与验证对照
+
+手工用例见 [操作与验收记录](manual-test-cases.md)，历史独立模块的用例见 [测试计划](test-plan.md)。本表的自动测试列是可执行入口，运行状态以 [验收报告](../final-delivery/FINAL_ACCEPTANCE_REPORT.md) 为准。
+
+| 编号 | 页面、入口和操作 | 代码与依赖 | 自动覆盖 / 边界 |
+| --- | --- | --- | --- |
+| APP-01 | 安装、快捷方式、启动、卸载、版本 | packaging/、安装验证脚本 | 按系统分别记录结果 |
+| APP-02 | 二次启动、窗口激活、独立实例 | command_center/main.cpp、QLockFile、QLocalServer | workbench_lifecycle 检查激活回执 |
+| UI-01 | 左侧导航、Ctrl+1 至 Ctrl+8、离开时暂停离线回放 | CommandCenterWindow | workspace、历史与复核页面测试 |
+| UI-02 | 深色／浅色、状态栏、航迹检查器、字段详情、运行日志、分隔条 | ThemeManager、WorkspaceNavigationButton、CommandCenterWindow | workspace 查标题、导航、表格、日志对比度，并可保存两种主题截图 |
+| LIVE-01 | 实时态势、滚轮量程、刻度、扫描线、点位、尾迹、列表、详情 | RadarView、TargetList、TargetDetail | local_system、ppi_geometry、ppi_projection、symbol_style、target_model |
+| LIVE-02 | 实时顶栏、设置并启动仿真、状态超时、过期移除 | RadarDataAdapter、CommandCenterWindow | track_aging、local_system |
+| SIM-01 | 场景、数量、种子、时长、恢复默认、启动、停止 | SimulationPanel、RadarSimulator | workspace、workbench_lifecycle、scenario_unit |
+| SIM-02 | 导出场景 CSV | history_simulation_export.cpp | history_csv、history_workspace |
+| NET-01 | 待机、搜索、命令历史、端口、ACK、异常、超时重发 | ConfigPanel、RadarService、SimulationCommandResponder | local_system、config_command_integration、config_udp 系列；P-07 待确认 |
+| LIVE-03 | 航迹复核、检测/外推、质量、连续丢失、帧龄、选中 | CommandCenterWindow::updateReview | workspace |
+| HIS-01 | 打开、NGSIM、UZH-FPV、中心穿越、模板、预览、时间、坐标、单位、映射、原点、来源 | HistoryPage、history_csv.cpp | history_csv、history_workspace、uzh_leica_conversion |
+| HIS-02 | 校验、取消、报告、跳过坏行、载入 | HistoryPage、HistoryPlayback | history_workspace、history_benchmark 系列 |
+| HIS-03 | 播放、暂停、倍速、时间轴、起止、ID、类别、估计航迹、详情与尾迹 | HistoryPlayback、trajectory_filter.cpp | history_replay、history_workspace |
+| HIS-04 | 导出坐标和统计、导入设置、返回回放、清空 | HistoryPage、history_reporting.cpp | history_workspace，部分原生对话框待手测 |
+| HM-01 | 热力图、32/64/128 网格、整段/累计、回退、筛选、悬停、图例、PNG | HistoryHeatmapView、history_heatmap.cpp | history_heatmap、history_heatmap_ui |
+| REV-01 | 仿真复核、生成、步进、播放、暂停、筛选、容量和选组 | CourseReviewPage、simulation_review.cpp、review_grouping.cpp | course_review_workspace、course_review_grouping |
+| REV-02 | 观测评估、场景、种子、数量、步进、播放、时间轴、执行、取消、方法、权重、容量、恢复、导出 | RecordingAssessmentPage、recording_risk.cpp、recording_groups.cpp | recording_assessment_workspace、course_recording_risk、course_recording_groups |
+| CSV-01 | 航迹数据校验、切源、时刻序号、批号筛选、排序、点选、字段详情 | ObservationPage、observation_dataset.cpp | observation_workspace、observation_benchmark 系列 |
+| CSV-02 | 打开严格 CSV、模板、预览、进度、报告、取消／关闭、确认替换 | ObservationPage、CsvReader | observation_csv、observation_workspace |
+| OPS-01 | 运行监控、端口、进程和 PID、帧率、状态、计数、日志、超时 | SimulationPanel、CommandCenterWindow | workspace、workbench_lifecycle，日志轮转待手测 |

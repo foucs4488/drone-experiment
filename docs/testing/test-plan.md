@@ -1,5 +1,11 @@
 # 测试计划 V0.2
 
+## 本次集成候选验证
+
+保留既有 CTest。新增 WB 进程集成、严格 CSV 单测和双来源离线 UI 测试。按 1,000、10,000、100,000、500,000 条分别记录导入到报告耗时、应用到首次绘制、排序用时、试验进程峰值 RSS、Qt 定时器回调间隔和连续操作绘制速率。基准数据为逆序合成观测。自动化离屏结果、Windows 原生安装与 Linux/macOS 安装分别记录。
+
+[功能清单](feature-inventory.md) · [手工测试](manual-test-cases.md)
+
 2026-12-14 扩展新增 `course_recording_risk`、`course_recording_groups`、`recording_assessment_workspace`。`history_workspace` 增验 UZH-FPV Leica 样本的预览、拒收计数、来源标签和真实轨迹回放。Python 可用时运行 `uzh_leica_conversion` 复产公开数据并核对哈希。专项矩阵含空批次、非法值、并列、独立真值、容量、取消、联动、权重和导出。实测状态见 [续接记录](../course-completion/CODEX_CONTINUATION_STATE.md)。
 
 每位开发者负责本模块单元测试和缺陷修复；B执行协议/UDP集成测试并维护可构建版本；E维护测试计划、验收用例、缺陷台账、回归记录并组织最终验收。A测威胁算法；C测仿真/状态机/分组；D测显示；E测配置。
