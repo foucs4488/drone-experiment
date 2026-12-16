@@ -68,8 +68,6 @@ int main(int argc, char **argv) {
     const auto otherRadar = reservedC.localPort();
     const auto otherCenter = reservedD.localPort();
     reservedA.close();
-    reservedC.close();
-    reservedD.close();
 
     {
         radar::app::CommandCenterWindow blocked(center, radar);
@@ -112,7 +110,7 @@ int main(int argc, char **argv) {
     std::cout << "Exclusive bind, 20 managed restarts and window-close port release passed\n";
 
     {
-        radar::app::SimulationPanel panel(center, radar, nullptr, nullptr, 400, 300,
+        radar::app::SimulationPanel panel(center, radar, nullptr, nullptr, 2500, 300,
                                          QCoreApplication::applicationFilePath());
         panel.receiverReady();
         auto *start = panel.findChild<QPushButton *>("startSimulator");
@@ -121,12 +119,16 @@ int main(int argc, char **argv) {
         CHECK(spinUntil([&] { return start->isEnabled() && status->text().contains(QStringLiteral("启动超时")); }));
         panel.findChild<QLineEdit *>("scenarioSeed")->setText("43");
         start->click();
-        CHECK(spinUntil([&] { return start->isEnabled() && status->text().contains(QStringLiteral("退出码 7")); }));
+        const bool exitedEarly = spinUntil([&] {
+            return start->isEnabled() && status->text().contains(QStringLiteral("退出码 7"));
+        }, 7500);
+        if (!exitedEarly) std::cerr << qPrintable(status->text()) << '\n';
+        CHECK(exitedEarly);
     }
 
     Child primary, duplicate, separate, invalid;
     const auto ports = QStringList{"--radar-port", QString::number(radar), "--center-port", QString::number(center)};
-    primary.process.start(executable, ports + QStringList{"--exit-after-ms", "8000"});
+    primary.process.start(executable, ports + QStringList{"--exit-after-ms", "12000"});
     CHECK(primary.process.waitForStarted(5000));
     CHECK(spinUntil([&] { return !available(center); }));
     duplicate.process.start(executable, ports + QStringList{"--exit-after-ms", "1000"});
@@ -135,13 +137,17 @@ int main(int argc, char **argv) {
     CHECK(primary.process.state() == QProcess::Running && available(radar));
     invalid.process.start(executable, {"--allow-multiple", "--exit-after-ms", "1000"});
     CHECK(invalid.process.waitForFinished(4000) && invalid.process.exitCode() == 2);
+    reservedC.close();
+    reservedD.close();
     separate.process.start(executable, {"--allow-multiple", "--radar-port", QString::number(otherRadar),
         "--center-port", QString::number(otherCenter), "--exit-after-ms", "1600"});
     CHECK(separate.process.waitForStarted(5000));
     CHECK(spinUntil([&] { return !available(otherCenter); }));
     CHECK(separate.process.waitForFinished(4500) && separate.process.exitCode() == 0);
-    CHECK(available(otherCenter) && available(otherRadar) && !available(center));
-    CHECK(primary.process.waitForFinished(8500) && primary.process.exitCode() == 0);
+    CHECK(spinUntil([&] { return available(otherCenter); }, 800));
+    CHECK(available(otherRadar));
+    CHECK(primary.process.state() == QProcess::Running && !available(center));
+    CHECK(primary.process.waitForFinished(13000) && primary.process.exitCode() == 0);
     CHECK(available(center) && available(radar));
     std::cout << "READY timeout, early exit, duplicate activation and independent ports passed\n";
     return 0;

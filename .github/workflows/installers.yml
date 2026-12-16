@@ -93,6 +93,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           set -euo pipefail
+          test "$(uname -m)" = arm64
           build=build/release
           version=$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' "$build/CMakeCache.txt")
           stage="$PWD/build/dmg-root"
@@ -113,9 +114,19 @@ jobs:
           hdiutil create -volname 'OUC Radar Workbench' -srcfolder "$stage" -format UDZO "$package"
           mount=$(mktemp -d)
           hdiutil attach "$package" -nobrowse -readonly -mountpoint "$mount"
-          trap 'hdiutil detach "$mount"' EXIT
+          install_dir=$(mktemp -d "$PWD/build/installed-macos.XXXXXX")
+          cleanup() {
+            rm -rf -- "$install_dir/CommandCenter.app"
+            rmdir "$install_dir"
+            hdiutil detach "$mount"
+            rmdir "$mount"
+          }
+          trap cleanup EXIT
+          ditto "$mount/CommandCenter.app" "$install_dir/CommandCenter.app"
           unset DYLD_LIBRARY_PATH DYLD_FRAMEWORK_PATH QT_PLUGIN_PATH
-          QT_QPA_PLATFORM=cocoa python3 scripts/smoke_installed.py "$mount/CommandCenter.app/Contents/MacOS" build/macos-installed.png
+          QT_QPA_PLATFORM=cocoa python3 scripts/smoke_installed.py "$install_dir/CommandCenter.app/Contents/MacOS" build/macos-installed.png
+          rm -rf -- "$install_dir/CommandCenter.app"
+          test ! -e "$install_dir/CommandCenter.app"
       - name: Check installer SHA-256
         working-directory: dist
         run: |

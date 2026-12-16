@@ -8,6 +8,23 @@
 
 生命周期测试覆盖接收端冲突、仿真端冲突、成功收帧进入运行、重复启停 20 次、关窗端口释放、READY 超时、子进程提前退出、已有实例激活回执和独立端口对。实时回环、历史回放、PR #45 热力图和 A2 离线数据有各自的回归入口。[功能与测试对照](../testing/feature-inventory.md)
 
+### Windows 原生界面与安装
+
+两种主题内置于同一个新版候选，共用保存的布局。原生 Qt 截图使用 150% DPI，标注的是逻辑窗口尺寸。[1280×800 深色实时态势](2026-12-16-ui/live-dark-1280.png) · [1024×640 浅色实时态势](2026-12-16-ui/live-light-1024.png) · [1024×640 严格航迹校验](2026-12-16-ui/csv-dark-1024.png)
+
+最终工作台二进制的源码提交为 9edbf0f189094c67c4d7893105b2030cbf3fe5c8。Windows 干净构建为 build/clean-3e9f58f6。新版安装包 20,400,828 字节，SHA-256 为 6C039718BE3D206907BB9CB12279CA13F8F09102005B5FEB8DC94835CAB0752B，使用 NSIS 与 Qt 部署工具生成。
+
+- 新包位于 build/packages/final-course-windows-ide/。实际安装登记通过，132.56 秒的原生双进程闭环中状态帧跨度为 119,980 ms。重启状态帧跨度 2,979 ms。两个应用正常退出，卸载检查通过。日志位于该目录下的 verification-4acbb45c/。
+- 改版前候选保存在 build/packages/final-course-windows/，工作台代码对应 acdd11b。其安装和卸载检查通过，旧安装测试曾在固定休眠后启动外部仿真并产生 UDP Connection reset by peer，长测未计通过。新版安装验证改用 RECEIVER_READY 握手。
+- 资源复测目录 verification-2846ecbb/。同包安装、119,979 ms 状态帧跨度、重启及卸载通过。约第 15 秒后，工作台私有内存 54.20–54.35 MiB，句柄 1,261–1,267。仿真器为 2.65–2.77 MiB，句柄 222–223。该记录仅覆盖本次短时长测。
+- Windows 回归日志 build/week1-verification/runs/20261216-172857-All-e11e0d10/ 记录四轮各 76/76。之前并行执行中发现生命周期测试偶发失败。给测试保留端口、串行运行并放宽替身进程启动时间后完成四轮复验。A2 原始结果、10/50 Hz 本机回环和六档 PPI 附加自检均通过。
+
+### Linux 与 macOS
+
+Linux x64 在 Ubuntu 上以 de08f18 构建，76/76 CTest 通过。DEB 实际安装、X11 冒烟和卸载通过，收帧跨度 3,880 ms。下载的 DEB 大小为 22,833,136 字节，按本地独立复算核对 SHA-256 为 EB966890C5EE84F7EEF8C6049B75C1435A6EB284FBCF0DCB34EDC1E698086490。包在 build/packages/final-course-linux/。[Linux 作业](https://github.com/foucs4488/drone-experiment/actions/runs/49763253245/job/153303187508)
+
+第一轮 macOS 作业在启动约 15 分钟后由服务端取消，API 未返回任何步骤，下载日志也返回不存在。后续作业由 [PR #46](https://github.com/foucs4488/drone-experiment/pull/46) 追踪。
+
 ### 严格导入性能基线
 
 Windows x64，Core i5-14500HX、MSVC 19.41、Qt 6.12.0 Release。使用逆序合成 CSV，每个时刻最多 10,000 条。下表记录一次离屏基准，验证时间覆盖预览、解码、校验和排序。绘制频率为程序化连续 50 次操作中的重绘频率，桌面帧率和长期内存趋势需独立测量。

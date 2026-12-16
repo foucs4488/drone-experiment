@@ -91,7 +91,26 @@ try {
                 RedirectStandardOutput=$radarOut; RedirectStandardError=$radarErr}
             $radarProcess = Start-Process @radarArgs
             $null = $radarProcess.Handle
-            Confirm-Exit $centerProcess (($seconds + 15) * 1000) 'Installed CommandCenter'
+            $samples = Join-Path $run "$name-resources.csv"
+            while (!$centerProcess.HasExited -and $watch.Elapsed.TotalSeconds -lt $seconds + 15) {
+                $measurements = foreach ($owned in @($centerProcess, $radarProcess)) {
+                    $owned.Refresh()
+                    if (!$owned.HasExited) {
+                        [pscustomobject]@{
+                            ElapsedMs = $watch.ElapsedMilliseconds
+                            Process = $owned.ProcessName
+                            WorkingSetBytes = $owned.WorkingSet64
+                            PrivateBytes = $owned.PrivateMemorySize64
+                            Handles = $owned.HandleCount
+                        }
+                    }
+                }
+                if ($measurements) {
+                    $measurements | Export-Csv -LiteralPath $samples -Append -NoTypeInformation -Encoding UTF8
+                }
+                [void]$centerProcess.WaitForExit(10000)
+            }
+            Confirm-Exit $centerProcess 1 'Installed CommandCenter'
             $elapsed = $watch.Elapsed.TotalSeconds
             $centerStatus = Get-Content -LiteralPath $centerOut -Raw
             $span = if ($centerStatus -match '(?m)^STATUS_SPAN_MS (\d+)') { [long]$Matches[1] } else { 0 }

@@ -265,7 +265,9 @@ if(BUILD_TESTING)
         target_compile_options(workbench_lifecycle_test PRIVATE /utf-8)
     endif()
     add_test(NAME workbench_lifecycle COMMAND workbench_lifecycle_test $<TARGET_FILE:CommandCenter>)
-    set_tests_properties(workbench_lifecycle PROPERTIES TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # This test owns the default instance lock and repeatedly releases/rebinds several UDP ports.
+    set_tests_properties(workbench_lifecycle PROPERTIES RUN_SERIAL TRUE TIMEOUT 60
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(workspace_test tests/ui/workspace_test.cpp)
     target_link_libraries(workspace_test PRIVATE command_center_window)
