@@ -24,9 +24,12 @@ ManifestDPIAwareness true
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "English"
 
+LangString RequiresX64 ${LANG_SIMPCHINESE} "此版本需要 Windows x64。"
+LangString RequiresX64 ${LANG_ENGLISH} "This version requires 64-bit Windows."
+
 Function .onInit
     ${IfNot} ${RunningX64}
-        MessageBox MB_ICONSTOP "此版本需要 Windows x64。"
+        MessageBox MB_ICONSTOP "$(RequiresX64)"
         Abort
     ${EndIf}
     SetRegView 64

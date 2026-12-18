@@ -1,4 +1,10 @@
 #include "observation_page.h"
+#include "plan_panel.h"
+#include <QTabWidget>
+#include <QJsonDocument>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QLabel>
 
 #include <QApplication>
 #include <QComboBox>
@@ -148,16 +154,79 @@ int main(int argc, char **argv) {
         return 0;
     }
     heartbeat.stop();
+    auto *tabs = page.findChild<QTabWidget *>("evaluationTabs");
+    auto *run = page.findChild<QPushButton *>("planRun");
+    auto *confirm = page.findChild<QPushButton *>("planConfirm");
+    auto *undo = page.findChild<QPushButton *>("planUndo");
+    auto *move = page.findChild<QPushButton *>("planMove");
+    auto *save = page.findChild<QPushButton *>("planExport");
+    auto *targets = page.findChild<QTableView *>("planTable");
+    auto *status = page.findChild<QLabel *>("planStatus");
+    CHECK(tabs && run && confirm && undo && move && save && targets && status);
+    auto *panel = static_cast<radar::app::PlanPanel *>(tabs->widget(1));
+    tabs->setCurrentIndex(1);
+    run->click();
+    CHECK(waitFor([&]{ return confirm->isEnabled(); }));
+    CHECK(targets->model()->rowCount() == 2 && !save->isEnabled());
+    panel->pick(65535);
+    CHECK(targets->currentIndex().row() == 1);
+    targets->selectRow(0);
+    move->click();
+    CHECK(targets->model()->index(0,3).data().toInt() == 2);
+    undo->click();
+    CHECK(targets->model()->index(0,3).data().toInt() == 1);
+    confirm->click();
+    CHECK(save->isEnabled() && !move->isEnabled());
+    undo->click();
+    CHECK(!save->isEnabled() && move->isEnabled());
+    confirm->click();
+    const auto json = temp.filePath("plan.json");
+    panel->exportTo(json);
+    CHECK(waitFor([&]{ return save->isEnabled(); }));
+    QFile output(json);
+    CHECK(output.open(QIODevice::ReadOnly));
+    const auto doc = QJsonDocument::fromJson(output.readAll()).object();
+    CHECK(doc.value("source") == "UserCsvImport" && doc.value("clock") == "unix_utc_ms");
+    CHECK(doc.value("targets").toArray().size() == 2 && doc.value("events").toArray().size() >= 6);
+    QFile scores(temp.filePath("scores.csv"));
+    panel->exportTo(scores.fileName());
+    CHECK(waitFor([&]{ return save->isEnabled(); }));
+    CHECK(scores.open(QIODevice::ReadOnly));
+    const auto lines = scores.readAll().trimmed().split('\n');
+    CHECK(lines.size() == 3 && lines.at(1).startsWith("unix_utc_ms,1735689600000,1,0,1,"));
+    panel->exportTo(temp.filePath("missing/result.json"));
+    CHECK(waitFor([&]{ return save->isEnabled() && status->text().startsWith(QStringLiteral("未导出")); }));
+    tabs->setCurrentIndex(0);
     CHECK(frame->maximum() == 2 && table->model()->rowCount() == 2);
+    table->sortByColumn(0, Qt::DescendingOrder);
+    CHECK(table->model()->index(0,0).data().toInt() == 65535);
+    table->sortByColumn(0, Qt::AscendingOrder);
+    CHECK(table->model()->index(0,0).data().toInt() == 0);
     table->selectRow(0);
     CHECK(detail->toPlainText().contains(QStringLiteral("批号 0")) &&
           detail->toPlainText().contains(QStringLiteral("elevation_deg  缺失")));
     frame->setValue(2);
     CHECK(table->model()->rowCount() == 1 && table->selectionModel()->selectedRows().isEmpty());
+    CHECK(!save->isEnabled() && !undo->isEnabled() && !targets->model()->rowCount());
+    run->click();
+    CHECK(waitFor([&]{ return confirm->isEnabled(); }));
+    CHECK(targets->model()->rowCount() == 1 && targets->model()->index(0,1).data().toInt() == 65535);
+    CHECK(targets->model()->index(0,7).data().toDouble() == 40);
     source->setCurrentIndex(0);
-    CHECK(table->model()->rowCount() == 8);
+    CHECK(table->model()->rowCount() == 8 && !targets->model()->rowCount());
+    run->click();
+    CHECK(waitFor([&]{ return confirm->isEnabled(); }));
+    CHECK(targets->model()->rowCount() == 8);
+    run->click();
+    run->click();
+    CHECK(waitFor([&]{ return run->isEnabled() && !targets->model()->rowCount(); }));
+    run->click();
     source->setCurrentIndex(1);
     CHECK(table->model()->rowCount() == 2);
+    CHECK(!targets->model()->rowCount());
+    run->click();
+    CHECK(waitFor([&]{ return confirm->isEnabled(); }));
+    confirm->click();
     const auto invalidPath = temp.filePath("bad.csv");
     QFile invalid(invalidPath);
     CHECK(invalid.open(QIODevice::WriteOnly));
@@ -171,6 +240,7 @@ int main(int argc, char **argv) {
     dialog->reject();
     CHECK(waitFor([&] { return !dialog->isVisible(); }));
     CHECK(!apply->isEnabled() && table->model()->rowCount() == 2);
+    CHECK(save->isEnabled() && targets->model()->rowCount() == 2);
     std::cout << "Import confirmation, exact snapshots, selection, source switches, rejection and cancellation passed\n";
     return 0;
 }

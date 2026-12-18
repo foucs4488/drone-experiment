@@ -133,6 +133,7 @@ private:
             QPushButton:disabled, QComboBox:disabled, QLineEdit:disabled, QSpinBox:disabled,
             QDoubleSpinBox:disabled { background: @panel@; color: @disabled@; }
             QPushButton#startSimulator:enabled, QPushButton#openSetup:enabled,
+            QPushButton#planRun:enabled, QPushButton#planConfirm:enabled,
             QPushButton#applyObservationCsv:enabled { background: @selection@; border-color: @accent@; }
             QToolButton#workspaceLayoutMenu, QToolButton#toggleRuntimeLog {
                 background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 3px 6px;

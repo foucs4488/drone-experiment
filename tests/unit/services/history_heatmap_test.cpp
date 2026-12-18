@@ -31,6 +31,7 @@ int main() {
     CHECK(grid.count(0, 0) == 2 && grid.count(3, 3) == 1);
     CHECK(!grid.advance(rows, 200));
     CHECK(grid.advance(rows, 500) && grid.total() == 4 && grid.count(2, 2) == 1);
+    CHECK(grid.advance(rows, 200) && grid.peak() == 2 && grid.total() == 3);
     CHECK(grid.advance(rows, 199) && grid.total() == 1 && grid.peak() == 1);
     CHECK(grid.advance(rows, 99) && grid.total() == 0 && grid.peak() == 0);
     CHECK(grid.advance(rows, 200) && grid.total() == 3);

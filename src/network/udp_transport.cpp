@@ -54,8 +54,10 @@ bool UdpTransport::bind(const QHostAddress &address, quint16 port, QString *erro
     if (socket_.state()!=QAbstractSocket::UnconnectedState) { if(error) *error="socket already bound"; return false; }
     if (!socket_.bind(address, port, QUdpSocket::DontShareAddress)) {
         if (error) {
-            *error = QStringLiteral("UDP %1:%2 (%3): %4")
-                .arg(address.toString()).arg(port).arg(int(socket_.error())).arg(socket_.errorString());
+            const bool busy = socket_.error() == QAbstractSocket::AddressInUseError;
+            *error = (busy ? QStringLiteral("UDP %1:%2 已被占用，请关闭重复实例后重启")
+                           : QStringLiteral("UDP %1:%2 绑定失败，请检查端口占用和权限"))
+                         .arg(address.toString()).arg(port);
         }
         return false;
     }

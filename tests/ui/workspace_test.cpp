@@ -12,6 +12,8 @@
 #include <QEventLoop>
 #include <QLabel>
 #include <QLineEdit>
+#include <QHeaderView>
+#include <QTabWidget>
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -52,7 +54,6 @@ void settle() {
 
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
-    app.setStyle(QStringLiteral("Fusion"));
     app.setStyle(QStringLiteral("Fusion"));
     app.setQuitOnLastWindowClosed(false);
     QTemporaryDir temp;
@@ -183,6 +184,17 @@ int main(int argc, char **argv) {
         review->selectRow(2);
         const auto id = review->item(2, 0)->text().toUShort();
         CHECK(id != 0 && list->selectedTrack() == id && view->selectedTrack() == id);
+        auto *filter = window.findChild<QLineEdit *>("liveTrackFilter");
+        CHECK(filter && window.findChild<QToolButton *>("workspaceHelp"));
+        list->horizontalHeader()->setSortIndicator(2, Qt::DescendingOrder);
+        for (int i = 1; i < list->rowCount(); ++i)
+            CHECK(list->tracks()[i - 1].distance >= list->tracks()[i].distance);
+        filter->setText(QStringLiteral("999999"));
+        CHECK(!list->rowCount() && list->selectedTrack() == id && view->selectedTrack() == id);
+        filter->setText(QString::number(id));
+        CHECK(list->rowCount() && list->item(list->currentRow(), 0)->text().toUShort() == id);
+        filter->clear();
+        CHECK(list->rowCount() == 8);
         CHECK(capture(0, QStringLiteral("live")));
         CHECK(capture(2, QStringLiteral("track-review")));
         CHECK(waitFor([&] { return rates->text().contains(QStringLiteral("帧/s")); }));
@@ -208,6 +220,12 @@ int main(int argc, char **argv) {
             CHECK(capture(5, QStringLiteral("simulation-review")));
             CHECK(capture(6, QStringLiteral("recording-assessment")));
             CHECK(capture(7, QStringLiteral("observation")));
+            auto *evaluation = window.findChild<QTabWidget *>("evaluationTabs");
+            evaluation->setCurrentIndex(1);
+            window.findChild<QPushButton *>("planRun")->click();
+            CHECK(waitFor([&] { return window.findChild<QPushButton *>("planConfirm")->isEnabled(); }));
+            CHECK(capture(7, QStringLiteral("plan")));
+            evaluation->setCurrentIndex(0);
             theme->setCurrentIndex(1);
             CHECK(capture(0, QStringLiteral("live-light")));
             CHECK(capture(1, QStringLiteral("configuration-light")));

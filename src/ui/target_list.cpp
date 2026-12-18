@@ -2,6 +2,7 @@
 
 #include "symbol_style.h"
 
+#include <algorithm>
 #include <QHeaderView>
 #include <QTableWidgetItem>
 
@@ -36,6 +37,7 @@ TargetList::TargetList(QWidget *parent) : QTableWidget(parent) {
     setEditTriggers(QAbstractItemView::NoEditTriggers);
     setAlternatingRowColors(true);
     setShowGrid(false);
+    setWordWrap(false);
     setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
     verticalHeader()->setVisible(false);
     verticalHeader()->setDefaultSectionSize(30);
@@ -48,15 +50,61 @@ TargetList::TargetList(QWidget *parent) : QTableWidget(parent) {
     setMinimumWidth(300);
     setMaximumHeight(300);
 
+    horizontalHeader()->setSectionsClickable(true);
+    horizontalHeader()->setSortIndicator(-1, Qt::AscendingOrder);
+    horizontalHeader()->setSortIndicatorShown(true);
+    connect(horizontalHeader(), &QHeaderView::sortIndicatorChanged, this, &TargetList::refreshRows);
     connect(this, &QTableWidget::itemSelectionChanged, this, &TargetList::onSelectionChanged);
     connect(this, &QTableWidget::itemDoubleClicked, this, &TargetList::onItemDoubleClicked);
 }
 
 void TargetList::setTracks(const QVector<TrackItem> &tracks) {
-    tracks_ = tracks;
+    all_ = tracks;
+    refreshRows();
+}
+
+void TargetList::setFilter(const QString &filter) {
+    filter_ = filter.trimmed();
+    refreshRows();
+}
+
+void TargetList::refreshRows() {
     updating_ = true;
-    setRowCount(static_cast<int>(tracks_.size()));
+    tracks_ = all_;
+    if (!filter_.isEmpty()) {
+        tracks_.removeIf([this](const TrackItem &t) {
+            return !QString::number(t.trackId).contains(filter_) &&
+                   !QString::fromUtf8(SymbolStyle::typeName(t.targetType)).contains(filter_);
+        });
+    }
+    const int column = horizontalHeader()->sortIndicatorSection();
     const auto now = SymbolStyle::monotonicNowMs();
+    const auto stateOf = [now](const TrackItem &t) {
+        if (t.receivedAtMs && t.receivedAtMs <= now && now - t.receivedAtMs >= SymbolStyle::kStaleMs)
+            return QStringLiteral("停止更新");
+        if (t.lostCount > 0) return QStringLiteral("丢失 %1").arg(t.lostCount);
+        if (t.pointType != 0) return QStringLiteral("外推");
+        return QString::fromUtf8(SymbolStyle::trackStateName(t.trackType));
+    };
+    if (column >= 0) {
+        const bool asc = horizontalHeader()->sortIndicatorOrder() == Qt::AscendingOrder;
+        std::sort(tracks_.begin(), tracks_.end(), [&](const TrackItem &a, const TrackItem &b) {
+            const auto compare = [&](auto x, auto y) {
+                if (x == y) return a.trackId < b.trackId;
+                return asc ? x < y : y < x;
+            };
+            switch (column) {
+            case ColType: return compare(a.targetType, b.targetType);
+            case ColDistance: return compare(a.distance, b.distance);
+            case ColAzimuth: return compare(a.azimuth, b.azimuth);
+            case ColSpeed: return compare(a.speed, b.speed);
+            case ColQuality: return compare(a.quality, b.quality);
+            case ColState: return compare(stateOf(a), stateOf(b));
+            default: return compare(a.trackId, b.trackId);
+            }
+        });
+    }
+    setRowCount(static_cast<int>(tracks_.size()));
     for (int row = 0; row < tracks_.size(); ++row) {
         const TrackItem &t = tracks_[row];
         auto setCell = [this, row](int column, const QString &text) {
@@ -70,14 +118,7 @@ void TargetList::setTracks(const QVector<TrackItem> &tracks) {
                 cell->setText(text);
             }
         };
-        QString state = QString::fromUtf8(SymbolStyle::trackStateName(t.trackType));
-        if (t.receivedAtMs && t.receivedAtMs <= now && now - t.receivedAtMs >= SymbolStyle::kStaleMs) {
-            state = QStringLiteral("停止更新");
-        } else if (t.lostCount > 0) {
-            state = QStringLiteral("丢失 %1").arg(t.lostCount);
-        } else if (t.pointType != 0) {
-            state = QStringLiteral("外推");
-        }
+        const auto state = stateOf(t);
         setCell(ColId, QString::number(t.trackId));
         setCell(ColType, QString::fromUtf8(SymbolStyle::typeName(t.targetType)));
         setCell(ColDistance, SymbolStyle::formatDistanceText(t.distance));
@@ -100,19 +141,19 @@ void TargetList::setTracks(const QVector<TrackItem> &tracks) {
         selectRow(keepRow);
     } else if (keepRow < 0) {
         clearSelection();
-        selectedTrack_ = 0;
+        if (!trackAt(selectedTrack_)) selectedTrack_ = 0;
     }
     updating_ = false;
 }
 
 void TargetList::setSelectedTrack(quint16 trackId) {
-    if (trackId == selectedTrack_ && currentRow() >= 0) {
+    if (trackId == selectedTrack_ && currentRow() >= 0 && selectionModel()->isRowSelected(currentRow(), {})) {
         return;
     }
     updating_ = true;
+    selectedTrack_ = trackAt(trackId) ? trackId : 0;
+    clearSelection();
     if (trackId == 0) {
-        clearSelection();
-        selectedTrack_ = 0;
         updating_ = false;
         return;
     }
@@ -128,7 +169,7 @@ void TargetList::setSelectedTrack(quint16 trackId) {
 }
 
 const TrackItem *TargetList::trackAt(quint16 trackId) const {
-    for (const TrackItem &t : tracks_) {
+    for (const TrackItem &t : all_) {
         if (t.trackId == trackId) {
             return &t;
         }

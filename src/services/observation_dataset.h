@@ -10,7 +10,7 @@
 
 namespace radar::observation {
 
-enum class Source { BuiltInSimulation, UserCsv };
+enum class Source { BuiltInSimulation, UserCsvImport, UserCsv = UserCsvImport };
 enum class Clock { VirtualMilliseconds, UnixUtcMilliseconds };
 
 enum Field { Distance, Azimuth, Elevation, Speed, Longitude, Latitude, Altitude, Heading,
@@ -41,7 +41,7 @@ struct Snapshot {
     qsizetype end;
 };
 
-struct Dataset {
+struct EvaluationDataset {
     QString id;
     QString name;
     Source source = Source::BuiltInSimulation;
@@ -50,6 +50,8 @@ struct Dataset {
     QVector<Snapshot> snapshots; // Contiguous rows at each exact timestamp, sorted by batch number.
     qsizetype uniqueTracks = 0;
 };
+
+using Dataset = EvaluationDataset;
 
 struct Issue {
     qsizetype line;

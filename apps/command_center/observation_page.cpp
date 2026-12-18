@@ -1,4 +1,6 @@
 #include "observation_page.h"
+#include "plan_panel.h"
+#include <QTabWidget>
 
 #include <QAbstractTableModel>
 #include <QComboBox>
@@ -30,6 +32,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <utility>
 
 namespace radar::app {
 namespace {
@@ -93,6 +96,16 @@ private:
     Snapshot span_{};
 };
 
+// Ingestion already orders each snapshot by batch number. Avoid repeating
+// a QVariant comparison sort on every frame for the default view.
+class ObservationProxy final : public QSortFilterProxyModel {
+public:
+    using QSortFilterProxyModel::QSortFilterProxyModel;
+    void sort(int col, Qt::SortOrder order) override {
+        QSortFilterProxyModel::sort(col == 0 && order == Qt::AscendingOrder ? -1 : col, order);
+    }
+};
+
 class ObservationPlot final : public QWidget {
 public:
     explicit ObservationPlot(QWidget *parent) : QWidget(parent) {
@@ -101,7 +114,8 @@ public:
     }
 
     void reset(const ObservationTable &model) {
-        points_.clear();
+        points_ = {};
+        group_.clear();
         selected_.reset();
         range_ = 1;
         for (int i = 0; i < model.rowCount(); ++i)
@@ -110,6 +124,25 @@ public:
         for (int i = 0; i < model.rowCount(); i += stride)
             points_.append({model.at(i).trackId, project(model.at(i))});
         update();
+    }
+    void highlight(const course::Plan &plan, int index, const Dataset *data) {
+        group_.clear();
+        if (!data || index < 0 || index >= plan.rows.size()) {
+            select(nullptr);
+            return;
+        }
+        const auto &selected = plan.rows.at(index);
+        for (const auto &r : plan.rows) {
+            if (r.group == selected.group && group_.size() < kPlotLimit)
+                group_.append(project(data->observations.at(r.index)));
+        }
+        select(&data->observations.at(selected.index));
+    }
+    void shareProjection(const ObservationPlot &other) {
+        points_ = other.points_; // QVector shares immutable projected coordinates until next reset.
+        range_ = other.range_;
+        group_.clear();
+        select(nullptr);
     }
     int pointsShown() const { return int(points_.size()); }
     void select(const Observation *row) {
@@ -133,7 +166,9 @@ protected:
         painter.drawText(QPointF(center.x() - 5, center.y() - r - 5), QStringLiteral("北"));
         painter.drawText(QPointF(9, height() - 7), QStringLiteral("%1 m").arg(range_, 0, 'g', 5));
         painter.setPen(QPen(palette().link().color(), 3, Qt::SolidLine, Qt::RoundCap));
-        for (const auto &point : points_) painter.drawPoint(center + r * point.second);
+        for (const auto &point : std::as_const(points_)) painter.drawPoint(center + r * point.second);
+        painter.setPen(QPen(palette().link().color(), 2));
+        for (const auto &point : group_) painter.drawEllipse(center + r * point, 4, 4);
         if (selected_) {
             painter.setPen(QPen(palette().text().color(), 2));
             painter.drawEllipse(center + r * *selected_, 6, 6);
@@ -143,7 +178,7 @@ protected:
         if (event->button() != Qt::LeftButton || !picked) return;
         std::optional<quint16> id;
         qreal best = 100;
-        for (const auto &point : points_) {
+        for (const auto &point : std::as_const(points_)) {
             const QPointF delta = rect().center() + radius() * point.second - event->position();
             const qreal d = QPointF::dotProduct(delta, delta);
             if (d < best) {
@@ -163,6 +198,7 @@ private:
     }
     double range_ = 1;
     QVector<std::pair<quint16, QPointF>> points_;
+    QVector<QPointF> group_;
     std::optional<QPointF> selected_;
 };
 
@@ -195,6 +231,7 @@ ObservationPage::ObservationPage(QWidget *parent) : QWidget(parent), builtIn_(bu
     frameLabel->setBuddy(frame_);
     time_ = new QLabel(this);
     auto *filter = new QLineEdit(this);
+    filter->setObjectName("observationFilter");
     filter->setPlaceholderText(QStringLiteral("筛选批号"));
     filter->setAccessibleName(QStringLiteral("筛选批号"));
     filters->addWidget(frameLabel);
@@ -210,7 +247,7 @@ ObservationPage::ObservationPage(QWidget *parent) : QWidget(parent), builtIn_(bu
 
     auto *split = new QSplitter(this);
     model_ = new ObservationTable(this);
-    proxy_ = new QSortFilterProxyModel(this);
+    proxy_ = new ObservationProxy(this);
     proxy_->setSourceModel(model_);
     proxy_->setSortRole(Qt::UserRole);
     proxy_->setFilterKeyColumn(0);
@@ -237,7 +274,24 @@ ObservationPage::ObservationPage(QWidget *parent) : QWidget(parent), builtIn_(bu
     split->addWidget(plot_);
     split->addWidget(reading_);
     split->setSizes({470, 310, 240});
-    layout->addWidget(split, 1);
+    auto *tabs = new QTabWidget(this);
+    tabs->setObjectName("evaluationTabs");
+    plan_ = new PlanPanel(tabs);
+    groupPlot_ = new ObservationPlot(plan_);
+    groupPlot_->setObjectName("planPpi");
+    groupPlot_->setToolTip("点选目标查看名次，大环表示当前目标，小环表示同组成员。");
+    plan_->attachPlot(groupPlot_);
+    groupPlot_->picked = [this](quint16 id) { plan_->pick(id); };
+    plan_->highlight = [this](const course::Plan &plan, int index) {
+        groupPlot_->highlight(plan, index, active_.get());
+    };
+    tabs->addTab(split, QStringLiteral("航迹与字段"));
+    tabs->addTab(plan_, QStringLiteral("模拟决策"));
+    layout->addWidget(tabs, 1);
+    connect(tabs, &QTabWidget::currentChanged, this, [filter, inspector](int index) {
+        filter->setVisible(index == 0);
+        inspector->setVisible(index == 0);
+    });
 
     dialog_ = new QDialog(this);
     dialog_->setAttribute(Qt::WA_WindowPropagation);
@@ -309,6 +363,7 @@ ObservationPage::~ObservationPage() {
 }
 
 void ObservationPage::activate(std::shared_ptr<const Dataset> dataset) {
+    findChild<QLineEdit *>("observationFilter")->clear();
     active_ = std::move(dataset);
     const QSignalBlocker block(frame_);
     frame_->setRange(active_ ? 1 : 0, active_ ? int(active_->snapshots.size()) : 0);
@@ -318,10 +373,12 @@ void ObservationPage::activate(std::shared_ptr<const Dataset> dataset) {
 }
 
 void ObservationPage::showSnapshot() {
+    plan_->reset(active_, frame_->value() - 1);
     table_->clearSelection();
     // A source or timestamp change replaces the whole view, including selection and plot points.
     model_->reset(active_, frame_->value() - 1);
     plot_->reset(*model_);
+    groupPlot_->shareProjection(*plot_);
     showReading();
     time_->setText(active_ ? timeLabel(active_->snapshots.at(frame_->value() - 1).timestampMs, active_->clock) : QString());
     if (!active_) {

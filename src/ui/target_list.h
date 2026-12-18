@@ -17,7 +17,8 @@ class TargetList : public QTableWidget {
 public:
     explicit TargetList(QWidget *parent = nullptr);
 
-    // 整体替换目标（行序 = tracks 序）；原选中目标若仍存在则保持高亮
+    // 表格排序和筛选只改变可见行，原始快照保留供地图联动。
+    void setFilter(const QString &filter);
     void setTracks(const QVector<TrackItem> &tracks);
     // 高亮指定行（0 = 清除选中），不发信号
     void setSelectedTrack(quint16 trackId);
@@ -35,7 +36,9 @@ private slots:
     void onItemDoubleClicked(QTableWidgetItem *item);
 
 private:
-    QVector<TrackItem> tracks_;
+    void refreshRows();
+    QString filter_;
+    QVector<TrackItem> all_, tracks_;
     quint16 selectedTrack_ = 0;
     bool updating_ = false; // 程序化改选中时抑制信号回环
 };

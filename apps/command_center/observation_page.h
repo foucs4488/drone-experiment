@@ -19,6 +19,7 @@ class QTableWidget;
 
 namespace radar::app {
 
+class PlanPanel;
 class ObservationTable;
 class ObservationPlot;
 
@@ -44,8 +45,9 @@ private:
     QSpinBox *frame_;
     QLabel *time_;
     QLabel *metadata_;
+    PlanPanel *plan_;
     ObservationTable *model_;
-    ObservationPlot *plot_;
+    ObservationPlot *plot_, *groupPlot_;
     QSortFilterProxyModel *proxy_;
     QTableView *table_;
     QPlainTextEdit *reading_;

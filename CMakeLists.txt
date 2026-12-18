@@ -30,6 +30,9 @@ add_library(radar_network
 set_target_properties(radar_network PROPERTIES AUTOMOC ON)
 target_include_directories(radar_network PUBLIC src/network)
 target_link_libraries(radar_network PUBLIC radar_protocol Qt6::Network)
+if(MSVC)
+    target_compile_options(radar_network PRIVATE /utf-8)
+endif()
 
 add_executable(radar_loopback_demo tools/radar_loopback_demo/main.cpp)
 target_link_libraries(radar_loopback_demo PRIVATE radar_network)
@@ -123,7 +126,7 @@ add_library(radar_course_review STATIC
     src/decision/recording_risk.cpp
     src/decision/recording_metrics.cpp
     src/decision/recording_groups.cpp)
-add_library(radar_observation STATIC src/services/observation_dataset.cpp)
+add_library(radar_observation STATIC src/services/observation_dataset.cpp src/decision/course_plan.cpp)
 target_link_libraries(radar_observation PUBLIC radar_models Qt6::Core PRIVATE radar_simulation_core)
 if(MSVC)
     target_compile_options(radar_observation PRIVATE /utf-8)
@@ -172,6 +175,7 @@ add_library(command_center_window STATIC
     apps/command_center/command_center_window.cpp
     apps/command_center/course_review_page.cpp
     apps/command_center/observation_page.cpp
+    apps/command_center/plan_panel.cpp
     apps/command_center/recording_assessment_page.cpp
     apps/command_center/simulation_panel.cpp
     apps/command_center/workspace_page_controls.cpp
@@ -232,6 +236,9 @@ if(MSVC)
 endif()
 
 if(BUILD_TESTING)
+    add_executable(course_plan_test tests/unit/decision/course_plan_test.cpp)
+    target_link_libraries(course_plan_test PRIVATE radar_observation)
+    add_test(NAME course_plan COMMAND course_plan_test)
     add_executable(observation_csv_test tests/unit/services/observation_csv_test.cpp)
     target_link_libraries(observation_csv_test PRIVATE radar_observation)
     add_test(NAME observation_csv COMMAND observation_csv_test)

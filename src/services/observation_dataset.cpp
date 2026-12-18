@@ -7,6 +7,7 @@
 #include <QElapsedTimer>
 #include <QUuid>
 #include <cmath>
+#include <algorithm>
 #include <limits>
 #include <tuple>
 
@@ -158,6 +159,7 @@ std::shared_ptr<const Dataset> builtInDataset() {
             dataset->observations.append(row);
         }
     }
+    std::sort(dataset->observations.begin(), dataset->observations.end(), less);
     dataset->uniqueTracks = qsizetype(tracks.count());
     indexDataset(*dataset);
     return dataset;
@@ -199,7 +201,7 @@ Validation validateCsv(const QString &path, csv::ImportControl *control) {
         }
     }
     auto dataset = std::make_shared<Dataset>();
-    dataset->source = Source::UserCsv;
+    dataset->source = Source::UserCsvImport;
     dataset->clock = Clock::UnixUtcMilliseconds;
     dataset->name = result.fileName;
     QStringList cells;

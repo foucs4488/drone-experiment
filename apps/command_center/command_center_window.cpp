@@ -28,6 +28,9 @@
 #include <QKeySequence>
 #include <QLabel>
 #include <QMenu>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QCoreApplication>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
@@ -124,6 +127,24 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     auto *menu = new QMenu(layoutMenu);
     layoutMenu->setMenu(menu);
     topLayout->addWidget(layoutMenu);
+    auto *help = new QToolButton(top);
+    help->setText(QStringLiteral("帮助"));
+    help->setAutoRaise(true);
+    help->setObjectName(QStringLiteral("workspaceHelp"));
+    help->setShortcut(QKeySequence(Qt::Key_F1));
+    help->setToolTip(QStringLiteral("使用帮助与版本 (F1)"));
+    topLayout->addWidget(help);
+    connect(help, &QToolButton::clicked, this, [this] {
+        QMessageBox::information(this, QStringLiteral("工作台帮助"),
+            QStringLiteral("雷达监测工作台  %1\n\n"
+                           "Ctrl+2  启动本地仿真，Ctrl+1  查看实时航迹。\n"
+                           "Ctrl+4  查看端口和进程，Ctrl+J  打开日志。\n"
+                           "Ctrl+5  历史回放和轨迹热力图。\n"
+                           "Ctrl+6 / 7  质量复核和合成录像实验。\n"
+                           "Ctrl+8  选择内置仿真或用严格 CSV 替换，进入模拟决策。\n\n"
+                           "端口冲突时请先检查已有窗口。模拟决策只保存本地结果。")
+                .arg(QCoreApplication::applicationVersion()));
+    });
     auto *compactMode = menu->addAction(QStringLiteral("图标活动栏和标签页"));
     compactMode->setObjectName(QStringLiteral("workspaceCompactMode"));
     compactMode->setCheckable(true);
@@ -146,7 +167,7 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     const QStringList pageNames{QStringLiteral("实时态势"), QStringLiteral("仿真配置"),
                                 QStringLiteral("航迹复核"), QStringLiteral("运行监控"),
                                 QStringLiteral("历史数据"), QStringLiteral("仿真复核"),
-                                QStringLiteral("观测评估"), QStringLiteral("航迹数据校验")};
+                                QStringLiteral("观测评估"), QStringLiteral("航迹校验与决策")};
     topLayout->insertWidget(2, createPageJump(top, *pages, pageNames));
     topLayout->insertStretch(3);
     constexpr std::array<WorkspaceIcon, 8> icons{WorkspaceIcon::Radar, WorkspaceIcon::Controls,
@@ -253,6 +274,12 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     list_->setMaximumHeight(QWIDGETSIZE_MAX);
     trackCountLabel_ = label(listSection, QStringLiteral("等待航迹数据"), QStringLiteral("minor"));
     listSection->layout()->addWidget(trackCountLabel_);
+    auto *filter = new QLineEdit(listSection);
+    filter->setObjectName(QStringLiteral("liveTrackFilter"));
+    filter->setPlaceholderText(QStringLiteral("按批号或类型筛选列表"));
+    filter->setClearButtonEnabled(true);
+    connect(filter, &QLineEdit::textChanged, list_, &ui::TargetList::setFilter);
+    listSection->layout()->addWidget(filter);
     listSection->layout()->addWidget(list_);
     auto *detailSection = section(sidebar, QStringLiteral("航迹详情"));
     auto *detailScroll = new QScrollArea(detailSection);
@@ -448,7 +475,7 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
         if (historyMode) offlineStatus->setText(QStringLiteral("离线历史回放 · 本地数据"));
         if (reviewMode) offlineStatus->setText(QStringLiteral("仿真复核 · 进程内合成数据"));
         if (assessmentMode) offlineStatus->setText(QStringLiteral("观测评估 · 进程内合成数据"));
-        if (validationMode) offlineStatus->setText(QStringLiteral("航迹数据校验 · 本地数据"));
+        if (validationMode) offlineStatus->setText(QStringLiteral("航迹校验与决策 · 本地数据"));
         if (!historyMode) history->suspendPlayback();
         if (!reviewMode) courseReview->pause();
         if (!assessmentMode) recordingAssessment->pause();
@@ -671,6 +698,7 @@ void CommandCenterWindow::refresh() {
             ++it;
         }
     }
+    const bool newSnapshot = tracksChanged_;
     if (tracksChanged_) {
         const auto snapshot = tracks_.values();
         view_->setTracks(snapshot);
@@ -681,7 +709,7 @@ void CommandCenterWindow::refresh() {
     if (now - lastSummaryAt_ >= 500) {
         updateReview(now);
         updateMonitor(now);
-        if (!tracksChanged_ && !tracks_.isEmpty()) {
+        if (!newSnapshot && !tracks_.isEmpty()) {
             list_->setTracks(tracks_.values());
         }
         lastSummaryAt_ = now;

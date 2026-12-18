@@ -75,6 +75,7 @@ int main(int argc, char **argv) {
         auto *status = blocked.findChild<QLabel *>("simulatorProcessStatus");
         CHECK(start && status && !start->isEnabled());
         CHECK(spinUntil([&] { return status->text().contains(QStringLiteral("127.0.0.1:%1").arg(center)); }));
+        CHECK(status->text().contains(QStringLiteral("占用")));
         start->click();
         CHECK(!start->isEnabled() && available(radar));
     }
