@@ -1,5 +1,9 @@
 # 课程交付续接记录
 
+## 2026-12-18 课程模拟
+
+当前代码支持 Ctrl+8 的同源模拟决策流程，详见 [接口](../algorithm/integration-contract.md)、[测试](../testing/manual-test-cases.md) 与 [验收](../final-delivery/FINAL_ACCEPTANCE_REPORT.md)。下文为历史记录，远端状态以 Git 实查为准。
+
 ## 2026-12-16 集成候选
 
 新工作树为 D:/drone-experiment/build/final-course-completion，分支 codex/final-course-completion。基于 PR #45 已合并的 main 提交 45777d5，将 PR #44 的四个提交纳入双亲提交 3f8a851。继续在新工作树验证，原候选和开发根目录作为历史现场保留。最新实测见 [候选软件验收](../final-delivery/FINAL_ACCEPTANCE_REPORT.md)。下方是 PR #44 当时的固定记录。

@@ -6,8 +6,8 @@
 | --- | --- | --- | --- |
 | APP-01 | 安装、快捷方式、启动、卸载、版本 | packaging/、安装验证脚本 | 按系统分别记录结果 |
 | APP-02 | 二次启动、窗口激活、独立实例 | command_center/main.cpp、QLockFile、QLocalServer | workbench_lifecycle 检查激活回执 |
-| UI-01 | 左侧导航、Ctrl+1 至 Ctrl+8、离开时暂停离线回放 | CommandCenterWindow | workspace、历史与复核页面测试 |
-| UI-02 | 深色／浅色、状态栏、航迹检查器、字段详情、运行日志、分隔条 | ThemeManager、WorkspaceNavigationButton、CommandCenterWindow | workspace 查标题、导航、表格、日志对比度，并可保存两种主题截图 |
+| UI-01 | 活动栏、展开导航、Ctrl+1 至 Ctrl+8、工作区标签、Ctrl+P 搜索、离开时暂停离线回放 | workspace_page_controls.cpp、CommandCenterWindow | workspace、历史与复核页面测试 |
+| UI-02 | 深色／浅色、状态栏、航迹检查器、字段详情、Ctrl+J 全局日志、分隔条 | ThemeManager、WorkspaceNavigationButton、CommandCenterWindow | workspace 查标题、导航、表格、日志对比度，并可保存截图 |
 | LIVE-01 | 实时态势、滚轮量程、刻度、扫描线、点位、尾迹、列表、详情 | RadarView、TargetList、TargetDetail | local_system、ppi_geometry、ppi_projection、symbol_style、target_model |
 | LIVE-02 | 实时顶栏、设置并启动仿真、状态超时、过期移除 | RadarDataAdapter、CommandCenterWindow | track_aging、local_system |
 | SIM-01 | 场景、数量、种子、时长、恢复默认、启动、停止 | SimulationPanel、RadarSimulator | workspace、workbench_lifecycle、scenario_unit |
@@ -21,6 +21,11 @@
 | HM-01 | 热力图、32/64/128 网格、整段/累计、回退、筛选、悬停、图例、PNG | HistoryHeatmapView、history_heatmap.cpp | history_heatmap、history_heatmap_ui |
 | REV-01 | 仿真复核、生成、步进、播放、暂停、筛选、容量和选组 | CourseReviewPage、simulation_review.cpp、review_grouping.cpp | course_review_workspace、course_review_grouping |
 | REV-02 | 观测评估、场景、种子、数量、步进、播放、时间轴、执行、取消、方法、权重、容量、恢复、导出 | RecordingAssessmentPage、recording_risk.cpp、recording_groups.cpp | recording_assessment_workspace、course_recording_risk、course_recording_groups |
-| CSV-01 | 航迹数据校验、切源、时刻序号、批号筛选、排序、点选、字段详情 | ObservationPage、observation_dataset.cpp | observation_workspace、observation_benchmark 系列 |
+| CSV-01 | 航迹校验与决策、切源、时刻序号、批号筛选、排序、点选、字段详情 | ObservationPage、observation_dataset.cpp | observation_workspace、observation_benchmark 系列 |
 | CSV-02 | 打开严格 CSV、模板、预览、进度、报告、取消／关闭、确认替换 | ObservationPage、CsvReader | observation_csv、observation_workspace |
+| UI-03 | F1 或顶栏帮助查看版本和快捷入口 | CommandCenterWindow | workspace 检查入口，弹窗内容手测 |
+| LIVE-04 | 列表批号、类型筛选、数值排序、刷新选中保持 | TargetList | workspace、target_panel_sync |
+| PLAN-01 | 模拟参数、评分、贡献、同分、容量、预留组 | course_plan、PlanPanel | course_plan、observation_workspace |
+| PLAN-02 | 选中联动、移动、检查确认、撤销、操作记录、导出 | PlanPanel、ObservationPlot | observation_workspace，原生保存对话框手测 |
+| PLAN-03 | 换源、换帧、拒绝、取消、失效和异步任务隔离 | ObservationPage | observation_workspace、observation_csv |
 | OPS-01 | 运行监控、端口、进程和 PID、帧率、状态、计数、日志、超时 | SimulationPanel、CommandCenterWindow | workspace、workbench_lifecycle，日志轮转待手测 |

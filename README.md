@@ -1,12 +1,18 @@
 # 雷达监测工作台
 
+## 课程模拟快速入口
+
+按 **Ctrl+8** 进入「航迹校验与决策」，可直接用内置场景，也可打开 [自己的严格 CSV](docs/data/track-observation-csv.md) 并确认替换。选「模拟决策 → 评估并编组」，查看解释、移动目标、检查并确认，导出 JSON 或 CSV。按 F1 查看快捷帮助。实时列表支持按批号或类型筛选、按列排序。
+
+[从安装到逐项测试](docs/user-guide.md) · [对应预期结果](docs/testing/manual-test-cases.md) · [评分和分组依据](docs/algorithm/integration-contract.md)
+
 ## 课程补齐分支
 
 当前分支构建为 **1.2.0 候选**，正式安装版为 **v1.1.0**。新增「仿真复核」页使用进程内生成的航迹，提供观测质量排序、核对依据、容量受限的复核分组和 PPI 联动。课程状态、外部确认及候选安装验证见 [验收报告](docs/final-delivery/FINAL_ACCEPTANCE_REPORT.md)。
 
 「观测评估」页提供虚构录像中断评分、容量受限的人工复核分组、算法比较与实验导出。「历史数据」新增 UZH-FPV Leica 光学样本，按常规预览、校验、确认和回放流程操作。[观测评估](docs/algorithm/recording-assessment.md) · [公开样本和许可](data/samples/uzh-fpv/README.md)
 
-本集成候选新增「航迹数据校验」，支持内置仿真、严格 CSV、按时刻浏览和确认后整批替换。默认实例先绑定接收端，再启动受管仿真进程。新版外壳采用分区导航、紧凑工具栏、底部状态栏和可收起检查器。顶部可切换深浅主题。[严格 CSV 格式与模板](docs/data/track-observation-csv.md) · [功能测试手册](docs/testing/manual-test-cases.md)
+本集成候选新增「航迹校验与决策」，支持内置仿真、严格 CSV、按时刻浏览和确认后整批替换。默认实例先绑定接收端，再启动受管仿真进程。新版外壳采用分区导航、紧凑工具栏、底部状态栏和可收起检查器。顶部可切换深浅主题。[严格 CSV 格式与模板](docs/data/track-observation-csv.md) · [功能测试手册](docs/testing/manual-test-cases.md)
 
 ## v1.1.0 历史回放
 
@@ -55,7 +61,7 @@ sudo apt install ./OUC-Radar-Workbench-1.1.0-linux-x64.deb
 | 历史数据 | 用户 CSV 与 NGSIM 的离线校验、回放和统计 |
 | 仿真复核（候选） | 内置场景、观测排序、复核分组和 PPI 选择联动 |
 | 观测评估（候选） | 合成录像中断指数、独立可信度、组别颜色、时间轴和实验导出 |
-| 航迹数据校验（候选） | 内置仿真或用户 CSV、报告、确认替换、选时、字段详情和水平投影 |
+| 航迹校验与决策（候选） | 内置仿真或用户 CSV、报告、确认替换、选时、字段详情、水平投影、模拟评分编组和确认撤销 |
 
 [仿真配置](docs/product-polish/screenshots/configuration.png) · [航迹复核](docs/product-polish/screenshots/track-review.png) · [运行监控](docs/product-polish/screenshots/monitor.png) · [改版前界面](docs/product-polish/screenshots/baseline-live.png)
 

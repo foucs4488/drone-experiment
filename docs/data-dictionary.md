@@ -2,7 +2,13 @@
 
 ## 严格航迹校验记录
 
-Observation 以 uint16 批号、毫秒时间戳和可选数值字段保留观测，CSV 另保留物理源行号。字段存在性独立保存，缺失值与有效的 0 可区分。Dataset 持有唯一标识、来源、时钟域、观测和不重叠的时刻区间索引。CSV 时间使用 UTC Unix 毫秒，内置仿真使用相对场景开始的虚拟毫秒。实时 UDP 的协议 UTC 与接收端单调时钟仍由 FrameMeta 管理。[完整字段表](data/track-observation-csv.md)
+Observation 以 uint16 批号、毫秒时间戳和可选数值字段保留观测，CSV 另保留物理源行号。字段存在性独立保存，缺失值与有效的 0 可区分。EvaluationDataset（兼容别名 Dataset）持有唯一标识、来源、时钟域、观测和不重叠的时刻区间索引。CSV 时间使用 UTC Unix 毫秒，内置仿真使用相对场景开始的虚拟毫秒。实时 UDP 的协议 UTC 与接收端单调时钟仍由 FrameMeta 管理。[完整字段表](data/track-observation-csv.md)
+
+## 当前方案与导出
+
+- `source` 为 BuiltInSimulation 或 UserCsvImport，`clock` 为 virtual_ms 或 unix_utc_ms。CSV 的 dataset 标识为每次载入生成的 UUID，不能用作原文件哈希。
+- `track_id` 为当前帧的唯一批号，`source_line` 为 CSV 物理行号，内置为 0。`rank`、`group` 从 1 开始。score 为百分制模拟分，band 为 1–4 档。distance_points、speed_points、trend_points 为三项加权贡献。closing_mps 以接近为正，缺失时 JSON 为 null，结果 CSV 留空。quality 为原始质量百分数，缺失时 JSON 省略，CSV 留空。
+- JSON 的 references_m_mps_mps 与 weights 均按距离、速率、接近趋势排列。capacity 为每组最大人数。targets 为排名数组，events 是按 UTC 记录的本方案操作，confirmed 为 true。结果文件不包含全部原始观测。
 
 `RecordingContext`、`RecordingRiskInput`、`RecordingTruth`、`RecordingRiskBatch` 和 `RecordingGrouping` 由合成观测评估模块独立维护。无量纲输入、数据可信度、百分制中断指数、真值计数和组指标见 [观测评估数据字典](algorithm/recording-assessment.md#数据与评分)。公开光学样本的仪器座标系、相对毫秒、区间速度和许可见 [UZH-FPV 来源](../data/samples/uzh-fpv/README.md)。
 

@@ -4,7 +4,17 @@
 
 课程来源为[课纲文本](../source/software-engineering-course-spec.md)。本次入口、快照与实测命令见[候选验收报告](../final-delivery/FINAL_ACCEPTANCE_REPORT.md)。历史基线与候选结果分别记录。固定报文向量为课程工程校验数据，真实设备和教师确认的证据另行登记。
 
-## 课程任务
+## 2026-12-18 课程模拟范围
+
+| 任务 | 可验证的软件行为 | 验证入口 |
+| --- | --- | --- |
+| C-05 | 同一快照的斜距、速率、同批号趋势加权，按分排序、分档、解释，质量独立 | course_plan、observation_workspace |
+| C-06 | 按排名轮流编组，有限容量、目标唯一、覆盖检查、手动调组 | course_plan、observation_workspace |
+| C-07 | 双源、目标查看、图表联动、确认、撤销、记录、CSV 与 JSON | observation_workspace、workspace、PLAN-01 至 03 |
+
+[验收证据](../final-delivery/FINAL_ACCEPTANCE_REPORT.md)区分软件测试、外部人工确认与扩展实验。未提供真实威胁真值，不能从规则分数推导有效性。旧录像实验的比较指标不能用在新排名上。原课纲中打击相关文字仅按课程模拟理解，未开放设备动作。下方为先前版本的冻结记录。
+
+## 课程任务（历史）
 
 本集成候选额外提供严格航迹数据检查、互斥双来源、进程回收与主题。C-05、C-06、C-07 保持 PARTIAL。已有复核页的用途和证据见 [功能清单](../testing/feature-inventory.md)。
 

@@ -1,5 +1,30 @@
 # v1.2.0 候选软件验收
 
+## 2026-12-18 同源课程模拟
+
+代码提交 bca36206154c46addba7c727a1f92eadf5077715。Windows MSVC 2022 x64、Qt 6.12、Release 使用原配置目录 build/clean-8c379fbe **增量构建**，执行 `ctest --test-dir build/clean-8c379fbe --output-on-failure -j 2`，77/77 通过，70.31 秒。此前优化前的同规模一轮 77/77，90.96 秒。两次源码不同，不能当成同一提交的重复验收。
+
+- C-05 软件路径已验证。course_plan 覆盖当前快照评分、同分、缺失趋势、非法参数和重复输入。没有独立威胁真值，未量化准确率。
+- C-06 软件路径已验证。按目标而非历史点轮转分组，覆盖容量、唯一性、满组拒绝和手动调整。未做不同聚类算法的同数据对照。
+- C-07 软件路径已验证。observation_workspace 在实际 Qt 组件中切换来源、拒收坏文件、换帧、取消、确认撤销、导出回读。workspace 与 workbench_lifecycle 验证完整应用的选择联动、筛选排序、双开、端口冲突与子进程。原生 Windows 后端运行两项界面程序通过，1024×640 逻辑窗口，150% 缩放。[模拟决策](2026-12-18/plan.png) · [实时列表](2026-12-18/live.png)
+- #45 已在 45777d5 合并。本轮复核了分格、投影、筛选、回退与导出。减少峰值全网格重算，history_heatmap 和 history_heatmap_ui 均通过。
+
+### 性能取样
+
+离屏测试使用逆序的 500,000 条观测，每帧 10,000 条，连续 50 次换帧与选择。最终 CTest 并行运行时校验 1916 ms，首次绘制 51 ms，峰值工作集 195,039,232 字节，最长计时器间隔 68 ms，绘制 20.47 次/秒。构建后另跑三次，校验 6019、1517、1833 ms，绘制 20.03、15.85、20.44 次/秒。优化前并行测试为 11.17 次/秒，两次单独运行约 42–43 次/秒。机器负载未受控，不能据此给出可靠的提速比例或与 IDE 等效的结论。离屏后端中文显示方框，排版检查采用上面的原生截图。
+
+本轮范围是离线课程模拟，未涉及真实设备控制。人工逐项验收、课程教师认可和正式发版独立记录。下方各版 PARTIAL 及安装包数据为历史结论。
+
+## 2026-12-16 工作区改版与暂停点
+
+用户要求在本轮界面完成后暂停。最新工作区的应用提交为 dc8a9af8b5c909c022240a33feb42e5bb31fe388。保留展开文字导航及深浅主题，同时支持图标活动栏、可关闭和排序的标签、Ctrl+P 快速跳转与 Ctrl+J 全局日志。原生 Qt Windows 测试以 150% DPI 运行，核对 1280×800 和 1024×640 逻辑窗口尺寸。[深色 IDE 工作区](2026-12-16-workspace/ide-dark-1280.png) · [浅色展开导航](2026-12-16-workspace/expanded-light-1024.png) · [快速跳转](2026-12-16-workspace/page-jump.png)
+
+Windows MSVC 2022 x64、Qt 6.12.0 干净构建 build/clean-8c379fbe。四轮 CTest 各 76/76。补充在 Windows 原生后端直接点击关闭标签、切换布局、打开日志和快速跳转，通过两种尺寸的复验。日志目录为 build/week1-verification/runs/20261216-192423-All-8c379fbe/。
+
+最新版 Windows 安装包位于 build/packages/final-course-windows-workspace/，20,411,938 字节，SHA-256 为 E1D70EB56ED94A095A9250C4D16088C0CE8CD6EFB4735725DBB23B5AD34DA348。实测安装、启动、132.25 秒双进程运行、重启及卸载通过，连续运行中的 UDP 状态帧跨度为 119,981 ms，重启为 2,980 ms。约第 15 秒后的私有内存范围为工作台 54.75–54.89 MiB、仿真器 2.65–2.67 MiB。安装日志与资源采样位于 verification-769cb8d7/。
+
+上一版的 Windows 安装包保留在 build/packages/final-course-windows-ide/。PR #46 上的上一版 d0d8618 在 Linux x64 和 macOS Apple Silicon 的重跑均通过 76 项 CTest 及实际安装、启动和卸载。macOS 从 DMG 复制到独立安装目录后运行并移除，状态帧跨度 3,865 ms。最新工作区版本待下一次推送至 PR #46 后复验 Linux 与 macOS。[上一版跨平台重跑](https://github.com/foucs4488/drone-experiment/actions/runs/49784005923)
+
 ## 2026-12-16 集成候选
 
 独立分支 codex/final-course-completion 以主线 45777d5 为基线，双亲提交 3f8a851 纳入 PR #44 的四个提交。合并后的 Windows 基线四轮均 69/69。原来的工作树改动由独立工作树保留。
