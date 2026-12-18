@@ -1,0 +1,4 @@
+﻿rows,preview_ms,parse_ms,normalize_ms,indexing_us,first_frame_ms,fps,heartbeat_max_ms,cancel_ms,peak_rss_bytes,scan_us,indexed_us
+10000,107,21,9,4154,233,27.4314,98,14,69709824,82173,51029
+50000,127,87,49,19313,377,30.5,35,30,97263616,170332,54048
+100000,107,181,103,42498,528,29.4853,88,30,129527808,303399,58006

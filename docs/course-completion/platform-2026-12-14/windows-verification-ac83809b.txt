@@ -1,0 +1,4 @@
+Install validation with only Windows system directories in PATH
+PASS install, app registration, and Start menu target (1.2.0)
+FAIL installed CommandCenter soak, elapsed 6.83 s, exit code 0, UDP receipt missing or duration too short
+PASS isolated installation uninstalled

@@ -40,18 +40,23 @@ bool HistoryHeatmap::advance(const QVector<Record> &rows, qint64 endMs, const Re
     cursor_ = std::max(cursor_, begin - rows.cbegin());
     const int delta = end < cursor_ ? -1 : 1;
     const auto previous = total_;
+    bool peakRemoved = false;
     for (auto i = std::min(cursor_, end); i < std::max(cursor_, end); ++i) {
         const auto &row = rows.at(i);
         if ((!id_.isEmpty() && row.id != id_) ||
             (!category_.isEmpty() && row.category != category_)) continue;
         const int cell = bin(estimates ? estimates->estimate(i).position : row.horizontal);
         if (cell < 0) continue;
+        // Forward playback only increases the peak. Recheck the grid only after
+        // scrubbing backwards through a cell that actually held the old maximum.
+        if (delta < 0 && counts_[cell] == peak_) peakRemoved = true;
         counts_[cell] += delta;
+        if (delta > 0) peak_ = std::max(peak_, counts_[cell]);
         total_ += delta;
     }
     cursor_ = end;
     if (previous == total_) return false;
-    peak_ = *std::max_element(counts_.cbegin(), counts_.cend());
+    if (peakRemoved) peak_ = *std::max_element(counts_.cbegin(), counts_.cend());
     return true;
 }
 

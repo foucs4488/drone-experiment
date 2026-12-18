@@ -1,8 +1,12 @@
 #include "command_center_window.h"
 #include "course_review_page.h"
 #include "history_page.h"
+#include "observation_page.h"
+#include "recording_assessment_page.h"
 
 #include "simulation_panel.h"
+#include "workspace_navigation.h"
+#include "workspace_page_controls.h"
 #include "workspace_theme.h"
 #include "config/config_panel.h"
 #include "config/radar_config_command_service.h"
@@ -11,8 +15,10 @@
 #include "ui/target_detail.h"
 #include "ui/target_list.h"
 
+#include <QAction>
 #include <QButtonGroup>
 #include <QCloseEvent>
+#include <QComboBox>
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
@@ -21,25 +27,31 @@
 #include <QHBoxLayout>
 #include <QKeySequence>
 #include <QLabel>
+#include <QMenu>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QCoreApplication>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSettings>
+#include <QShortcut>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStyle>
+#include <QTabBar>
 #include <QTableWidget>
 #include <QTextDocument>
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include <array>
 #include <utility>
 
 namespace radar::app {
 namespace {
 
-constexpr quint64 kHeartbeatTimeoutMs = 1500;
 constexpr quint64 kDropTrackMs = ui::SymbolStyle::kStaleMs + ui::SymbolStyle::kFadeMs;
 constexpr qint64 kMaxLogBytes = 2 * 1024 * 1024;
 
@@ -83,54 +95,93 @@ QString workState(quint8 state) {
 
 } // namespace
 
-CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, QSettings *settings)
-    : settings_(settings) {
+CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, QSettings *settings,
+                                         int startupMs, int heartbeatMs)
+    : settings_(settings), heartbeatTimeoutMs_(heartbeatMs) {
     setWindowTitle(QStringLiteral("雷达监测工作台 · CommandCenter"));
-    resize(1320, 840);
-    setMinimumSize(820, 540);
+    resize(1280, 800);
+    setMinimumSize(980, 600);
     auto *root = new QWidget(this);
     root->setObjectName(QStringLiteral("workspace"));
-    root->setStyleSheet(workspaceStyle());
     auto *layout = new QVBoxLayout(root);
-    layout->setContentsMargins(14, 12, 14, 12);
-    layout->setSpacing(10);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
 
     auto *top = new QFrame(root);
     top->setObjectName(QStringLiteral("topBar"));
     auto *topLayout = new QHBoxLayout(top);
-    topLayout->setContentsMargins(16, 10, 16, 10);
-    auto *brand = new QVBoxLayout;
-    brand->setSpacing(2);
-    brand->addWidget(label(top, QStringLiteral("雷达监测工作台"), QStringLiteral("productName")));
-    brand->addWidget(label(top, QStringLiteral("中国海洋大学 · 教学仿真"), QStringLiteral("minor")));
-    topLayout->addLayout(brand);
+    top->setFixedHeight(52);
+    topLayout->setContentsMargins(16, 8, 16, 8);
+    topLayout->addWidget(label(top, QStringLiteral("雷达监测工作台"), QStringLiteral("productName")));
     topLayout->addStretch();
-    auto *stateLayout = new QVBoxLayout;
-    stateLayout->setSpacing(3);
-    linkLabel_ = label(top, QStringLiteral("正在打开本机 UDP"), QStringLiteral("linkStatus"));
-    linkLabel_->setWordWrap(true);
-    radarLabel_ = label(top, QStringLiteral("等待雷达状态"), QStringLiteral("radarStatus"));
-    radarLabel_->setWordWrap(true);
-    linkLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    radarLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    stateLayout->addWidget(linkLabel_);
-    stateLayout->addWidget(radarLabel_);
-    topLayout->addLayout(stateLayout, 1);
+    auto *theme = new QComboBox(top);
+    theme->setObjectName(QStringLiteral("workspaceTheme"));
+    theme->setAccessibleName(QStringLiteral("界面主题"));
+    theme->addItems({QStringLiteral("深色"), QStringLiteral("浅色")});
+    theme->setCurrentIndex(settings && settings->value(QStringLiteral("window/lightTheme"), false).toBool() ? 1 : 0);
+    topLayout->addWidget(theme);
+    auto *layoutMenu = new QToolButton(top);
+    layoutMenu->setObjectName(QStringLiteral("workspaceLayoutMenu"));
+    layoutMenu->setText(QStringLiteral("布局"));
+    layoutMenu->setPopupMode(QToolButton::InstantPopup);
+    auto *menu = new QMenu(layoutMenu);
+    layoutMenu->setMenu(menu);
+    topLayout->addWidget(layoutMenu);
+    auto *help = new QToolButton(top);
+    help->setText(QStringLiteral("帮助"));
+    help->setAutoRaise(true);
+    help->setObjectName(QStringLiteral("workspaceHelp"));
+    help->setShortcut(QKeySequence(Qt::Key_F1));
+    help->setToolTip(QStringLiteral("使用帮助与版本 (F1)"));
+    topLayout->addWidget(help);
+    connect(help, &QToolButton::clicked, this, [this] {
+        QMessageBox::information(this, QStringLiteral("工作台帮助"),
+            QStringLiteral("雷达监测工作台  %1\n\n"
+                           "Ctrl+2  启动本地仿真，Ctrl+1  查看实时航迹。\n"
+                           "Ctrl+4  查看端口和进程，Ctrl+J  打开日志。\n"
+                           "Ctrl+5  历史回放和轨迹热力图。\n"
+                           "Ctrl+6 / 7  质量复核和合成录像实验。\n"
+                           "Ctrl+8  选择内置仿真或用严格 CSV 替换，进入模拟决策。\n\n"
+                           "端口冲突时请先检查已有窗口。模拟决策只保存本地结果。")
+                .arg(QCoreApplication::applicationVersion()));
+    });
+    auto *compactMode = menu->addAction(QStringLiteral("图标活动栏和标签页"));
+    compactMode->setObjectName(QStringLiteral("workspaceCompactMode"));
+    compactMode->setCheckable(true);
+    compactMode->setChecked(!settings || settings->value(QStringLiteral("workspace/compactNavigation"), true).toBool());
+    connect(theme, &QComboBox::currentIndexChanged, root, [root, settings](int index) {
+        ThemeManager::apply(*root, index == 1);
+        if (settings) settings->setValue(QStringLiteral("window/lightTheme"), index == 1);
+    });
     layout->addWidget(top);
 
-    auto *pages = new QStackedWidget(root);
+    auto *pages = new WorkspacePages(root);
     pages->setObjectName(QStringLiteral("workspacePages"));
     auto *navigation = new QFrame(root);
     navigation->setObjectName(QStringLiteral("navigation"));
+    navigation->setFixedWidth(172);
     auto *navigationLayout = new QVBoxLayout(navigation);
-    navigationLayout->setContentsMargins(7, 8, 7, 8);
-    navigationLayout->setSpacing(5);
+    navigationLayout->setContentsMargins(6, 8, 6, 8);
+    navigationLayout->setSpacing(2);
     auto *navigationGroup = new QButtonGroup(navigation);
     const QStringList pageNames{QStringLiteral("实时态势"), QStringLiteral("仿真配置"),
                                 QStringLiteral("航迹复核"), QStringLiteral("运行监控"),
-                                QStringLiteral("历史数据"), QStringLiteral("仿真复核")};
+                                QStringLiteral("历史数据"), QStringLiteral("仿真复核"),
+                                QStringLiteral("观测评估"), QStringLiteral("航迹校验与决策")};
+    topLayout->insertWidget(2, createPageJump(top, *pages, pageNames));
+    topLayout->insertStretch(3);
+    constexpr std::array<WorkspaceIcon, 8> icons{WorkspaceIcon::Radar, WorkspaceIcon::Controls,
+        WorkspaceIcon::Review, WorkspaceIcon::Monitor, WorkspaceIcon::History,
+        WorkspaceIcon::Scenario, WorkspaceIcon::Analysis, WorkspaceIcon::Document};
+    auto *monitoringHeading = label(navigation, QStringLiteral("本机监测"), QStringLiteral("navSection"));
+    auto *offlineHeading = label(navigation, QStringLiteral("离线数据"), QStringLiteral("navSection"));
+    navigationLayout->addWidget(monitoringHeading);
     for (int page = 0; page < pageNames.size(); ++page) {
-        auto *entry = new QToolButton(navigation);
+        if (page == 4) {
+            navigationLayout->addSpacing(12);
+            navigationLayout->addWidget(offlineHeading);
+        }
+        auto *entry = new WorkspaceNavigationButton(icons.at(page), navigation);
         entry->setObjectName(QStringLiteral("workspaceNavigation"));
         entry->setCheckable(true);
         entry->setText(pageNames.at(page));
@@ -149,19 +200,55 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
         }
     });
     auto *workArea = new QHBoxLayout;
-    workArea->setSpacing(10);
+    workArea->setSpacing(1);
     workArea->addWidget(navigation);
-    workArea->addWidget(pages, 1);
+    auto *editorSplit = new QSplitter(Qt::Vertical, root);
+    editorSplit->setObjectName(QStringLiteral("workspaceEditorSplit"));
+    editorSplit->setChildrenCollapsible(false);
+    editorSplit->setHandleWidth(6);
+    auto *editor = new QWidget(editorSplit);
+    auto *editorLayout = new QVBoxLayout(editor);
+    editorLayout->setContentsMargins(0, 0, 0, 0);
+    editorLayout->setSpacing(0);
+    auto *tabStrip = new QFrame(editor);
+    tabStrip->setObjectName(QStringLiteral("workspaceTabStrip"));
+    auto *tabLayout = new QHBoxLayout(tabStrip);
+    tabLayout->setContentsMargins(0, 0, 0, 0);
+    auto *tabs = new QTabBar(tabStrip);
+    tabLayout->addWidget(tabs, 1);
+    editorLayout->addWidget(tabStrip);
+    editorLayout->addWidget(pages, 1);
+    editorSplit->addWidget(editor);
+    workArea->addWidget(editorSplit, 1);
     layout->addLayout(workArea, 1);
+    const auto setCompact = [navigation, navigationGroup, monitoringHeading, offlineHeading, tabStrip, settings](bool value) {
+        navigation->setFixedWidth(value ? 54 : 172);
+        monitoringHeading->setVisible(!value);
+        offlineHeading->setVisible(!value);
+        tabStrip->setVisible(value);
+        for (auto *button : navigationGroup->buttons())
+            static_cast<WorkspaceNavigationButton *>(button)->setCompact(value);
+        if (settings) settings->setValue(QStringLiteral("workspace/compactNavigation"), value);
+    };
+    connect(compactMode, &QAction::toggled, navigation, setCompact);
+    setCompact(compactMode->isChecked());
 
     auto *splitter = new QSplitter(Qt::Horizontal, pages);
     ppiLayout_ = splitter;
     splitter->setChildrenCollapsible(false);
     splitter->setHandleWidth(9);
-    auto *radar = section(splitter, QStringLiteral("PPI · 平面态势"));
+    auto *radar = section(splitter, QStringLiteral("雷达 PPI"));
+    auto *radarLayout = static_cast<QVBoxLayout *>(radar->layout());
+    auto *radarToolbar = new QHBoxLayout;
+    radarToolbar->setSpacing(8);
+    auto *radarTitle = radarLayout->takeAt(0);
+    radarToolbar->addWidget(radarTitle->widget());
+    delete radarTitle;
+    radarToolbar->addStretch();
+    radarLayout->addLayout(radarToolbar);
     openSetup_ = new QPushButton(QStringLiteral("设置并启动仿真"), radar);
     openSetup_->setObjectName(QStringLiteral("openSetup"));
-    qobject_cast<QVBoxLayout *>(radar->layout())->addWidget(openSetup_, 0, Qt::AlignLeft);
+    radarToolbar->addWidget(openSetup_);
     connect(openSetup_, &QPushButton::clicked, pages, [pages] { pages->setCurrentIndex(1); });
     view_ = new ui::RadarView(radar);
     view_->setObjectName(QStringLiteral("liveRadar"));
@@ -171,12 +258,28 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     sidebarLayout_ = sidebar;
     sidebar->setChildrenCollapsible(false);
     sidebar->setHandleWidth(9);
+    auto *inspector = new QPushButton(QStringLiteral("航迹检查器"), radar);
+    inspector->setObjectName(QStringLiteral("toggleLiveInspector"));
+    inspector->setCheckable(true);
+    inspector->setChecked(!settings || settings->value(QStringLiteral("window/showInspector"), true).toBool());
+    sidebar->setVisible(inspector->isChecked());
+    radarToolbar->addWidget(inspector);
+    connect(inspector, &QPushButton::toggled, sidebar, [sidebar, settings](bool visible) {
+        sidebar->setVisible(visible);
+        if (settings) settings->setValue(QStringLiteral("window/showInspector"), visible);
+    });
     auto *listSection = section(sidebar, QStringLiteral("航迹列表"));
     list_ = new ui::TargetList(listSection);
     list_->setAccessibleName(QStringLiteral("实时航迹列表"));
     list_->setMaximumHeight(QWIDGETSIZE_MAX);
     trackCountLabel_ = label(listSection, QStringLiteral("等待航迹数据"), QStringLiteral("minor"));
     listSection->layout()->addWidget(trackCountLabel_);
+    auto *filter = new QLineEdit(listSection);
+    filter->setObjectName(QStringLiteral("liveTrackFilter"));
+    filter->setPlaceholderText(QStringLiteral("按批号或类型筛选列表"));
+    filter->setClearButtonEnabled(true);
+    connect(filter, &QLineEdit::textChanged, list_, &ui::TargetList::setFilter);
+    listSection->layout()->addWidget(filter);
     listSection->layout()->addWidget(list_);
     auto *detailSection = section(sidebar, QStringLiteral("航迹详情"));
     auto *detailScroll = new QScrollArea(detailSection);
@@ -206,7 +309,7 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     auto *configurationLayout = new QVBoxLayout(configuration);
     configurationLayout->setContentsMargins(0, 0, 0, 0);
     auto *scenario = section(configuration, QStringLiteral("仿真参数"));
-    simulatorPanel_ = new SimulationPanel(localPort, radarPort, settings, scenario);
+    simulatorPanel_ = new SimulationPanel(localPort, radarPort, settings, scenario, startupMs, heartbeatMs);
     scenario->layout()->addWidget(simulatorPanel_);
     configurationLayout->addWidget(scenario);
     auto *commands = section(configuration, QStringLiteral("雷达命令与操作历史"));
@@ -248,6 +351,10 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     auto *endpoints = label(monitor, QStringLiteral("接收 127.0.0.1:%1   ·   仿真 127.0.0.1:%2")
                             .arg(localPort).arg(radarPort), QStringLiteral("minor"));
     monitor->layout()->addWidget(endpoints);
+    auto *managedProcess = label(monitor, QStringLiteral("正在绑定 UDP 接收端口"));
+    managedProcess->setWordWrap(true);
+    monitor->layout()->addWidget(managedProcess);
+    connect(simulatorPanel_, &SimulationPanel::processStatusChanged, managedProcess, &QLabel::setText);
     rates_ = label(monitor, QStringLiteral("等待首个统计窗口"), QStringLiteral("receiveRates"));
     counters_ = label(monitor, {}, QStringLiteral("receiveCounters"));
     counters_->setWordWrap(true);
@@ -257,13 +364,32 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
                             QStringLiteral("minor"));
     countNote->setWordWrap(true);
     monitor->layout()->addWidget(countNote);
-    auto *logTitle = label(monitor, QStringLiteral("运行日志"), QStringLiteral("sectionTitle"));
-    monitor->layout()->addWidget(logTitle);
-    eventLog_ = new QPlainTextEdit(monitor);
+    auto *monitorLog = new QPushButton(QStringLiteral("打开运行日志"), monitor);
+    static_cast<QVBoxLayout *>(monitor->layout())->addWidget(monitorLog, 0, Qt::AlignLeft);
+    auto *output = new QFrame(editorSplit);
+    output->setObjectName(QStringLiteral("workspaceOutput"));
+    auto *outputLayout = new QVBoxLayout(output);
+    outputLayout->setContentsMargins(0, 0, 0, 0);
+    outputLayout->setSpacing(0);
+    auto *outputBar = new QWidget(output);
+    auto *outputTools = new QHBoxLayout(outputBar);
+    outputTools->setContentsMargins(12, 2, 8, 2);
+    outputTools->addWidget(label(outputBar, QStringLiteral("运行日志"), QStringLiteral("outputTitle")));
+    outputTools->addStretch();
+    auto *hideOutput = new QToolButton(outputBar);
+    hideOutput->setText(QStringLiteral("×"));
+    hideOutput->setAccessibleName(QStringLiteral("收起运行日志"));
+    outputTools->addWidget(hideOutput);
+    outputLayout->addWidget(outputBar);
+    eventLog_ = new QPlainTextEdit(output);
     eventLog_->setObjectName(QStringLiteral("eventLog"));
     eventLog_->setReadOnly(true);
+    eventLog_->setMinimumHeight(56);
     eventLog_->document()->setMaximumBlockCount(250);
-    monitor->layout()->addWidget(eventLog_);
+    outputLayout->addWidget(eventLog_, 1);
+    editorSplit->addWidget(output);
+    editorSplit->setStretchFactor(0, 1);
+    editorSplit->setStretchFactor(1, 0);
     if (settings) {
         const QString path = QFileInfo(settings->fileName()).absolutePath();
         if (!path.isEmpty() && QDir().mkpath(path)) {
@@ -271,34 +397,92 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
             (void)logFile_.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text);
         }
         auto *logPath = label(monitor, logFile_.isOpen() ? QStringLiteral("日志文件 · command-center.log")
-            : QStringLiteral("日志文件不可写，可在本页查看本次会话。"), QStringLiteral("minor"));
+            : QStringLiteral("日志文件不可写，可在日志面板查看本次会话。"), QStringLiteral("minor"));
         logPath->setWordWrap(true);
         logPath->setToolTip(logFile_.fileName());
         monitor->layout()->addWidget(logPath);
     }
+    static_cast<QVBoxLayout *>(monitor->layout())->addStretch();
     pages->addWidget(monitor);
-    auto *offlineStatus = new QLabel(QStringLiteral("离线历史回放 · 本地数据"), top);
+    auto *bottom = new QFrame(root);
+    bottom->setObjectName(QStringLiteral("workspaceStatusBar"));
+    bottom->setFixedHeight(30);
+    auto *bottomLayout = new QHBoxLayout(bottom);
+    bottomLayout->setContentsMargins(16, 4, 16, 4);
+    linkLabel_ = label(bottom, QStringLiteral("正在打开本机 UDP"), QStringLiteral("linkStatus"));
+    radarLabel_ = label(bottom, QStringLiteral("等待雷达状态"), QStringLiteral("radarStatus"));
+    auto *offlineStatus = label(bottom, QStringLiteral("离线历史回放 · 本地数据"));
     offlineStatus->setObjectName(QStringLiteral("offlineWorkspaceStatus"));
     offlineStatus->hide();
-    topLayout->addWidget(offlineStatus);
+    bottomLayout->addWidget(linkLabel_);
+    bottomLayout->addWidget(offlineStatus);
+    bottomLayout->addStretch();
+    bottomLayout->addWidget(radarLabel_);
+    auto *toggleOutput = new QToolButton(bottom);
+    toggleOutput->setObjectName(QStringLiteral("toggleRuntimeLog"));
+    toggleOutput->setText(QStringLiteral("日志"));
+    toggleOutput->setCheckable(true);
+    toggleOutput->setToolTip(QStringLiteral("运行日志 (Ctrl+J)"));
+    toggleOutput->setAccessibleName(QStringLiteral("显示或收起运行日志"));
+    bottomLayout->addWidget(toggleOutput);
+    auto *showLogAction = menu->addAction(QStringLiteral("运行日志"));
+    showLogAction->setCheckable(true);
+    auto *logShortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+J")), this);
+    connect(logShortcut, &QShortcut::activated, toggleOutput, [toggleOutput] { toggleOutput->toggle(); });
+    connect(monitorLog, &QPushButton::clicked, toggleOutput, [toggleOutput] { toggleOutput->setChecked(true); });
+    connect(hideOutput, &QToolButton::clicked, toggleOutput, [toggleOutput] { toggleOutput->setChecked(false); });
+    connect(showLogAction, &QAction::toggled, toggleOutput, &QToolButton::setChecked);
+    connect(toggleOutput, &QToolButton::toggled, showLogAction, &QAction::setChecked);
+    const auto setOutputVisible = [editorSplit, output, settings](bool visible) {
+        if (!visible && !output->isHidden() && settings && output->height() >= 96)
+            settings->setValue(QStringLiteral("workspace/logHeight"), output->height());
+        output->setVisible(visible);
+        if (visible) {
+            const int height = qBound(96, settings ? settings->value(QStringLiteral("workspace/logHeight"), 168).toInt() : 168, 260);
+            editorSplit->setSizes({qMax(320, editorSplit->height() - height), height});
+        }
+        if (settings) settings->setValue(QStringLiteral("window/showLog"), visible);
+    };
+    const bool showOutput = settings && settings->value(QStringLiteral("window/showLog"), false).toBool();
+    toggleOutput->setChecked(showOutput);
+    showLogAction->setChecked(showOutput);
+    setOutputVisible(showOutput);
+    connect(toggleOutput, &QToolButton::toggled, output, setOutputVisible);
+    if (settings) {
+        connect(editorSplit, &QSplitter::splitterMoved, output, [output, settings] {
+            if (output->isVisible()) settings->setValue(QStringLiteral("workspace/logHeight"), output->height());
+        });
+    }
+    layout->addWidget(bottom);
     auto *history = new ui::HistoryPage(pages);
     pages->addWidget(history);
     auto *courseReview = new CourseReviewPage(pages);
     pages->addWidget(courseReview);
+    auto *recordingAssessment = new RecordingAssessmentPage(pages);
+    pages->addWidget(recordingAssessment);
+    auto *observations = new ObservationPage(pages);
+    pages->addWidget(observations);
     connect(pages, &QStackedWidget::currentChanged, pages,
-            [this, pages, history, courseReview, offlineStatus](int) {
+            [this, pages, history, courseReview, recordingAssessment, observations, offlineStatus](int) {
         const bool historyMode = pages->currentWidget() == history;
         const bool reviewMode = pages->currentWidget() == courseReview;
-        const bool localMode = historyMode || reviewMode;
+        const bool assessmentMode = pages->currentWidget() == recordingAssessment;
+        const bool validationMode = pages->currentWidget() == observations;
+        const bool localMode = historyMode || reviewMode || assessmentMode || validationMode;
         linkLabel_->setVisible(!localMode);
         radarLabel_->setVisible(!localMode);
         offlineStatus->setVisible(localMode);
-        offlineStatus->setText(historyMode ? QStringLiteral("离线历史回放 · 本地数据")
-                                           : QStringLiteral("仿真复核 · 进程内合成数据"));
+        if (historyMode) offlineStatus->setText(QStringLiteral("离线历史回放 · 本地数据"));
+        if (reviewMode) offlineStatus->setText(QStringLiteral("仿真复核 · 进程内合成数据"));
+        if (assessmentMode) offlineStatus->setText(QStringLiteral("观测评估 · 进程内合成数据"));
+        if (validationMode) offlineStatus->setText(QStringLiteral("航迹校验与决策 · 本地数据"));
         if (!historyMode) history->suspendPlayback();
         if (!reviewMode) courseReview->pause();
+        if (!assessmentMode) recordingAssessment->pause();
     });
+    connectPageTabs(*tabs, *pages, pageNames, settings);
     setCentralWidget(root);
+    ThemeManager::apply(*root, theme->currentIndex() == 1);
 
     connect(view_, &ui::RadarView::trackClicked, this, [this](quint16 id) { showSelection(id); });
     connect(list_, &ui::TargetList::targetSelected, this, [this](quint16 id) { showSelection(id); });
@@ -340,7 +524,9 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
         if (linkError_ == QStringLiteral("已忽略未分配批号的航迹")) {
             linkError_.clear();
         }
+        if (!firstStatusAt_) firstStatusAt_ = status.receivedAtMs;
         status_ = status;
+        simulatorPanel_->statusReceived();
     });
     connect(&telemetry_, &ui::RadarDataAdapter::linkIssue, this,
             [this](const QString &text) {
@@ -352,17 +538,22 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
         }
     });
     connect(&telemetry_, &ui::RadarDataAdapter::linkRecovered, this, [this] { linkError_.clear(); });
-    connect(&host_, &ui::RadarServiceHost::serviceReady, this, [this](network::RadarService *service) {
+    connect(&host_, &ui::RadarServiceHost::serviceReady, this, [this, localPort](network::RadarService *service) {
         telemetry_.attach(service);
         client_ = std::make_unique<network::RadarCommandClient>(service);
         commandService_ = std::make_unique<config::RadarConfigCommandService>(*client_, nullptr, true);
         config_.attach(commandService_.get());
+        simulatorPanel_->receiverReady();
+        emit receiverReady(localPort);
     });
     connect(&host_, &ui::RadarServiceHost::serviceDown, this, [this] {
         if (!host_.lastError().isEmpty()) {
             linkError_ = host_.lastError();
             ++errorCount_;
-            logEvent(QStringLiteral("ERROR"), linkError_);
+        }
+        if (!closing_) {
+            if (linkError_.isEmpty()) linkError_ = QStringLiteral("UDP 接收端已关闭");
+            simulatorPanel_->receiverUnavailable(linkError_);
         }
         stopNetwork();
         refresh();
@@ -377,6 +568,7 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
 }
 
 CommandCenterWindow::~CommandCenterWindow() {
+    delete simulatorPanel_;
     stopNetwork();
     delete panel_; // The panel detaches from config_, which is still alive here.
 }
@@ -390,6 +582,7 @@ void CommandCenterWindow::stopNetwork() {
 }
 
 void CommandCenterWindow::closeEvent(QCloseEvent *event) {
+    closing_ = true;
     if (settings_) {
         settings_->setValue(QStringLiteral("window/ppiSplit"), ppiLayout_->saveState());
         settings_->setValue(QStringLiteral("window/sidebarSplit"), sidebarLayout_->saveState());
@@ -477,8 +670,19 @@ void CommandCenterWindow::logEvent(const QString &level, const QString &message)
     const auto line = QStringLiteral("%1  %2  %3")
         .arg(QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss.zzz")), level, message);
     eventLog_->appendPlainText(line);
-    if (logFile_.isOpen() && logFile_.size() < kMaxLogBytes) {
-        logFile_.write((QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd ")) + line + '\n').toUtf8());
+    const auto encoded = (QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd ")) + line + '\n').toUtf8();
+    if (logFile_.isOpen() && logFile_.size() + encoded.size() > kMaxLogBytes) {
+        const auto path = logFile_.fileName();
+        const auto backup = path + QStringLiteral(".1");
+        logFile_.close();
+        const bool backupAvailable = !QFile::exists(backup) || QFile::remove(backup);
+        if (backupAvailable && QFile::rename(path, backup)) {
+            (void)logFile_.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text);
+        }
+        if (!logFile_.isOpen()) eventLog_->appendPlainText(QStringLiteral("文件日志轮转失败，当前会话仍在此显示。"));
+    }
+    if (logFile_.isOpen()) {
+        logFile_.write(encoded);
         logFile_.flush();
     }
 }
@@ -494,6 +698,7 @@ void CommandCenterWindow::refresh() {
             ++it;
         }
     }
+    const bool newSnapshot = tracksChanged_;
     if (tracksChanged_) {
         const auto snapshot = tracks_.values();
         view_->setTracks(snapshot);
@@ -504,14 +709,14 @@ void CommandCenterWindow::refresh() {
     if (now - lastSummaryAt_ >= 500) {
         updateReview(now);
         updateMonitor(now);
-        if (!tracksChanged_ && !tracks_.isEmpty()) {
+        if (!newSnapshot && !tracks_.isEmpty()) {
             list_->setTracks(tracks_.values());
         }
         lastSummaryAt_ = now;
     }
 
     const bool current = status_ && status_->receivedAtMs <= now &&
-                         now - status_->receivedAtMs < kHeartbeatTimeoutMs;
+                         now - status_->receivedAtMs < heartbeatTimeoutMs_;
     if (!linkError_.isEmpty()) {
         linkLabel_->setText(QStringLiteral("通信异常 · %1").arg(linkError_));
     } else if (current) {

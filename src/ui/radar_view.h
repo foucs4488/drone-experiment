@@ -3,6 +3,7 @@
 #include "symbol_style.h"
 #include "view_types.h"
 
+#include <QColor>
 #include <QHash>
 #include <QPointF>
 #include <QSet>
@@ -48,6 +49,7 @@ public:
     quint16 selectedTrack() const { return selectedTrack_; }
     void setHighlightedTracks(const QSet<quint16> &ids);
     const QSet<quint16> &highlightedTracks() const { return highlightedTracks_; }
+    void setObservationColors(const QHash<quint16, QColor> &colors);
 
 public slots:
     void setMaxRangeMeters(float meters);
@@ -86,6 +88,7 @@ private:
     bool sweepVisible_ = false;
     quint16 selectedTrack_ = 0;
     QSet<quint16> highlightedTracks_;
+    QHash<quint16, QColor> observationColors_;
 };
 
 } // namespace radar::ui

@@ -9,6 +9,14 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS Core Network Concurrent)
 include(CTest)
 add_subdirectory(tools/qt_env_check)
 
+if(BUILD_TESTING)
+    find_package(Python3 QUIET COMPONENTS Interpreter)
+    if(Python3_FOUND)
+        add_test(NAME uzh_leica_conversion
+            COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/services/test_convert_uzh_leica.py")
+    endif()
+endif()
+
 add_library(radar_protocol src/protocol/radar_protocol.cpp)
 target_include_directories(radar_protocol PUBLIC src/protocol)
 target_link_libraries(radar_protocol PUBLIC Qt6::Core)
@@ -22,6 +30,9 @@ add_library(radar_network
 set_target_properties(radar_network PROPERTIES AUTOMOC ON)
 target_include_directories(radar_network PUBLIC src/network)
 target_link_libraries(radar_network PUBLIC radar_protocol Qt6::Network)
+if(MSVC)
+    target_compile_options(radar_network PRIVATE /utf-8)
+endif()
 
 add_executable(radar_loopback_demo tools/radar_loopback_demo/main.cpp)
 target_link_libraries(radar_loopback_demo PRIVATE radar_network)
@@ -111,14 +122,27 @@ endif()
 
 add_library(radar_course_review STATIC
     src/decision/simulation_review.cpp
-    src/decision/review_grouping.cpp)
+    src/decision/review_grouping.cpp
+    src/decision/recording_risk.cpp
+    src/decision/recording_metrics.cpp
+    src/decision/recording_groups.cpp)
+add_library(radar_observation STATIC src/services/observation_dataset.cpp src/decision/course_plan.cpp)
+target_link_libraries(radar_observation PUBLIC radar_models Qt6::Core PRIVATE radar_simulation_core)
+if(MSVC)
+    target_compile_options(radar_observation PRIVATE /utf-8)
+endif()
 target_link_libraries(radar_course_review PUBLIC radar_simulation_core)
+add_executable(recording_experiment tools/recording_experiment.cpp)
+target_link_libraries(recording_experiment PRIVATE radar_course_review Qt6::Core)
+if(WIN32)
+    target_link_libraries(recording_experiment PRIVATE psapi)
+endif()
 if(MSVC)
     target_compile_options(radar_course_review PUBLIC /utf-8)
 endif()
 
 if(BUILD_TESTING)
-    foreach(case simulation_review review_grouping)
+    foreach(case simulation_review review_grouping recording_risk recording_groups)
         add_executable(${case}_test tests/unit/decision/${case}_test.cpp)
         target_link_libraries(${case}_test PRIVATE radar_course_review)
         add_test(NAME course_${case} COMMAND ${case}_test)
@@ -150,13 +174,17 @@ target_link_libraries(RadarSimulator PRIVATE radar_simulation_core radar_simulat
 add_library(command_center_window STATIC
     apps/command_center/command_center_window.cpp
     apps/command_center/course_review_page.cpp
+    apps/command_center/observation_page.cpp
+    apps/command_center/plan_panel.cpp
+    apps/command_center/recording_assessment_page.cpp
     apps/command_center/simulation_panel.cpp
+    apps/command_center/workspace_page_controls.cpp
     apps/command_center/simulation_panel.h)
 set_target_properties(command_center_window PROPERTIES AUTOMOC ON)
 target_include_directories(command_center_window PUBLIC apps/command_center)
 target_link_libraries(command_center_window PUBLIC radar_models radar_ui_adapter
     radar_config_ui radar_config_udp_adapter radar_history_ui
-    PRIVATE radar_history_export radar_course_review Qt6::Concurrent)
+    PRIVATE radar_history_export radar_course_review radar_observation Qt6::Concurrent)
 add_executable(CommandCenter apps/command_center/main.cpp)
 target_link_libraries(CommandCenter PRIVATE command_center_window)
 if(WIN32)
@@ -168,7 +196,9 @@ function(radar_history_examples target)
         PREFIX "/history"
         BASE "data/samples"
         FILES data/samples/ngsim/us101.csv data/samples/ngsim/README.md
-              data/samples/overhead-crossing.csv data/samples/history-template.csv)
+              data/samples/uzh-fpv/uzh-leica-indoor-forward-3.csv data/samples/uzh-fpv/README.md
+              data/samples/overhead-crossing.csv data/samples/history-template.csv
+              data/samples/track-observation-template.csv)
 endfunction()
 radar_history_examples(CommandCenter)
 
@@ -206,6 +236,27 @@ if(MSVC)
 endif()
 
 if(BUILD_TESTING)
+    add_executable(course_plan_test tests/unit/decision/course_plan_test.cpp)
+    target_link_libraries(course_plan_test PRIVATE radar_observation)
+    add_test(NAME course_plan COMMAND course_plan_test)
+    add_executable(observation_csv_test tests/unit/services/observation_csv_test.cpp)
+    target_link_libraries(observation_csv_test PRIVATE radar_observation)
+    add_test(NAME observation_csv COMMAND observation_csv_test)
+    add_executable(observation_workspace_test tests/ui/observation_workspace_test.cpp)
+    target_link_libraries(observation_workspace_test PRIVATE command_center_window radar_observation)
+    if(MSVC)
+        target_compile_options(observation_workspace_test PRIVATE /utf-8)
+    endif()
+    if(WIN32)
+        target_link_libraries(observation_workspace_test PRIVATE psapi)
+    endif()
+    add_test(NAME observation_workspace COMMAND observation_workspace_test)
+    set_tests_properties(observation_workspace PROPERTIES TIMEOUT 35 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    foreach(rows 1000 10000 100000 500000)
+        add_test(NAME observation_benchmark_${rows} COMMAND observation_workspace_test ${rows})
+        set_tests_properties(observation_benchmark_${rows} PROPERTIES TIMEOUT 35 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endforeach()
+
     add_executable(local_system_test tests/integration/services/local_system_test.cpp)
     target_link_libraries(local_system_test PRIVATE command_center_window)
     if(MSVC)
@@ -214,6 +265,17 @@ if(BUILD_TESTING)
     add_dependencies(local_system_test RadarSimulator)
     add_test(NAME local_system COMMAND local_system_test $<TARGET_FILE:RadarSimulator>)
     set_tests_properties(local_system PROPERTIES TIMEOUT 55 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(workbench_lifecycle_test tests/integration/services/workbench_lifecycle_test.cpp)
+    target_link_libraries(workbench_lifecycle_test PRIVATE command_center_window)
+    add_dependencies(workbench_lifecycle_test CommandCenter RadarSimulator)
+    if(MSVC)
+        target_compile_options(workbench_lifecycle_test PRIVATE /utf-8)
+    endif()
+    add_test(NAME workbench_lifecycle COMMAND workbench_lifecycle_test $<TARGET_FILE:CommandCenter>)
+    # This test owns the default instance lock and repeatedly releases/rebinds several UDP ports.
+    set_tests_properties(workbench_lifecycle PROPERTIES RUN_SERIAL TRUE TIMEOUT 60
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(workspace_test tests/ui/workspace_test.cpp)
     target_link_libraries(workspace_test PRIVATE command_center_window)
@@ -231,6 +293,13 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME course_review_workspace COMMAND course_review_workspace_test)
     set_tests_properties(course_review_workspace PROPERTIES TIMEOUT 20 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    add_executable(recording_assessment_workspace_test tests/ui/recording_assessment_workspace_test.cpp)
+    target_link_libraries(recording_assessment_workspace_test PRIVATE command_center_window)
+    if(MSVC)
+        target_compile_options(recording_assessment_workspace_test PRIVATE /utf-8)
+    endif()
+    add_test(NAME recording_assessment_workspace COMMAND recording_assessment_workspace_test)
+    set_tests_properties(recording_assessment_workspace PROPERTIES TIMEOUT 25 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(history_csv_test tests/unit/services/history_csv_test.cpp)
     target_link_libraries(history_csv_test PRIVATE radar_history_csv radar_history_export)

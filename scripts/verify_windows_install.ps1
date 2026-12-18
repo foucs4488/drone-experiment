@@ -72,26 +72,60 @@ try {
         try {
             $watch = [Diagnostics.Stopwatch]::StartNew()
             $centerArgs = @{FilePath=$shortcut.TargetPath; WindowStyle='Normal'; PassThru=$true
-                ArgumentList=($ports + @('--exit-after-ms', ($seconds * 1000 + 900), '--screenshot', ('"{0}"' -f $image)))
+                ArgumentList=($ports + @('--allow-multiple', '--exit-after-ms', ($seconds * 1000 + 10000), '--screenshot', ('"{0}"' -f $image)))
                 RedirectStandardOutput=$centerOut; RedirectStandardError=$centerErr}
             $centerProcess = Start-Process @centerArgs
             $null = $centerProcess.Handle
-            Start-Sleep -Milliseconds 350
+            $receiverReady = $false
+            while (!$centerProcess.HasExited -and $watch.ElapsedMilliseconds -lt 8000) {
+                if ((Test-Path -LiteralPath $centerOut) -and
+                    (Get-Content -LiteralPath $centerOut -Raw) -match '(?m)^RECEIVER_READY \d+') {
+                    $receiverReady = $true
+                    break
+                }
+                Start-Sleep -Milliseconds 40
+            }
+            if (!$receiverReady) { throw "Installed CommandCenter failed to bind its UDP receiver in $name." }
             $radarArgs = @{FilePath=$simulator; WindowStyle='Hidden'; PassThru=$true
                 ArgumentList=($ports + @('--exit-after-ms', ($seconds * 1000)))
                 RedirectStandardOutput=$radarOut; RedirectStandardError=$radarErr}
             $radarProcess = Start-Process @radarArgs
             $null = $radarProcess.Handle
-            Confirm-Exit $centerProcess (($seconds + 15) * 1000) 'Installed CommandCenter'
+            $samples = Join-Path $run "$name-resources.csv"
+            while (!$centerProcess.HasExited -and $watch.Elapsed.TotalSeconds -lt $seconds + 15) {
+                $measurements = foreach ($owned in @($centerProcess, $radarProcess)) {
+                    $owned.Refresh()
+                    if (!$owned.HasExited) {
+                        [pscustomobject]@{
+                            ElapsedMs = $watch.ElapsedMilliseconds
+                            Process = $owned.ProcessName
+                            WorkingSetBytes = $owned.WorkingSet64
+                            PrivateBytes = $owned.PrivateMemorySize64
+                            Handles = $owned.HandleCount
+                        }
+                    }
+                }
+                if ($measurements) {
+                    $measurements | Export-Csv -LiteralPath $samples -Append -NoTypeInformation -Encoding UTF8
+                }
+                [void]$centerProcess.WaitForExit(10000)
+            }
+            Confirm-Exit $centerProcess 1 'Installed CommandCenter'
             $elapsed = $watch.Elapsed.TotalSeconds
+            $centerStatus = Get-Content -LiteralPath $centerOut -Raw
+            $span = if ($centerStatus -match '(?m)^STATUS_SPAN_MS (\d+)') { [long]$Matches[1] } else { 0 }
+            if ($elapsed -lt $seconds -or $centerStatus -notmatch 'STATUS_RECEIVED 1' -or
+                $span -lt ($seconds - 1) * 1000) {
+                Note ('FAIL installed CommandCenter {0}, elapsed {1:F2} s, exit code {2}, UDP receipt missing or duration too short' -f $name, $elapsed, $centerProcess.ExitCode)
+                throw "Installed CommandCenter did not complete the timed UDP check in $name."
+            }
             Confirm-Exit $radarProcess 15000 'Installed RadarSimulator'
             if (!(Test-Path -LiteralPath $image -PathType Leaf) -or
-                (Get-Content -LiteralPath $centerOut -Raw) -notmatch 'STATUS_RECEIVED 1' -or
                 (Get-Content -LiteralPath $radarOut -Raw) -notmatch '(?m)^READY ' -or
                 (Get-Item -LiteralPath $centerErr).Length -gt 0 -or (Get-Item -LiteralPath $radarErr).Length -gt 0) {
                 throw "Installed applications did not confirm UDP readiness in $name."
             }
-            Note ('PASS installed apps {0}, {1:F2} s, receipt=1, both exit=0' -f $name, $elapsed)
+            Note ('PASS installed apps {0}, elapsed {1:F2} s, UDP status span {2} ms, both exit=0' -f $name, $elapsed, $span)
         } finally {
             foreach ($owned in @($centerProcess, $radarProcess)) {
                 if ($owned -and !$owned.HasExited) { $owned.Kill(); $owned.WaitForExit() }

@@ -1,9 +1,10 @@
 """Start the installed radar and GUI together and verify loopback reception."""
 
 import argparse
+import re
+import select
 import socket
 import subprocess
-import time
 from pathlib import Path
 
 
@@ -26,12 +27,15 @@ def main():
     processes = []
     try:
         center = subprocess.Popen(
-            [str(args.bin_dir / "CommandCenter"), *ports, "--exit-after-ms", "4900",
+            [str(args.bin_dir / "CommandCenter"), *ports, "--allow-multiple", "--exit-after-ms", "11000",
              "--screenshot", str(args.screenshot)],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
         )
         processes.append(center)
-        time.sleep(0.4)
+        signals, _, _ = select.select([center.stdout], [], [], 6)
+        ready = center.stdout.readline() if signals else ""
+        if ready.strip() != f"RECEIVER_READY {center_port}":
+            raise SystemExit("Installed CommandCenter did not bind its UDP receiver")
         radar = subprocess.Popen(
             [str(args.bin_dir / "RadarSimulator"), *ports, "--exit-after-ms", "3900"],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
@@ -44,9 +48,11 @@ def main():
             if process.poll() is None:
                 process.kill()
                 process.wait(timeout=5)
-    print(center_output + center_errors + radar_output + radar_errors, end="")
+    print(ready + center_output + center_errors + radar_output + radar_errors, end="")
+    span = re.search(r"^STATUS_SPAN_MS (\d+)", center_output, re.MULTILINE)
     if (center.returncode != 0 or radar.returncode != 0 or
             "STATUS_RECEIVED 1" not in center_output or not radar_output.startswith("READY ") or
+            not span or int(span.group(1)) < 3500 or
             not args.screenshot.is_file()):
         raise SystemExit("Installed apps did not complete the UDP smoke test")
 

@@ -1,5 +1,25 @@
 # 需求基线 V0.2
 
+## 本次集成候选增量
+
+- PLAN-01 至 03 对应 FR-05 至 07 的课程模拟范围。用户可在同一时刻查看可解释的模拟排名，按容量编组，人工调整后检查、确认、撤销、查记录并导出。旧结果不能越过切源、切帧和取消操作。验收以[功能测试手册](testing/manual-test-cases.md)和[算法契约](algorithm/integration-contract.md)为准。
+- LIVE-04 支持实时列表按批号和类型过滤、数值排序并保持与图的批号联动。UI-03 支持 F1 快捷帮助。
+
+- 进程管理要求接收端独占绑定成功后才能启动受管仿真。启动超时、进程提前退出和失去状态帧应进入显式错误状态。
+- 严格航迹校验支持内置仿真和用户 CSV 两种互斥来源。确认前保持当前数据，失败整批拒收。时间与批号索引用于定位单一时刻的观测快照。[详细契约](data/track-observation-csv.md)
+- 主题、可收起面板、滚动表格和文件错误信息应对应可操作用例。[功能测试手册](testing/manual-test-cases.md)
+
+## 2026-12-14 观测评估扩展
+
+| ID | 验收范围 | 代码与验证 |
+| --- | --- | --- |
+| OBS-01 | 合成录像中断评分和独立可信度，支持三种算法及解释 | `recording_risk` 与 `recording_metrics`，`course_recording_risk` |
+| OBS-02 | 复核任务容量受限，分组可解释可复现 | `recording_groups`，`course_recording_groups` |
+| OBS-03 | 独立 Qt 工作台，回放、选择联动、异步计算、取消与导出 | `recording_assessment_page`，`recording_assessment_workspace` |
+| OBS-04 | 公开光学参考原始数据、转换报告和正式历史页验收 | `convert_uzh_leica.py`，`uzh_leica_conversion` 与 `history_workspace` |
+
+从 [主指令和课程材料核对](course-completion/2026-12-14-BASELINE.md) 追踪原始要求。下列编号保留既有课程需求。
+
 | ID | 需求 | 来源 | 最终责任人 | 验收 |
 |---|---|---|---|---|
 | FR-01 | 阅读协议并建立协议映射 | 课程任务1 | B | 字段、偏移、类型、单位、ID、校验和未确认项有记录 |

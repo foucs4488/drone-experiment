@@ -1,10 +1,10 @@
 #pragma once
 
 #include "models/history_record.h"
+#include "services/csv_import_control.h"
 #include <QStringList>
 #include <QVector>
 #include <array>
-#include <atomic>
 #include <memory>
 
 namespace radar::history {
@@ -13,9 +13,9 @@ enum Column { Time, Id, Latitude, Longitude, Altitude, Speed, Elevation, Heading
 enum class AltitudeUnit { Meters, Feet };
 enum class SpeedUnit { MetersPerSecond, KilometersPerHour, Knots, FeetPerSecond };
 
-constexpr qsizetype kMaxHistoryRows = 500000;
-constexpr qint64 kMaxHistoryBytes = 64 * 1024 * 1024;
-constexpr qsizetype kMaxImportIssues = 50;
+constexpr qsizetype kMaxHistoryRows = csv::kMaxRows;
+constexpr qint64 kMaxHistoryBytes = csv::kMaxBytes;
+constexpr qsizetype kMaxImportIssues = csv::kMaxIssues;
 
 struct Mapping {
     std::array<int, ColumnCount> columns{{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1}};
@@ -28,10 +28,7 @@ struct Mapping {
     SpeedUnit speed = SpeedUnit::MetersPerSecond;
 };
 
-struct ImportControl {
-    std::atomic_bool canceled{false};
-    std::atomic_int progress{0};
-};
+using ImportControl = csv::ImportControl;
 
 struct CsvPreview {
     QStringList header;

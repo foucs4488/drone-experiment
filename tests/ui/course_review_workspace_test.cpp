@@ -53,7 +53,7 @@ int main(int argc, char **argv) {
     auto *page = window.findChild<QWidget *>("courseReviewPage");
     auto *stack = window.findChild<QStackedWidget *>("workspacePages");
     const auto navigation = window.findChildren<QToolButton *>("workspaceNavigation");
-    CHECK(page && stack && navigation.size() == 6);
+    CHECK(page && stack && navigation.size() == 8);
     CHECK(navigation.at(5)->text() == QStringLiteral("仿真复核"));
     navigation.at(5)->click();
     CHECK(stack->currentWidget() == page);

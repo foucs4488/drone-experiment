@@ -38,6 +38,7 @@ QString value(const std::optional<double> &n) {
 class HistoryCanvas final : public QWidget {
 public:
     explicit HistoryCanvas(HistoryPlayback *owner) : QWidget(owner), owner_(owner) {
+        setProperty("workspaceCanvas", true);
         setObjectName(QStringLiteral("historyPpi"));
         setMinimumSize(330, 300);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
@@ -55,14 +56,14 @@ private:
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        p.fillRect(rect(), QColor("#101c28"));
-        p.setPen(QColor("#38516a"));
+        p.fillRect(rect(), palette().base());
+        p.setPen(palette().mid().color());
         const auto origin = center();
         const auto r = radius();
         for (int i = 1; i <= 4; ++i) p.drawEllipse(origin, r * i / 4, r * i / 4);
         p.drawLine(origin - QPointF(r, 0), origin + QPointF(r, 0));
         p.drawLine(origin - QPointF(0, r), origin + QPointF(0, r));
-        p.setPen(QColor("#b1c8d9"));
+        p.setPen(palette().text().color());
         const auto kind = owner_->data_.dataset.mapping.coordinates;
         p.drawText(QRectF(0, 5, width(), 17), Qt::AlignHCenter, kind == history::Coordinates::Local
                        ? QStringLiteral("+Y（局部坐标）") : QStringLiteral("北 / +Y"));
@@ -72,7 +73,7 @@ private:
                 .arg(owner_->estimate_->isChecked() ? QStringLiteral("估计") : QStringLiteral("原始观测")));
         if (owner_->selected_ >= 0) {
             const auto tail = owner_->data_.index.tail(owner_->data_.dataset.rows, owner_->selected_);
-            p.setPen(QPen(QColor("#f5cb70"), 1.5));
+            p.setPen(QPen(palette().accent().color(), 1.5));
             for (qsizetype i = 1; i < tail.size(); ++i) {
                 const auto &data = owner_->data_.dataset.rows;
                 if (data.at(tail[i]).timeMs < data.first().timeMs + owner_->firstMs_) break;
@@ -82,14 +83,14 @@ private:
         for (const auto index : owner_->frame_.indices) {
             const auto pt = screen(index);
             const bool selected = index == owner_->selected_;
-            const QColor color(selected ? "#f9d47a" : "#52d1bb");
+            const auto color = selected ? palette().accent().color() : palette().linkVisited().color();
             p.setPen(QPen(color, selected ? 2 : 1));
             p.setBrush(owner_->estimate_->isChecked() ? QBrush(Qt::NoBrush) : QBrush(color));
             const auto size = selected ? 6.0 : 3.5;
             p.drawEllipse(pt, size, size);
         }
         if (owner_->selected_ >= 0) {
-            p.setPen(QColor("#fff2cc"));
+            p.setPen(palette().text().color());
             p.drawText(screen(owner_->selected_) + QPointF(8, -7),
                        owner_->data_.dataset.rows.at(owner_->selected_).id.left(38));
         }

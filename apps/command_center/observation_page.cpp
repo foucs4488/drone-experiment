@@ -1,0 +1,501 @@
+#include "observation_page.h"
+#include "plan_panel.h"
+#include <QTabWidget>
+
+#include <QAbstractTableModel>
+#include <QComboBox>
+#include <QDateTime>
+#include <QDialog>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QHeaderView>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPlainTextEdit>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QSaveFile>
+#include <QSignalBlocker>
+#include <QSortFilterProxyModel>
+#include <QSpinBox>
+#include <QSplitter>
+#include <QTableView>
+#include <QTableWidget>
+#include <QTimeZone>
+#include <QVBoxLayout>
+#include <QtConcurrentRun>
+#include <QtMath>
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <utility>
+
+namespace radar::app {
+namespace {
+
+using namespace observation;
+constexpr int kPlotLimit = 10000;
+constexpr std::array<Field, 6> Columns{Distance, Azimuth, Speed, Elevation, Quality, LostCount};
+
+QString timeLabel(qint64 ms, Clock clock) {
+    if (clock == Clock::VirtualMilliseconds) return QStringLiteral("仿真 T + %1 ms").arg(ms);
+    return QDateTime::fromMSecsSinceEpoch(ms, QTimeZone::utc()).toString(Qt::ISODateWithMs);
+}
+
+std::pair<double, double> polar(const Observation &row) {
+    const double elevation = row.value(Elevation).value_or(0);
+    const double horizontal = *row.value(Distance) * std::cos(qDegreesToRadians(elevation));
+    return {horizontal, qDegreesToRadians(*row.value(Azimuth))};
+}
+
+QPlainTextEdit *readOnlyText(QWidget *parent) {
+    auto *text = new QPlainTextEdit(parent);
+    text->setReadOnly(true);
+    return text;
+}
+
+} // namespace
+
+class ObservationTable final : public QAbstractTableModel {
+public:
+    using QAbstractTableModel::QAbstractTableModel;
+
+    void reset(std::shared_ptr<const Dataset> dataset, int frame) {
+        beginResetModel();
+        dataset_ = std::move(dataset);
+        span_ = dataset_ && frame >= 0 && frame < dataset_->snapshots.size()
+            ? dataset_->snapshots.at(frame) : Snapshot{};
+        endResetModel();
+    }
+    int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : int(span_.end - span_.begin); }
+    int columnCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : 7; }
+    const Observation &at(int row) const { return dataset_->observations.at(span_.begin + row); }
+    QVariant headerData(int col, Qt::Orientation orientation, int role) const override {
+        if (orientation != Qt::Horizontal || role != Qt::DisplayRole) return {};
+        static const QStringList names{QStringLiteral("批号"), QStringLiteral("斜距 m"), QStringLiteral("方位 °"),
+            QStringLiteral("速度 m/s"), QStringLiteral("俯仰 °"), QStringLiteral("质量 %"), QStringLiteral("丢失次数")};
+        return names.value(col);
+    }
+    QVariant data(const QModelIndex &index, int role) const override {
+        if (!index.isValid()) return {};
+        if (role == Qt::TextAlignmentRole) return int(Qt::AlignRight | Qt::AlignVCenter);
+        if (role != Qt::DisplayRole && role != Qt::UserRole && role != Qt::ToolTipRole) return {};
+        const auto &row = at(index.row());
+        if (index.column() == 0) return int(row.trackId);
+        const auto value = row.value(Columns[index.column() - 1]);
+        if (!value) return role == Qt::DisplayRole ? QVariant(QStringLiteral("—")) : QVariant();
+        if (role == Qt::UserRole) return *value;
+        return QString::number(*value, 'g', role == Qt::DisplayRole ? 6 : 17);
+    }
+private:
+    std::shared_ptr<const Dataset> dataset_;
+    Snapshot span_{};
+};
+
+// Ingestion already orders each snapshot by batch number. Avoid repeating
+// a QVariant comparison sort on every frame for the default view.
+class ObservationProxy final : public QSortFilterProxyModel {
+public:
+    using QSortFilterProxyModel::QSortFilterProxyModel;
+    void sort(int col, Qt::SortOrder order) override {
+        QSortFilterProxyModel::sort(col == 0 && order == Qt::AscendingOrder ? -1 : col, order);
+    }
+};
+
+class ObservationPlot final : public QWidget {
+public:
+    explicit ObservationPlot(QWidget *parent) : QWidget(parent) {
+        setProperty("workspaceCanvas", true);
+        setMinimumSize(210, 210);
+    }
+
+    void reset(const ObservationTable &model) {
+        points_ = {};
+        group_.clear();
+        selected_.reset();
+        range_ = 1;
+        for (int i = 0; i < model.rowCount(); ++i)
+            range_ = std::max(range_, polar(model.at(i)).first);
+        const int stride = std::max(1, (model.rowCount() + kPlotLimit - 1) / kPlotLimit);
+        for (int i = 0; i < model.rowCount(); i += stride)
+            points_.append({model.at(i).trackId, project(model.at(i))});
+        update();
+    }
+    void highlight(const course::Plan &plan, int index, const Dataset *data) {
+        group_.clear();
+        if (!data || index < 0 || index >= plan.rows.size()) {
+            select(nullptr);
+            return;
+        }
+        const auto &selected = plan.rows.at(index);
+        for (const auto &r : plan.rows) {
+            if (r.group == selected.group && group_.size() < kPlotLimit)
+                group_.append(project(data->observations.at(r.index)));
+        }
+        select(&data->observations.at(selected.index));
+    }
+    void shareProjection(const ObservationPlot &other) {
+        points_ = other.points_; // QVector shares immutable projected coordinates until next reset.
+        range_ = other.range_;
+        group_.clear();
+        select(nullptr);
+    }
+    int pointsShown() const { return int(points_.size()); }
+    void select(const Observation *row) {
+        selected_ = row ? std::optional<QPointF>(project(*row)) : std::nullopt;
+        update();
+    }
+    std::function<void(quint16)> picked;
+
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.fillRect(rect(), palette().base());
+        const QPointF center = rect().center();
+        const auto r = radius();
+        painter.setPen(palette().mid().color());
+        for (int i = 1; i <= 4; ++i) painter.drawEllipse(center, r * i / 4, r * i / 4);
+        painter.drawLine(center + QPointF(-r, 0), center + QPointF(r, 0));
+        painter.drawLine(center + QPointF(0, -r), center + QPointF(0, r));
+        painter.setPen(palette().text().color());
+        painter.drawText(QPointF(center.x() - 5, center.y() - r - 5), QStringLiteral("北"));
+        painter.drawText(QPointF(9, height() - 7), QStringLiteral("%1 m").arg(range_, 0, 'g', 5));
+        painter.setPen(QPen(palette().link().color(), 3, Qt::SolidLine, Qt::RoundCap));
+        for (const auto &point : std::as_const(points_)) painter.drawPoint(center + r * point.second);
+        painter.setPen(QPen(palette().link().color(), 2));
+        for (const auto &point : group_) painter.drawEllipse(center + r * point, 4, 4);
+        if (selected_) {
+            painter.setPen(QPen(palette().text().color(), 2));
+            painter.drawEllipse(center + r * *selected_, 6, 6);
+        }
+    }
+    void mousePressEvent(QMouseEvent *event) override {
+        if (event->button() != Qt::LeftButton || !picked) return;
+        std::optional<quint16> id;
+        qreal best = 100;
+        for (const auto &point : std::as_const(points_)) {
+            const QPointF delta = rect().center() + radius() * point.second - event->position();
+            const qreal d = QPointF::dotProduct(delta, delta);
+            if (d < best) {
+                best = d;
+                id = point.first;
+            }
+        }
+        if (id) picked(*id);
+    }
+
+private:
+    qreal radius() const { return std::max(1.0, std::min(width(), height()) * 0.5 - 24); }
+    QPointF project(const Observation &row) const {
+        const auto [distance, azimuth] = polar(row);
+        const double normalized = distance / range_;
+        return QPointF(normalized * std::sin(azimuth), -normalized * std::cos(azimuth));
+    }
+    double range_ = 1;
+    QVector<std::pair<quint16, QPointF>> points_;
+    QVector<QPointF> group_;
+    std::optional<QPointF> selected_;
+};
+
+ObservationPage::ObservationPage(QWidget *parent) : QWidget(parent), builtIn_(builtInDataset()) {
+    auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(12, 12, 12, 12);
+    auto *row = new QHBoxLayout;
+    source_ = new QComboBox(this);
+    source_->setObjectName(QStringLiteral("observationSource"));
+    source_->addItems({QStringLiteral("内置仿真"), QStringLiteral("用户 CSV")});
+    auto *sourceLabel = new QLabel(QStringLiteral("数据源"), this);
+    sourceLabel->setBuddy(source_);
+    open_ = new QPushButton(QStringLiteral("打开严格 CSV…"), this);
+    auto *save = new QPushButton(QStringLiteral("保存模板…"), this);
+    row->addWidget(sourceLabel);
+    row->addWidget(source_);
+    row->addStretch();
+    row->addWidget(open_);
+    row->addWidget(save);
+    layout->addLayout(row);
+    metadata_ = new QLabel(this);
+    metadata_->setObjectName(QStringLiteral("observationDataset"));
+    metadata_->setTextFormat(Qt::PlainText);
+    metadata_->setWordWrap(true);
+    layout->addWidget(metadata_);
+    auto *filters = new QHBoxLayout;
+    frame_ = new QSpinBox(this);
+    frame_->setObjectName(QStringLiteral("observationFrame"));
+    auto *frameLabel = new QLabel(QStringLiteral("时刻序号"), this);
+    frameLabel->setBuddy(frame_);
+    time_ = new QLabel(this);
+    auto *filter = new QLineEdit(this);
+    filter->setObjectName("observationFilter");
+    filter->setPlaceholderText(QStringLiteral("筛选批号"));
+    filter->setAccessibleName(QStringLiteral("筛选批号"));
+    filters->addWidget(frameLabel);
+    filters->addWidget(frame_);
+    filters->addWidget(time_, 1);
+    filters->addWidget(filter);
+    auto *inspector = new QPushButton(QStringLiteral("字段详情"), this);
+    inspector->setObjectName(QStringLiteral("toggleObservationInspector"));
+    inspector->setCheckable(true);
+    inspector->setChecked(true);
+    filters->addWidget(inspector);
+    layout->addLayout(filters);
+
+    auto *split = new QSplitter(this);
+    model_ = new ObservationTable(this);
+    proxy_ = new ObservationProxy(this);
+    proxy_->setSourceModel(model_);
+    proxy_->setSortRole(Qt::UserRole);
+    proxy_->setFilterKeyColumn(0);
+    table_ = new QTableView(split);
+    table_->setObjectName(QStringLiteral("observationTable"));
+    table_->setModel(proxy_);
+    table_->setSelectionMode(QAbstractItemView::SingleSelection);
+    table_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table_->setSortingEnabled(true);
+    table_->sortByColumn(0, Qt::AscendingOrder);
+    table_->setAlternatingRowColors(true);
+    table_->setShowGrid(false);
+    constexpr std::array<int, 7> widths{48, 71, 65, 73, 63, 61, 71};
+    for (int col = 0; col < int(widths.size()); ++col) table_->setColumnWidth(col, widths.at(col));
+    table_->verticalHeader()->setVisible(false);
+    table_->verticalHeader()->setDefaultSectionSize(30);
+    plot_ = new ObservationPlot(split);
+    plot_->setObjectName(QStringLiteral("observationPpi"));
+    reading_ = readOnlyText(split);
+    reading_->setObjectName(QStringLiteral("observationReading"));
+    reading_->setAccessibleName(QStringLiteral("航迹原始字段详情"));
+    connect(inspector, &QPushButton::toggled, reading_, &QWidget::setVisible);
+    split->addWidget(table_);
+    split->addWidget(plot_);
+    split->addWidget(reading_);
+    split->setSizes({470, 310, 240});
+    auto *tabs = new QTabWidget(this);
+    tabs->setObjectName("evaluationTabs");
+    plan_ = new PlanPanel(tabs);
+    groupPlot_ = new ObservationPlot(plan_);
+    groupPlot_->setObjectName("planPpi");
+    groupPlot_->setToolTip("点选目标查看名次，大环表示当前目标，小环表示同组成员。");
+    plan_->attachPlot(groupPlot_);
+    groupPlot_->picked = [this](quint16 id) { plan_->pick(id); };
+    plan_->highlight = [this](const course::Plan &plan, int index) {
+        groupPlot_->highlight(plan, index, active_.get());
+    };
+    tabs->addTab(split, QStringLiteral("航迹与字段"));
+    tabs->addTab(plan_, QStringLiteral("模拟决策"));
+    layout->addWidget(tabs, 1);
+    connect(tabs, &QTabWidget::currentChanged, this, [filter, inspector](int index) {
+        filter->setVisible(index == 0);
+        inspector->setVisible(index == 0);
+    });
+
+    dialog_ = new QDialog(this);
+    dialog_->setAttribute(Qt::WA_WindowPropagation);
+    dialog_->setWindowTitle(QStringLiteral("严格 CSV 校验"));
+    dialog_->resize(790, 590);
+    auto *form = new QVBoxLayout(dialog_);
+    file_ = new QLabel(dialog_);
+    file_->setTextFormat(Qt::PlainText);
+    file_->setWordWrap(true);
+    form->addWidget(file_);
+    progress_ = new QProgressBar(dialog_);
+    form->addWidget(progress_);
+    preview_ = new QTableWidget(dialog_);
+    preview_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    form->addWidget(preview_, 1);
+    report_ = readOnlyText(dialog_);
+    report_->setObjectName(QStringLiteral("observationValidationReport"));
+    form->addWidget(report_, 1);
+    auto *buttons = new QHBoxLayout;
+    auto *dismiss = new QPushButton(QStringLiteral("取消／关闭"), dialog_);
+    apply_ = new QPushButton(QStringLiteral("确认替换"), dialog_);
+    apply_->setObjectName(QStringLiteral("applyObservationCsv"));
+    buttons->addStretch();
+    buttons->addWidget(dismiss);
+    buttons->addWidget(apply_);
+    form->addLayout(buttons);
+
+    connect(filter, &QLineEdit::textChanged, proxy_, &QSortFilterProxyModel::setFilterFixedString);
+    connect(table_->selectionModel(), &QItemSelectionModel::selectionChanged, this, &ObservationPage::showReading);
+    plot_->picked = [this](quint16 id) {
+        const auto results = proxy_->match(proxy_->index(0, 0), Qt::UserRole, int(id), 1, Qt::MatchExactly);
+        if (!results.isEmpty()) {
+            table_->selectRow(results.first().row());
+            table_->scrollTo(results.first());
+        }
+    };
+    connect(source_, &QComboBox::currentIndexChanged, this, [this](int index) {
+        activate(index == 0 ? builtIn_ : imported_);
+    });
+    connect(frame_, &QSpinBox::valueChanged, this, &ObservationPage::showSnapshot);
+    connect(open_, &QPushButton::clicked, this, [this] {
+        const auto path = QFileDialog::getOpenFileName(this, QStringLiteral("读取严格航迹 CSV"), {}, QStringLiteral("CSV (*.csv)"));
+        if (!path.isEmpty()) openCsv(path);
+    });
+    connect(save, &QPushButton::clicked, this, &ObservationPage::saveTemplate);
+    connect(dismiss, &QPushButton::clicked, dialog_, &QDialog::reject);
+    connect(dialog_, &QDialog::rejected, this, [this] {
+        if (job_) job_->canceled = true;
+        pending_ = {};
+    });
+    connect(apply_, &QPushButton::clicked, this, [this] {
+        if (!pending_.candidate) return;
+        imported_ = std::move(pending_.candidate);
+        const QSignalBlocker block(source_);
+        source_->setCurrentIndex(1);
+        activate(imported_);
+        pending_ = {};
+        dialog_->accept();
+    });
+    connect(&watcher_, &QFutureWatcher<Validation>::finished, this, &ObservationPage::finishValidation);
+    connect(&progressTimer_, &QTimer::timeout, this, [this] {
+        if (job_) progress_->setValue(job_->progress);
+    });
+    activate(builtIn_);
+}
+
+ObservationPage::~ObservationPage() {
+    if (job_) job_->canceled = true;
+}
+
+void ObservationPage::activate(std::shared_ptr<const Dataset> dataset) {
+    findChild<QLineEdit *>("observationFilter")->clear();
+    active_ = std::move(dataset);
+    const QSignalBlocker block(frame_);
+    frame_->setRange(active_ ? 1 : 0, active_ ? int(active_->snapshots.size()) : 0);
+    frame_->setValue(frame_->minimum());
+    frame_->setEnabled(active_ != nullptr);
+    showSnapshot();
+}
+
+void ObservationPage::showSnapshot() {
+    plan_->reset(active_, frame_->value() - 1);
+    table_->clearSelection();
+    // A source or timestamp change replaces the whole view, including selection and plot points.
+    model_->reset(active_, frame_->value() - 1);
+    plot_->reset(*model_);
+    groupPlot_->shareProjection(*plot_);
+    showReading();
+    time_->setText(active_ ? timeLabel(active_->snapshots.at(frame_->value() - 1).timestampMs, active_->clock) : QString());
+    if (!active_) {
+        metadata_->setText(QStringLiteral("用户 CSV 尚未载入。"));
+        return;
+    }
+    auto description = QStringLiteral("%1 · %2 条观测 · %3 个唯一批号 · 当前时刻 %4 条")
+        .arg(active_->name).arg(active_->observations.size()).arg(active_->uniqueTracks).arg(model_->rowCount());
+    if (plot_->pointsShown() < model_->rowCount())
+        description += QStringLiteral(" · 图中抽样 %1 点").arg(plot_->pointsShown());
+    metadata_->setText(description);
+}
+
+void ObservationPage::showReading() {
+    const auto rows = table_->selectionModel()->selectedRows();
+    const auto index = rows.isEmpty() ? QModelIndex() : proxy_->mapToSource(rows.first());
+    if (!index.isValid()) {
+        plot_->select(nullptr);
+        reading_->setPlainText(QStringLiteral("选择一条观测查看字段。图为水平投影，俯仰缺失时采用二维近似。"));
+        return;
+    }
+    const auto &row = model_->at(index.row());
+    plot_->select(&row);
+    QStringList lines{QStringLiteral("批号 %1").arg(row.trackId), timeLabel(row.timestampMs, active_->clock)};
+    if (row.sourceLine) lines.append(QStringLiteral("CSV 第 %1 行").arg(row.sourceLine));
+    if (!row.value(Elevation)) lines.append(QStringLiteral("俯仰缺失，图中采用二维近似。"));
+    const auto names = header();
+    for (int i = 0; i < FieldCount; ++i) {
+        const auto value = row.value(Field(i));
+        lines.append(names.at(i + 2) + QStringLiteral("  ") +
+            (value ? QString::number(*value, 'g', 17) : QStringLiteral("缺失")));
+    }
+    reading_->setPlainText(lines.join(u'\n'));
+}
+
+void ObservationPage::openCsv(const QString &path) {
+    if (job_ || path.isEmpty()) return;
+    pending_ = {};
+    open_->setEnabled(false);
+    apply_->setEnabled(false);
+    file_->setText(QFileInfo(path).fileName() + QStringLiteral(" · 校验 UTF-8"));
+    preview_->clear();
+    preview_->setRowCount(0);
+    preview_->setColumnCount(0);
+    report_->setPlainText(QStringLiteral("正在读取并完整校验文件…"));
+    progress_->setValue(0);
+    job_ = std::make_shared<csv::ImportControl>();
+    progressTimer_.start(80);
+    watcher_.setFuture(QtConcurrent::run([path, job = job_] {
+        try {
+            return validateCsv(path, job.get());
+        } catch (const std::bad_alloc &) {
+            Validation result;
+            result.fileName = QFileInfo(path).fileName();
+            result.error = QStringLiteral("内存不足，无法完成校验");
+            return result;
+        }
+    }));
+    dialog_->open();
+}
+
+void ObservationPage::finishValidation() {
+    progressTimer_.stop();
+    const bool canceled = job_->canceled;
+    progress_->setValue(job_->progress);
+    job_.reset();
+    open_->setEnabled(true);
+    if (canceled) return;
+    pending_ = watcher_.result();
+    file_->setText(QStringLiteral("%1 · %2 字节 · %3").arg(pending_.fileName).arg(pending_.fileBytes)
+        .arg(pending_.encoding.isEmpty() ? QStringLiteral("需要有效的 UTF-8") : pending_.encoding));
+    preview_->setColumnCount(int(pending_.header.size()));
+    preview_->setHorizontalHeaderLabels(pending_.header);
+    preview_->setRowCount(int(pending_.preview.size()));
+    for (int row = 0; row < pending_.preview.size(); ++row) {
+        const auto &cells = pending_.preview.at(row);
+        for (int col = 0; col < std::min(cells.size(), pending_.header.size()); ++col)
+            preview_->setItem(row, col, new QTableWidgetItem(cells.at(col)));
+    }
+    QStringList lines;
+    if (!pending_.error.isEmpty()) lines.append(pending_.error);
+    lines.append(QStringLiteral("已读 %1 条 · 通过 %2 条 · 拒收 %3 条 · 唯一批号 %4")
+        .arg(pending_.total).arg(pending_.passed).arg(pending_.rejected).arg(pending_.uniqueTracks));
+    if (pending_.firstMs && pending_.lastMs) {
+        lines.append(QStringLiteral("UTC 范围  %1 — %2")
+            .arg(timeLabel(*pending_.firstMs, Clock::UnixUtcMilliseconds),
+                 timeLabel(*pending_.lastMs, Clock::UnixUtcMilliseconds)));
+    }
+    if (pending_.reordered) lines.append(QStringLiteral("记录按时刻及批号稳定排序 · %1 μs").arg(pending_.sortUs));
+    for (const auto &required : requiredColumns()) {
+        const auto col = pending_.header.indexOf(required);
+        lines.append(col < 0 ? QStringLiteral("%1  缺失").arg(required)
+                             : QStringLiteral("%1  → 第 %2 列").arg(required).arg(col + 1));
+    }
+    for (const auto &issue : pending_.issues)
+        lines.append(QStringLiteral("第 %1 行  %2").arg(issue.line).arg(issue.reason));
+    if (pending_.rejected > pending_.issues.size())
+        lines.append(QStringLiteral("报告显示前 %1 条错误。").arg(pending_.issues.size()));
+    report_->setPlainText(lines.join(u'\n'));
+    apply_->setEnabled(pending_.candidate != nullptr);
+}
+
+void ObservationPage::saveTemplate() {
+    auto path = QFileDialog::getSaveFileName(this, QStringLiteral("保存严格 CSV 模板"),
+        QStringLiteral("track-observation-template.csv"), QStringLiteral("CSV (*.csv)"));
+    if (path.isEmpty()) return;
+    if (!path.endsWith(QStringLiteral(".csv"), Qt::CaseInsensitive)) path += QStringLiteral(".csv");
+    QFile input(QStringLiteral(":/history/track-observation-template.csv"));
+    QSaveFile output(path);
+    if (input.open(QIODevice::ReadOnly) && output.open(QIODevice::WriteOnly)) {
+        const auto bytes = input.readAll();
+        if (!bytes.isEmpty() && output.write(bytes) == bytes.size() && output.commit()) {
+            metadata_->setText(metadata_->text() + QStringLiteral(" · 已保存模板"));
+            return;
+        }
+    }
+    metadata_->setText(metadata_->text() + QStringLiteral(" · 模板保存失败，请检查目标目录"));
+}
+
+} // namespace radar::app

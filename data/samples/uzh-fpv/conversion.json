@@ -1,0 +1,488 @@
+{
+  "tracks": 8,
+  "duration_ms": 92766,
+  "gap_threshold_ms": 500,
+  "within_track_step_median_ms": 50,
+  "within_track_max_speed_mps": 34.28088411229733,
+  "within_track_distance_m": 264.3309719471707,
+  "linear_interpolation_holdout_count": 767,
+  "linear_interpolation_holdout_rmse_m": 0.10409229528225503,
+  "source": "https://rpg.ifi.uzh.ch/datasets/uzh-fpv-newer-versions/raw/indoor_forward_3.zip",
+  "license": "CC BY-NC-SA 3.0",
+  "archive_sha256": "a180ad4f956132010df1c4c0ac049069904f7a86092664422943b9041ba07f21",
+  "member": "indoor_forward_3/leica.txt",
+  "member_sha256": "e754a41ca0f89736d0e8c06bf9110c6360363f3293f8c1bb9b1677964051b5e3",
+  "csv_sha256": "2659d5c7885fd99da91fc3e01fe115aa7849113035ae7d04313a81be21762e22",
+  "rows": 1545,
+  "ignored_non_measurements": 5,
+  "rejected": [
+    {
+      "line": 777,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 778,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 779,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 780,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 781,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 832,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 833,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 872,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 883,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 884,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 901,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 902,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 903,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 904,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 905,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 906,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 907,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 908,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 909,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 930,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 948,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 949,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 950,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 983,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 984,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 985,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 986,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 987,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 988,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 989,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1016,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1017,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1018,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1019,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1021,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1024,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1058,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1069,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1070,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1071,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1072,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1073,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1084,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1086,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1087,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1088,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1089,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1090,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1091,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1093,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1095,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1096,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1097,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1107,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1108,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1109,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1110,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1111,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1136,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1215,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1229,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1230,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1231,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1232,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1233,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1234,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1235,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1236,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1237,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1238,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1274,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1275,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1276,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1277,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1278,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1279,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1280,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1364,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1374,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1375,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1376,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1377,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1378,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1379,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1380,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1381,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1399,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1400,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1401,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1402,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1403,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1404,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1405,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1406,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1407,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1408,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1409,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1410,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1495,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1496,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1497,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1509,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1510,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1511,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1512,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1514,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1515,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1516,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1517,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1518,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1623,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1624,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1625,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1626,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1627,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1628,
+      "reason": "Unmatched request or unsupported Leica result"
+    },
+    {
+      "line": 1629,
+      "reason": "Unmatched request or unsupported Leica result"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+synthetic-recording-risk/1
+synthetic-recording-groups/1
+mode=all
+repetitions=5
+scenario_time_ms=2000
+noise=uniform_halfwidth
+peak_memory=cumulative_process_max_rss
