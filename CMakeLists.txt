@@ -126,7 +126,8 @@ add_library(radar_course_review STATIC
     src/decision/recording_risk.cpp
     src/decision/recording_metrics.cpp
     src/decision/recording_groups.cpp)
-add_library(radar_observation STATIC src/services/observation_dataset.cpp src/decision/course_plan.cpp)
+add_library(radar_observation STATIC src/services/observation_dataset.cpp src/decision/course_plan.cpp
+    src/decision/course_groups.cpp)
 target_link_libraries(radar_observation PUBLIC radar_models Qt6::Core PRIVATE radar_simulation_core)
 if(MSVC)
     target_compile_options(radar_observation PRIVATE /utf-8)
@@ -181,6 +182,13 @@ add_library(command_center_window STATIC
     apps/command_center/workspace_page_controls.cpp
     apps/command_center/simulation_panel.h)
 set_target_properties(command_center_window PROPERTIES AUTOMOC ON)
+qt_add_resources(command_center_window "workbench_brand"
+    PREFIX "/workbench" BASE "packaging/linux" FILES packaging/linux/ouc-radar-workbench.png)
+qt_add_resources(command_center_window "workbench_controls"
+    PREFIX "/workbench" BASE "packaging" FILES packaging/up.png packaging/down.png)
+if(WIN32)
+    target_link_libraries(command_center_window PRIVATE dwmapi)
+endif()
 target_include_directories(command_center_window PUBLIC apps/command_center)
 target_link_libraries(command_center_window PUBLIC radar_models radar_ui_adapter
     radar_config_ui radar_config_udp_adapter radar_history_ui
@@ -239,6 +247,10 @@ if(BUILD_TESTING)
     add_executable(course_plan_test tests/unit/decision/course_plan_test.cpp)
     target_link_libraries(course_plan_test PRIVATE radar_observation)
     add_test(NAME course_plan COMMAND course_plan_test)
+    add_executable(course_comparison tools/course_comparison/main.cpp)
+    target_link_libraries(course_comparison PRIVATE radar_observation)
+    add_test(NAME course_comparison COMMAND course_comparison "${CMAKE_CURRENT_BINARY_DIR}/course-results")
+    set_tests_properties(course_comparison PROPERTIES TIMEOUT 45)
     add_executable(observation_csv_test tests/unit/services/observation_csv_test.cpp)
     target_link_libraries(observation_csv_test PRIVATE radar_observation)
     add_test(NAME observation_csv COMMAND observation_csv_test)

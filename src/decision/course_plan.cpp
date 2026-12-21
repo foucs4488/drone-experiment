@@ -3,6 +3,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <QDateTime>
 #include <algorithm>
 #include <bitset>
 #include <cmath>
@@ -11,27 +12,40 @@
 namespace radar::course {
 using namespace observation;
 
-static bool acceptable(const Settings &s) {
+bool acceptable(const Settings &s) {
     for (double v : {s.range, s.speed, s.closing})
         if (!std::isfinite(v) || v <= 0) return false;
     for (double w : {s.nearWeight, s.speedWeight, s.trendWeight})
         if (!std::isfinite(w) || w < 0 || w > 1) return false;
     return std::abs(s.nearWeight + s.speedWeight + s.trendWeight - 1) < 1e-9 &&
-           s.capacity > 0 && s.capacity <= 65536;
+           s.capacity > 0 && s.capacity <= 65536 && s.groupCount >= 0 && s.groupCount <= 65536 &&
+           s.windowMs > 0 && s.windowMs <= 600000 && s.cut1 > 0 && s.cut1 < s.cut2 &&
+           s.cut2 < s.cut3 && s.cut3 <= 100 && s.spatialWeight >= 0 && s.spatialWeight <= 1 &&
+           (!s.normalizeSingle || s.nearWeight + s.speedWeight > 0) &&
+           (s.grouping == GroupMethod::RoundRobin || s.grouping == GroupMethod::Medoids) &&
+           (s.scoring == ScoreMethod::Weighted || s.scoring == ScoreMethod::Rules || s.scoring == ScoreMethod::Topsis);
 }
 
 bool valid(const Plan &p, const EvaluationDataset &data, int frame) {
     if (!p.error.isEmpty() || !acceptable(p.settings) || frame < 0 || frame >= data.snapshots.size() ||
-        p.groups < 1 || p.groups > 65537 || p.rows.isEmpty()) return false;
+        p.groups < 2 || p.groups > 65537 || p.rows.isEmpty() || p.datasetId != data.id || p.frame != frame) return false;
+    const int n = int(p.rows.size());
+    const int groups = p.settings.groupCount ? p.settings.groupCount : (n + p.settings.capacity - 1) / p.settings.capacity;
+    if (p.groups != groups + 1 || groups > n || qint64(groups) * p.settings.capacity < n) return false;
     const auto span = data.snapshots.at(frame);
     if (span.begin < 0 || span.end > data.observations.size() || p.rows.size() != span.end - span.begin)
         return false;
     std::bitset<65536> seen;
     QVector<int> counts(p.groups + 1);
+    const Ranked *prior = nullptr;
     for (const auto &r : p.rows) {
         if (r.index < span.begin || r.index >= span.end || data.observations.at(r.index).trackId != r.id ||
+            data.observations.at(r.index).timestampMs != span.timestampMs ||
+            !std::isfinite(r.score()) || r.score() < 0 || r.score() > 100 ||
+            (prior && (prior->score() < r.score() || (prior->score() == r.score() && prior->id >= r.id))) ||
             seen.test(r.id) || r.group < 1 || r.group > p.groups || ++counts[r.group] > p.settings.capacity)
             return false;
+        prior = &r;
         seen.set(r.id);
     }
     return true;
@@ -46,11 +60,33 @@ Plan evaluate(const EvaluationDataset &data, int frame, Settings s, const std::a
     if (span.begin < 0 || span.end > data.observations.size() || span.end <= span.begin ||
         span.end - span.begin > 65536) return p;
 
-    // Only the latest strictly earlier sample of this ID supplies a trend.
-    QVector<qsizetype> previous(65536, -1);
-    for (qsizetype i = 0; i < span.begin; ++i) {
+    p.datasetId = data.id;
+    p.frame = frame;
+    p.generatedUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+    // Work backwards in the same clock domain. Center regression times on the current frame.
+    struct History { int n = 0; double t = 0, tt = 0, d = 0, td = 0; };
+    QVector<History> histories(65536);
+    qint64 last = span.timestampMs;
+    std::bitset<65536> seen;
+    for (qsizetype i = span.begin; i > 0;) {
         if (canceled) return {};
-        previous[data.observations.at(i).trackId] = i;
+        const auto &prior = data.observations.at(--i);
+        const double age = double(span.timestampMs) - double(prior.timestampMs);
+        if (age > s.windowMs) break;
+        if (age <= 0 || prior.timestampMs > last) return p;
+        if (last != prior.timestampMs) { seen.reset(); last = prior.timestampMs; }
+        if (seen.test(prior.trackId)) return p;
+        seen.set(prior.trackId);
+        auto &h = histories[prior.trackId];
+        if (!s.regression && h.n) continue;
+        const auto old = prior.value(Distance);
+        if (!old || !std::isfinite(*old) || *old < 0) return p;
+        const double t = age / 1000.;
+        ++h.n;
+        h.t += t;
+        h.tt += t * t;
+        h.d += *old;
+        h.td += t * *old;
     }
     p.rows.reserve(span.end - span.begin);
     for (qsizetype i = span.begin; i < span.end; ++i) {
@@ -60,27 +96,40 @@ Plan evaluate(const EvaluationDataset &data, int frame, Settings s, const std::a
         if (row.timestampMs != span.timestampMs || !distance || !speed || !std::isfinite(*distance) ||
             !std::isfinite(*speed) || *distance < 0 || *speed < 0) return p;
         std::optional<double> rate;
-        if (previous.at(row.trackId) >= 0) {
-            const auto &prior = data.observations.at(previous.at(row.trackId));
-            const auto old = prior.value(Distance);
-            const double seconds = (double(row.timestampMs) - double(prior.timestampMs)) / 1000.;
-            if (!old || !std::isfinite(*old) || *old < 0 || seconds <= 0) return p;
-            rate = (*old - *distance) / seconds;
+        const auto &h = histories.at(row.trackId);
+        if (h.n) {
+            const double count = h.n + 1;
+            rate = h.n == 1 ? (h.d - *distance) / h.t :
+                (count * h.td - h.t * (h.d + *distance)) / (count * h.tt - h.t * h.t);
             if (!std::isfinite(*rate)) return p;
         }
-        p.rows.append(Ranked{row.trackId, i,
-            100 * s.nearWeight * std::max(0., 1 - *distance / s.range),
-            100 * s.speedWeight * std::min(1., *speed / s.speed),
-            100 * s.trendWeight * std::clamp(rate.value_or(0) / s.closing, 0., 1.), rate, 0});
+        const double x = std::max(0., 1 - *distance / s.range);
+        const double y = std::min(1., *speed / s.speed);
+        const double z = std::clamp(rate.value_or(0) / s.closing, 0., 1.);
+        const bool single = !rate && s.normalizeSingle;
+        const double denom = single ? s.nearWeight + s.speedWeight : 1.;
+        const double a = s.nearWeight / denom, b = s.speedWeight / denom, c = single ? 0. : s.trendWeight;
+        Ranked r{row.trackId, i, 100 * a * x, 100 * b * y, 100 * c * z, rate, 0};
+        r.samples = h.n + 1;
+        r.weighted = std::clamp(r.nearPoints + r.speedPoints + r.trendPoints, 0., 100.);
+        r.rules = 100. * ((x >= .5) + (y >= .5) + (z >= .5)) / (single ? 2 : 3);
+        // TOPSIS with fixed ideal / anti-ideal endpoints on the normalized scales.
+        const double positive = std::hypot(a * (1 - x), b * (1 - y), c * (1 - z));
+        const double negative = std::hypot(a * x, b * y, c * z);
+        r.topsis = 100. * (negative / (negative + positive));
+        r.result = s.scoring == ScoreMethod::Rules ? r.rules :
+                   s.scoring == ScoreMethod::Topsis ? r.topsis : r.weighted;
+        r.level = 1 + (r.result >= s.cut1) + (r.result >= s.cut2) + (r.result >= s.cut3);
+        p.rows.append(r);
     }
     std::sort(p.rows.begin(), p.rows.end(), [](const Ranked &a, const Ranked &b) {
         return a.score() == b.score() ? a.id < b.id : a.score() > b.score();
     });
-    const int count = (int(p.rows.size()) + s.capacity - 1) / s.capacity;
-    for (int i = 0; i < p.rows.size(); ++i) p.rows[i].group = 1 + i % count;
-    p.groups = count + 1; // One free destination for manual moves even when all groups are full.
-    p.error.clear();
-    if (!valid(p, data, frame)) p.error = QStringLiteral("批号重复或分组约束不满足。");
+    if (canceled) return {};
+    p.error = cluster(p, data, canceled);
+    if (canceled) return {};
+    if (p.error.isEmpty() && !valid(p, data, frame)) p.error = QStringLiteral("批号重复或分组约束不满足。");
+    if (!p.error.isEmpty()) p.rows.clear();
     return p;
 }
 
@@ -100,7 +149,9 @@ QString save(const QString &path, const EvaluationDataset &data, int frame, cons
     const auto &s = p.settings;
     const bool csv = path.endsWith(".csv", Qt::CaseInsensitive);
     QByteArray csvBytes;
-    if (csv) csvBytes = "clock,timestamp_ms,rank,track_id,group,score,band,distance_points,speed_points,trend_points,closing_mps,quality,source_line\n";
+    if (csv) csvBytes = "clock,timestamp_ms,rank,track_id,group,score,band,distance_points,speed_points,trend_points,closing_mps,quality,source_line,weighted,rules,topsis,samples,scoring,grouping\n";
+    const QByteArray scoring = s.scoring == ScoreMethod::Weighted ? "weighted" : s.scoring == ScoreMethod::Rules ? "rules" : "topsis";
+    const QByteArray grouping = s.grouping == GroupMethod::Medoids ? "medoids" : "round_robin";
     QJsonArray results;
     for (int index = 0; index < p.rows.size(); ++index) {
         const auto &r = p.rows.at(index);
@@ -117,7 +168,9 @@ QString save(const QString &path, const EvaluationDataset &data, int frame, cons
             if (r.closing) csvBytes += QByteArray::number(*r.closing, 'g', 17);
             csvBytes += ',';
             if (auto q = o.value(Quality)) csvBytes += QByteArray::number(*q);
-            csvBytes += ',' + QByteArray::number(qint64(o.sourceLine)) + '\n';
+            csvBytes += ',' + QByteArray::number(qint64(o.sourceLine)) + ',' + QByteArray::number(r.weighted, 'g', 17)
+                + ',' + QByteArray::number(r.rules, 'g', 17) + ',' + QByteArray::number(r.topsis, 'g', 17)
+                + ',' + QByteArray::number(r.samples) + ',' + scoring + ',' + grouping + '\n';
             continue;
         }
         QJsonObject target{{"rank", int(results.size()) + 1}, {"track_id", r.id}, {"group", r.group},
@@ -126,9 +179,20 @@ QString save(const QString &path, const EvaluationDataset &data, int frame, cons
             {"distance_m", *o.value(Distance)}, {"speed_mps", *o.value(Speed)},
             {"closing_mps", r.closing ? QJsonValue(*r.closing) : QJsonValue(QJsonValue::Null)}};
         if (auto q = o.value(Quality)) target["quality"] = *q;
+        if (auto lost = o.value(LostCount)) target["lost_count"] = *lost;
+        if (auto point = o.value(PointType)) target["point_type"] = *point;
+        target["weighted"] = r.weighted;
+        target["rules"] = r.rules;
+        target["topsis"] = r.topsis;
+        target["samples"] = r.samples;
         results.append(target);
     }
-    QJsonObject document{{"schema", "course-simulation-v1"}, {"confirmed", true},
+    QJsonObject document{{"schema", "course-simulation-v2"}, {"confirmed", true},
+        {"generated_utc", p.generatedUtc}, {"frame", frame + 1}, {"window_ms", s.windowMs},
+        {"regression", s.regression}, {"normalize_single", s.normalizeSingle},
+        {"cuts", QJsonArray{s.cut1, s.cut2, s.cut3}}, {"group_count", s.groupCount},
+        {"spatial_weight", s.spatialWeight}, {"iterations", p.iterations},
+        {"scoring", QString::fromLatin1(scoring)}, {"grouping", QString::fromLatin1(grouping)},
         {"dataset", data.id}, {"name", data.name},
         {"source", data.source == Source::BuiltInSimulation ? "BuiltInSimulation" : "UserCsvImport"},
         {"clock", data.clock == Clock::VirtualMilliseconds ? "virtual_ms" : "unix_utc_ms"},

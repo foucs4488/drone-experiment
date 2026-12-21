@@ -21,12 +21,9 @@
 namespace radar::ui {
 namespace {
 
-const QColor kBackground(12, 21, 39);
-const QColor kDisc(15, 26, 47);
-const QColor kRim(53, 93, 117);
-const QColor kRing(42, 58, 82);
-const QColor kTick(77, 112, 140);
-const QColor kText(148, 171, 197);
+const QColor kRim(93, 107, 124);
+const QColor kTick(111, 122, 138);
+const QColor kText(173, 182, 196);
 const QColor kAccent(232, 186, 96);
 const QColor kProbe(232, 120, 88);
 
@@ -248,8 +245,7 @@ void RadarView::paintEvent(QPaintEvent *event) {
     Q_UNUSED(event);
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, true);
-    const bool light = palette().base().color().lightness() > 160;
-    painter.fillRect(rect(), light ? palette().window().color() : kBackground);
+    painter.fillRect(rect(), palette().window());
 
     if (circleRadius() <= 8.0) {
         return;
@@ -269,11 +265,11 @@ void RadarView::paintBase(QPainter &painter) {
 
     const bool light = palette().base().color().lightness() > 160;
     painter.setPen(QPen(light ? palette().link().color() : kRim, 2.0));
-    painter.setBrush(light ? palette().base().color() : kDisc);
+    painter.setBrush(palette().base());
     painter.drawEllipse(center, radius, radius);
 
     // 十字基线：0/90/180/270，弱化显示，帮助判读方位
-    painter.setPen(QPen(light ? palette().mid().color() : kRing, 1.0, Qt::DashLine));
+    painter.setPen(QPen(palette().mid().color(), 1.0, Qt::DashLine));
     painter.drawLine(QPointF(center.x(), center.y() - radius),
                      QPointF(center.x(), center.y() + radius));
     painter.drawLine(QPointF(center.x() - radius, center.y()),
@@ -298,7 +294,7 @@ void RadarView::paintGrid(QPainter &painter) {
     const QFontMetricsF metrics(labelFont);
 
     const bool light = palette().base().color().lightness() > 160;
-    const auto ringColor = light ? palette().mid().color() : kRing;
+    const auto ringColor = palette().mid().color();
     painter.setPen(QPen(ringColor, 1.0));
     painter.setFont(labelFont);
     const double labelRad = qDegreesToRadians(45.0);
@@ -316,7 +312,7 @@ void RadarView::paintGrid(QPainter &painter) {
         const QRectF box(anchor.x() + 6.0, anchor.y() - metrics.height() / 2.0,
                          metrics.horizontalAdvance(text) + 8.0, metrics.height());
         painter.fillRect(box.adjusted(-3.0, -1.0, 3.0, 1.0),
-                         light ? palette().base().color() : QColor(11, 16, 18, 220));
+                         palette().base().color());
         painter.setPen(light ? palette().text().color() : kText);
         painter.drawText(box, Qt::AlignLeft | Qt::AlignVCenter, text);
     }
@@ -341,7 +337,7 @@ void RadarView::paintTicks(QPainter &painter) {
         const QPointF start = PpiGeometry::toScreen(
             maxRangeM_ * (inner / radius), static_cast<float>(deg), center, radius, maxRangeM_);
 
-        painter.setPen(QPen(light ? palette().mid().color() : (major ? kTick : kRing), major ? 1.6 : 1.0));
+        painter.setPen(QPen(!light && major ? kTick : palette().mid().color(), major ? 1.6 : 1.0));
         painter.drawLine(start, outer);
 
         if (!major) {

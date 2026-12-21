@@ -51,18 +51,24 @@ void HistoryHeatmapView::reset(double rangeM, int side, qint64 start, const QStr
 
 void HistoryHeatmapView::showUntil(const QVector<history::Record> &rows, qint64 end,
                                    const history::ReplayIndex *estimates, bool cumulative) {
-    if (rows.isEmpty()) return;
+    if (rows.isEmpty()) {
+        if (grid_.total() || !caption_.isEmpty())
+            reset(grid_.cellM() * grid_.side() / 2., grid_.side(), startMs_, id_, category_, sourceName_);
+        return;
+    }
     cumulative_ = cumulative;
     const auto offset = [&](qint64 ms) { return QString::number((ms - rows.first().timeMs) / 1000.0, 'f', 3); };
     const auto caption = QStringLiteral("%1  ·  %2 – %3 s  ·  %4 m/格")
         .arg(estimates ? QStringLiteral("估计") : QStringLiteral("观测"), offset(startMs_), offset(end),
              QString::number(grid_.cellM(), 'g', 3));
     const int oldHeight = captionHeight_;
-    if (caption != caption_) {
+    const bool captionChanged = caption != caption_;
+    if (captionChanged) {
         caption_ = caption;
         layoutCaption();
     }
     const bool changed = grid_.advance(rows, end, estimates);
+    if (!changed && !captionChanged) return;
     if (changed) {
         const auto n = grid_.side();
         image_ = QImage(n, n, QImage::Format_ARGB32);
@@ -217,6 +223,8 @@ bool HistoryHeatmapView::savePng(const QString &fileName) {
     output.setText("Category", category_);
     output.setText("Scope", cumulative_ ? "cumulative" : "interval");
     output.setText("Grid", QString::number(grid_.side()));
+    output.setText("SampleCount", QString::number(grid_.total()));
+    output.setText("PeakCount", QString::number(grid_.peak()));
     output.setText("Caption", caption_);
     QSaveFile file(fileName);
     return file.open(QIODevice::WriteOnly) && output.save(&file, "PNG") && file.commit();

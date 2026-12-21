@@ -114,14 +114,19 @@ QStringList requiredColumns() {
     return columns;
 }
 
-std::shared_ptr<const Dataset> builtInDataset() {
+std::shared_ptr<const Dataset> builtInDataset(int kind, int seed, int count, const std::atomic_bool *canceled) {
+    if (kind < 0 || kind > 2 || seed < 0 || count < 1 || count > 1000) return {};
+    constexpr drone::ScenarioKind kinds[] = {drone::ScenarioKind::Crossing, drone::ScenarioKind::StraightLine,
+                                             drone::ScenarioKind::InOutRange};
+    const QStringList names{"交叉航线", "直线航线", "进出范围"};
     auto dataset = std::make_shared<Dataset>();
-    dataset->id = QStringLiteral("crossing-42-v1");
-    dataset->name = QStringLiteral("交叉航线 · 种子 42");
+    dataset->id = kind == 0 && seed == 42 && count == 8 ? QStringLiteral("crossing-42-v1")
+        : QStringLiteral("scenario-%1-%2-%3-v1").arg(kind).arg(seed).arg(count);
+    dataset->name = QStringLiteral("%1 · 种子 %2 · 生成 %3 个").arg(names.at(kind)).arg(seed).arg(count);
     drone::ScenarioConfig config;
-    config.kind = drone::ScenarioKind::Crossing;
-    config.seed = 42;
-    config.targetCount = 8;
+    config.kind = kinds[kind];
+    config.seed = seed;
+    config.targetCount = count;
     config.durationSeconds = 30;
     config.detectionRangeM = 5000;
     config.samplePeriodSeconds = 0.5;
@@ -132,6 +137,7 @@ std::shared_ptr<const Dataset> builtInDataset() {
     drone::TargetLifecycle lifecycle(lifecycleConfig);
     std::bitset<65536> tracks;
     for (int tick = 0; tick <= 60; ++tick) {
+        if (canceled && *canceled) return {};
         const qint64 timeMs = tick * 500;
         for (const auto &track : lifecycle.update(scenario.targets, scenario.radar, timeMs / 1000.0).tracks) {
             Observation row;
@@ -162,6 +168,7 @@ std::shared_ptr<const Dataset> builtInDataset() {
     std::sort(dataset->observations.begin(), dataset->observations.end(), less);
     dataset->uniqueTracks = qsizetype(tracks.count());
     indexDataset(*dataset);
+    if (dataset->snapshots.isEmpty()) return {};
     return dataset;
 }
 

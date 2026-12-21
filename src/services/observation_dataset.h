@@ -79,7 +79,8 @@ struct Validation {
 
 QStringList header();
 QStringList requiredColumns();
-std::shared_ptr<const Dataset> builtInDataset();
+std::shared_ptr<const Dataset> builtInDataset(int kind = 0, int seed = 42, int count = 8,
+                                             const std::atomic_bool *canceled = nullptr);
 Validation validateCsv(const QString &path, csv::ImportControl *control = nullptr);
 
 } // namespace radar::observation

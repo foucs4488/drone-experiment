@@ -26,6 +26,7 @@
 #include <QHeaderView>
 #include <QHBoxLayout>
 #include <QKeySequence>
+#include <QIcon>
 #include <QLabel>
 #include <QMenu>
 #include <QLineEdit>
@@ -48,6 +49,10 @@
 
 #include <array>
 #include <utility>
+
+static void loadWorkbenchBrand() {
+    Q_INIT_RESOURCE(workbench_brand);
+}
 
 namespace radar::app {
 namespace {
@@ -99,6 +104,11 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
                                          int startupMs, int heartbeatMs)
     : settings_(settings), heartbeatTimeoutMs_(heartbeatMs) {
     setWindowTitle(QStringLiteral("雷达监测工作台 · CommandCenter"));
+    static const QIcon brand = [] {
+        loadWorkbenchBrand();
+        return QIcon(":/workbench/ouc-radar-workbench.png");
+    }();
+    setWindowIcon(brand);
     resize(1280, 800);
     setMinimumSize(980, 600);
     auto *root = new QWidget(this);
@@ -110,15 +120,23 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     auto *top = new QFrame(root);
     top->setObjectName(QStringLiteral("topBar"));
     auto *topLayout = new QHBoxLayout(top);
-    top->setFixedHeight(52);
-    topLayout->setContentsMargins(16, 8, 16, 8);
+    top->setFixedHeight(46);
+    topLayout->setContentsMargins(12, 6, 12, 6);
+    topLayout->setSpacing(10);
+    auto *mark = label(top, {}, "productMark");
+    mark->setPixmap(brand.pixmap(QSize(26, 26), devicePixelRatioF()));
+    topLayout->addWidget(mark);
     topLayout->addWidget(label(top, QStringLiteral("雷达监测工作台"), QStringLiteral("productName")));
     topLayout->addStretch();
     auto *theme = new QComboBox(top);
     theme->setObjectName(QStringLiteral("workspaceTheme"));
     theme->setAccessibleName(QStringLiteral("界面主题"));
-    theme->addItems({QStringLiteral("深色"), QStringLiteral("浅色")});
-    theme->setCurrentIndex(settings && settings->value(QStringLiteral("window/lightTheme"), false).toBool() ? 1 : 0);
+    theme->addItems({"石墨灰", "浅色", "深蓝"});
+    if (settings) {
+        const int prior = settings->value("window/lightTheme", false).toBool() ? 1 : 0;
+        const int saved = settings->value("window/themeId", prior).toInt();
+        theme->setCurrentIndex(saved >= 0 && saved < theme->count() ? saved : 0);
+    }
     topLayout->addWidget(theme);
     auto *layoutMenu = new QToolButton(top);
     layoutMenu->setObjectName(QStringLiteral("workspaceLayoutMenu"));
@@ -150,8 +168,11 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     compactMode->setCheckable(true);
     compactMode->setChecked(!settings || settings->value(QStringLiteral("workspace/compactNavigation"), true).toBool());
     connect(theme, &QComboBox::currentIndexChanged, root, [root, settings](int index) {
-        ThemeManager::apply(*root, index == 1);
-        if (settings) settings->setValue(QStringLiteral("window/lightTheme"), index == 1);
+        ThemeManager::apply(*root, index);
+        if (settings) {
+            settings->setValue("window/lightTheme", index == 1);
+            settings->setValue("window/themeId", index);
+        }
     });
     layout->addWidget(top);
 
@@ -168,8 +189,8 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
                                 QStringLiteral("航迹复核"), QStringLiteral("运行监控"),
                                 QStringLiteral("历史数据"), QStringLiteral("仿真复核"),
                                 QStringLiteral("观测评估"), QStringLiteral("航迹校验与决策")};
-    topLayout->insertWidget(2, createPageJump(top, *pages, pageNames));
-    topLayout->insertStretch(3);
+    topLayout->insertWidget(3, createPageJump(top, *pages, pageNames));
+    topLayout->insertStretch(4);
     constexpr std::array<WorkspaceIcon, 8> icons{WorkspaceIcon::Radar, WorkspaceIcon::Controls,
         WorkspaceIcon::Review, WorkspaceIcon::Monitor, WorkspaceIcon::History,
         WorkspaceIcon::Scenario, WorkspaceIcon::Analysis, WorkspaceIcon::Document};
@@ -236,7 +257,7 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     auto *splitter = new QSplitter(Qt::Horizontal, pages);
     ppiLayout_ = splitter;
     splitter->setChildrenCollapsible(false);
-    splitter->setHandleWidth(9);
+    splitter->setHandleWidth(5);
     auto *radar = section(splitter, QStringLiteral("雷达 PPI"));
     auto *radarLayout = static_cast<QVBoxLayout *>(radar->layout());
     auto *radarToolbar = new QHBoxLayout;
@@ -257,7 +278,7 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     auto *sidebar = new QSplitter(Qt::Vertical, splitter);
     sidebarLayout_ = sidebar;
     sidebar->setChildrenCollapsible(false);
-    sidebar->setHandleWidth(9);
+    sidebar->setHandleWidth(5);
     auto *inspector = new QPushButton(QStringLiteral("航迹检查器"), radar);
     inspector->setObjectName(QStringLiteral("toggleLiveInspector"));
     inspector->setCheckable(true);
@@ -482,7 +503,7 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     });
     connectPageTabs(*tabs, *pages, pageNames, settings);
     setCentralWidget(root);
-    ThemeManager::apply(*root, theme->currentIndex() == 1);
+    ThemeManager::apply(*root, theme->currentIndex());
 
     connect(view_, &ui::RadarView::trackClicked, this, [this](quint16 id) { showSelection(id); });
     connect(list_, &ui::TargetList::targetSelected, this, [this](quint16 id) { showSelection(id); });

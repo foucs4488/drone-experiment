@@ -55,6 +55,64 @@ int main() {
     s = {};
     s.closing = 10;
     CHECK(evaluate(d,2,s,token).rows.first().score() == 67.5);
+    s = {};
+    s.regression = true;
+    auto regression = evaluate(d, 2, s, token);
+    CHECK(valid(regression,d,2));
+    const auto &trend = regression.rows.at(2);
+    CHECK(trend.id == 1 && trend.samples == 3 && trend.closing && std::abs(*trend.closing - 1.) < 1e-10);
+    s.windowMs = 499;
+    CHECK(!evaluate(d, 2, s, token).rows.at(2).closing);
+    s.normalizeSingle = true;
+    const auto first = evaluate(d, 2, s, token);
+    CHECK(std::abs(first.rows.first().score() - 100) < 1e-10);
+    CHECK(first.rows.first().band() == 4);
+    CHECK(!valid(first,d,0));
+    auto other = d;
+    other.id = "replacement";
+    CHECK(!valid(first,other,2));
+    s.cut1 = 55;
+    CHECK(!acceptable(s));
+    s = {};
+    s.groupCount = 1;
+    CHECK(!evaluate(d,2,s,token).error.isEmpty());
+    s.groupCount = 5;
+    CHECK(!evaluate(d,2,s,token).error.isEmpty());
+    s.groupCount = 2;
+    s.grouping = GroupMethod::Medoids;
+    CHECK(!evaluate(d,2,s,token).error.isEmpty());
+    for (auto &row : other.observations) row.set(Azimuth, row.trackId % 2 ? 270 : 90);
+    s.capacity = 2;
+    for (const auto method : {ScoreMethod::Weighted, ScoreMethod::Rules, ScoreMethod::Topsis}) {
+        s.scoring = method;
+        const auto a = evaluate(other, 2, s, token), b = evaluate(other, 2, s, token);
+        CHECK(valid(a,other,2) && valid(b,other,2) && a.iterations > 0 && a.iterations <= 20);
+        for (int i = 0; i < 4; ++i) {
+            CHECK(a.rows[i].id == b.rows[i].id && a.rows[i].group == b.rows[i].group);
+            CHECK(a.rows[i].score() >= 0 && a.rows[i].score() <= 100);
+        }
+    }
+    s = {};
+    auto near = d;
+    near.observations[2].set(Distance, 740);
+    CHECK(evaluate(near,2,s,token).rows.at(0).score() > 50);
+    near.observations[2].set(Speed, 30);
+    CHECK(evaluate(near,2,s,token).rows.at(0).score() > 75);
+    near.observations[2].set(Quality, 100);
+    const auto high = evaluate(near, 2, s, token);
+    near.observations[2].set(Quality, 0);
+    CHECK(high.rows.first().score() == evaluate(near, 2, s, token).rows.first().score());
+    auto invalid = high;
+    invalid.rows.first().result = std::numeric_limits<double>::quiet_NaN();
+    CHECK(!valid(invalid,near,2));
+    CHECK(!builtInDataset(0, 0, 0) && !builtInDataset(-1, 42, 8));
+    for (int kind = 0; kind < 3; ++kind) {
+        const auto sim = builtInDataset(kind, 76, 32);
+        CHECK(sim && sim->uniqueTracks == 32);
+        s.grouping = GroupMethod::Medoids;
+        CHECK(valid(evaluate(*sim, 0, s, token), *sim, 0));
+    }
+    s = {};
     d.observations.last().trackId = 1;
     CHECK(!evaluate(d,2,s,token).error.isEmpty());
     d.observations.last().set(Speed, std::numeric_limits<double>::infinity());
