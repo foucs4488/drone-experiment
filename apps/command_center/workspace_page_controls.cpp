@@ -114,6 +114,17 @@ void connectPageTabs(QTabBar &tabs, QStackedWidget &pages, const QStringList &na
     QObject::connect(&tabs, &QTabBar::tabMoved, &pages, [&tabs, &pages, settings] {
         saveTabs(tabs, pages.currentIndex(), settings);
     });
+    for (int direction : {-1, 1}) {
+        auto *cycle = new QShortcut(QKeySequence(direction > 0 ? "Ctrl+Tab" : "Ctrl+Shift+Tab"), tabs.window());
+        QObject::connect(cycle, &QShortcut::activated, &tabs, [&tabs, direction] {
+            if (tabs.isVisible() && tabs.count() > 1)
+                tabs.setCurrentIndex((tabs.currentIndex() + direction + tabs.count()) % tabs.count());
+        });
+    }
+    auto *close = new QShortcut(QKeySequence("Ctrl+W"), tabs.window());
+    QObject::connect(close, &QShortcut::activated, &tabs, [&tabs] {
+        if (tabs.isVisible() && tabs.count() > 1) emit tabs.tabCloseRequested(tabs.currentIndex());
+    });
     QObject::connect(&tabs, &QTabBar::tabCloseRequested, &pages, [&tabs, &pages, settings](int index) {
         if (tabs.count() <= 1) return;
         {
@@ -129,7 +140,7 @@ void connectPageTabs(QTabBar &tabs, QStackedWidget &pages, const QStringList &na
 QPushButton *createPageJump(QWidget *toolbar, QStackedWidget &pages, const QStringList &names) {
     auto *jump = new QPushButton(QStringLiteral("快速跳转    Ctrl+P"), toolbar);
     jump->setObjectName(QStringLiteral("workspaceQuickJump"));
-    jump->setMinimumWidth(240);
+    jump->setMinimumWidth(300);
     auto *popup = new QDialog(toolbar, Qt::Dialog | Qt::FramelessWindowHint);
     popup->setObjectName(QStringLiteral("workspaceJumpDialog"));
     popup->setWindowTitle(QStringLiteral("快速跳转"));
@@ -170,6 +181,7 @@ QPushButton *createPageJump(QWidget *toolbar, QStackedWidget &pages, const QStri
     };
     QObject::connect(filter, &QLineEdit::textChanged, popup, update);
     QObject::connect(results, &QListWidget::itemActivated, popup, choose);
+    QObject::connect(results, &QListWidget::itemClicked, popup, choose);
     QObject::connect(filter, &QLineEdit::returnPressed, popup, [results, choose] { choose(results->currentItem()); });
     for (const int delta : {-1, 1}) {
         auto *key = new QShortcut(QKeySequence(delta < 0 ? Qt::Key_Up : Qt::Key_Down), filter);

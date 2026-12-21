@@ -19,6 +19,8 @@
 #include <QTemporaryDir>
 #include <QTextStream>
 #include <QThread>
+#include <QTimer>
+#include <QDialogButtonBox>
 #include <algorithm>
 #include <functional>
 #include <iostream>
@@ -175,6 +177,21 @@ int main(int argc, char **argv) {
     CHECK(targets->model()->index(0,3).data().toInt() == 2);
     undo->click();
     CHECK(targets->model()->index(0,3).data().toInt() == 1);
+    auto *redo = page.findChild<QPushButton *>("planRedo");
+    CHECK(redo && redo->isEnabled());
+    redo->click();
+    CHECK(targets->model()->index(0,3).data().toInt() == 2 && !redo->isEnabled());
+    undo->click();
+    bool inspected = false;
+    QTimer::singleShot(0, [&] {
+        auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (!modal) return;
+        const auto *summary = modal->findChild<QLabel *>("groupSummary");
+        inspected = summary && summary->text().contains("2 / 3") && summary->text().contains("二维近似");
+        modal->accept();
+    });
+    page.findChild<QPushButton *>("planGroups")->click();
+    CHECK(inspected);
     confirm->click();
     CHECK(save->isEnabled() && !move->isEnabled());
     undo->click();
@@ -187,6 +204,8 @@ int main(int argc, char **argv) {
     CHECK(output.open(QIODevice::ReadOnly));
     const auto doc = QJsonDocument::fromJson(output.readAll()).object();
     CHECK(doc.value("source") == "UserCsvImport" && doc.value("clock") == "unix_utc_ms");
+    CHECK(doc.value("schema") == "course-simulation-v2" && doc.value("window_ms").toInt() == 5000);
+    CHECK(doc.value("scoring") == "weighted" && doc.value("grouping") == "round_robin");
     CHECK(doc.value("targets").toArray().size() == 2 && doc.value("events").toArray().size() >= 6);
     QFile scores(temp.filePath("scores.csv"));
     panel->exportTo(scores.fileName());
@@ -241,6 +260,50 @@ int main(int argc, char **argv) {
     CHECK(waitFor([&] { return !dialog->isVisible(); }));
     CHECK(!apply->isEnabled() && table->model()->rowCount() == 2);
     CHECK(save->isEnabled() && targets->model()->rowCount() == 2);
+    auto *play = page.findChild<QPushButton *>("observationPlay");
+    auto *step = page.findChild<QPushButton *>("observationStep");
+    auto *rewind = page.findChild<QPushButton *>("observationRewind");
+    auto *scene = page.findChild<QPushButton *>("configureObservationScene");
+    CHECK(play && step && rewind && scene && !scene->isEnabled());
+    play->click();
+    CHECK(waitFor([&] { return frame->value() == 2; }));
+    CHECK(!save->isEnabled() && !step->isEnabled());
+    rewind->click();
+    CHECK(frame->value() == 1);
+    step->click();
+    CHECK(frame->value() == 2);
+    source->setCurrentIndex(0);
+    CHECK(scene->isEnabled());
+    QTimer::singleShot(0, [&] {
+        auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (!modal) return;
+        modal->findChild<QSpinBox *>("observationCount")->setValue(17);
+        modal->findChild<QSpinBox *>("observationSeed")->setValue(79);
+        modal->findChild<QComboBox *>("observationKind")->setCurrentIndex(1);
+        modal->accept();
+    });
+    scene->click();
+    CHECK(waitFor([&] { return table->model()->rowCount() == 17; }));
+    play->click();
+    play->click();
+    CHECK(play->text() == QStringLiteral("播放"));
+    QTimer::singleShot(0, [&] {
+        auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (!modal) return;
+        modal->findChild<QComboBox *>("groupMethod")->setCurrentIndex(1);
+        modal->findChild<QComboBox *>("scoreMethod")->setCurrentIndex(2);
+        modal->findChild<QSpinBox *>("groupCount")->setValue(6);
+        auto *box = modal->findChild<QDialogButtonBox *>();
+        for (auto *b : box->buttons()) if (box->buttonRole(b) == QDialogButtonBox::AcceptRole) b->click();
+    });
+    page.findChild<QPushButton *>("planSettings")->click();
+    run->click();
+    CHECK(waitFor([&]{ return confirm->isEnabled(); }));
+    CHECK(status->text().contains("TOPSIS") && status->text().contains("空间聚类"));
+    CHECK(targets->model()->rowCount() == 17);
+    confirm->click();
+    source->setCurrentIndex(1);
+    CHECK(!save->isEnabled() && table->model()->rowCount() == 2);
     std::cout << "Import confirmation, exact snapshots, selection, source switches, rejection and cancellation passed\n";
     return 0;
 }

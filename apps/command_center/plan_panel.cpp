@@ -1,5 +1,13 @@
 #include "plan_panel.h"
 #include <QAbstractTableModel>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QGuiApplication>
+#include <QListView>
+#include <QStringListModel>
+#include <QTabWidget>
+#include <QtMath>
+#include <cmath>
 #include <QDateTime>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -35,16 +43,18 @@ public:
     }
 
     int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : int(plan.rows.size()); }
-    int columnCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : 12; }
+    int columnCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : 18; }
     QVariant headerData(int col, Qt::Orientation orientation, int role) const override {
         if (orientation != Qt::Horizontal || role != Qt::DisplayRole) return {};
         static const QStringList titles{"名次", "批号", "模拟分", "组号", "距离分", "速度分", "趋势分",
-                                        "接近 m/s", "质量 %", "斜距 m", "速度 m/s", "分档"};
+                                        "接近 m/s", "质量 %", "斜距 m", "速度 m/s", "分档",
+                                        "加权分", "规则分", "TOPSIS", "样本数", "丢失次数", "点类型"};
         return titles.value(col);
     }
     QVariant data(const QModelIndex &i, int role) const override {
         if (!i.isValid()) return {};
         if (role == Qt::TextAlignmentRole) return int(Qt::AlignCenter);
+        if (role == Qt::ForegroundRole && i.column() == 2) return QGuiApplication::palette().linkVisited();
         if (role != Qt::DisplayRole && role != Qt::ToolTipRole) return {};
         const auto &r = plan.rows.at(i.row());
         const auto &o = dataset->observations.at(r.index);
@@ -63,7 +73,13 @@ public:
         case 8: return o.value(Quality) ? QString::number(*o.value(Quality)) : QStringLiteral("—");
         case 9: return number(*o.value(Distance));
         case 10: return number(*o.value(Speed));
-        default: return r.band();
+        case 11: return r.band();
+        case 12: return number(r.weighted);
+        case 13: return number(r.rules);
+        case 14: return number(r.topsis);
+        case 15: return r.samples;
+        case 16: return o.value(LostCount) ? QString::number(*o.value(LostCount)) : QStringLiteral("—");
+        default: return o.value(PointType) ? QString::number(*o.value(PointType)) : QStringLiteral("—");
         }
     }
 };
@@ -81,6 +97,7 @@ PlanPanel::PlanPanel(QWidget *parent) : QWidget(parent) {
     };
     run_ = button(actions, "评估并编组", "planRun");
     settingsButton_ = button(actions, "模拟参数…", "planSettings");
+    groups_ = button(actions, "分组详情", "planGroups");
     actions->addStretch();
     history_ = button(actions, "操作记录", "planHistory");
     export_ = button(actions, "导出结果…", "planExport");
@@ -97,6 +114,8 @@ PlanPanel::PlanPanel(QWidget *parent) : QWidget(parent) {
     table_->verticalHeader()->hide();
     table_->verticalHeader()->setDefaultSectionSize(30);
     table_->horizontalHeader()->setDefaultSectionSize(76);
+    table_->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+    table_->horizontalHeader()->setSectionsMovable(true);
     table_->setColumnWidth(7, 96);
     table_->horizontalHeader()->moveSection(11, 4);
     for (int col : {0, 1, 3}) table_->setColumnWidth(col, 56);
@@ -117,14 +136,17 @@ PlanPanel::PlanPanel(QWidget *parent) : QWidget(parent) {
     move_ = button(edits, "移动所选目标", "planMove");
     edits->addStretch();
     undo_ = button(edits, "撤销", "planUndo");
+    redo_ = button(edits, "重做", "planRedo");
     confirm_ = button(edits, "检查并确认", "planConfirm");
     layout->addLayout(edits);
-    auto *hint = new QLabel("仅作课程模拟，不发送指令。无前值时趋势计 0 分，质量独立显示。最后一组预留给人工调整。", this);
+    auto *hint = new QLabel("仅限课堂模拟  ·  末组预留  ·  距离、速度、趋势列解释加权分  ·  质量不参与评分", this);
+    hint->setObjectName("minor");
     hint->setWordWrap(true);
     layout->addWidget(hint);
 
     connect(table_->selectionModel(), &QItemSelectionModel::selectionChanged, this, &PlanPanel::updateActions);
     connect(settingsButton_, &QPushButton::clicked, this, &PlanPanel::configure);
+    connect(groups_, &QPushButton::clicked, this, &PlanPanel::showGroup);
     connect(run_, &QPushButton::clicked, this, [this] {
         if (job_) { cancel(); return; }
         run();
@@ -133,16 +155,18 @@ PlanPanel::PlanPanel(QWidget *parent) : QWidget(parent) {
         const int row = table_->currentIndex().row();
         if (row < 0 || confirmed_ || job_) return;
         const auto old = model_->plan.rows.at(row);
-        if (!course::move(model_->plan, row, destination_->value())) {
+        if (!valid(model_->plan, *data_, frame_) || !course::move(model_->plan, row, destination_->value())) {
             record("未移动，请选择其他未满的组。");
             return;
         }
-        changes_.append(Change{row, old.group});
+        future_.clear();
+        changes_.append(Change{row, old.group, destination_->value()});
         if (changes_.size() > 500) changes_.removeFirst();
         emit model_->dataChanged(model_->index(row, 3), model_->index(row, 3));
         record(QStringLiteral("批号 %1 从第 %2 组移至第 %3 组").arg(old.id).arg(old.group).arg(destination_->value()));
     });
     connect(undo_, &QPushButton::clicked, this, &PlanPanel::undo);
+    connect(redo_, &QPushButton::clicked, this, &PlanPanel::redo);
     connect(confirm_, &QPushButton::clicked, this, [this] {
         if (!data_ || !valid(model_->plan, *data_, frame_)) {
             record("检查失败，请重新评估。");
@@ -208,6 +232,7 @@ void PlanPanel::clear() {
     job_.reset();
     confirmed_ = false;
     changes_.clear();
+    future_.clear();
     events_.clear();
     model_->replace({}, {});
     if (highlight) highlight(model_->plan, -1);
@@ -227,6 +252,8 @@ void PlanPanel::updateActions() {
     destination_->setEnabled(draft);
     confirm_->setEnabled(draft);
     undo_->setEnabled(ready && (confirmed_ || !changes_.empty()));
+    redo_->setEnabled(draft && !future_.empty());
+    groups_->setEnabled(ready);
     export_->setEnabled(ready && confirmed_);
     history_->setEnabled(!events_.isEmpty());
 }
@@ -250,11 +277,21 @@ void PlanPanel::undo() {
         record("已撤销确认，可继续调整。");
     } else if (!changes_.isEmpty()) {
         const auto change = changes_.takeLast();
+        future_.append(change);
         auto &r = model_->plan.rows[change.row];
         r.group = change.from;
         emit model_->dataChanged(model_->index(change.row, 3), model_->index(change.row, 3));
         record(QStringLiteral("已撤销移动，批号 %1 回到第 %2 组").arg(r.id).arg(r.group));
     }
+}
+
+void PlanPanel::redo() {
+    if (confirmed_ || job_ || future_.empty()) return;
+    const auto change = future_.last();
+    if (!course::move(model_->plan, change.row, change.to)) return;
+    changes_.append(future_.takeLast());
+    emit model_->dataChanged(model_->index(change.row, 3), model_->index(change.row, 3));
+    record(QStringLiteral("重做移动，批号 %1 移至第 %2 组").arg(model_->plan.rows.at(change.row).id).arg(change.to));
 }
 
 void PlanPanel::run() {
@@ -271,13 +308,16 @@ void PlanPanel::run() {
         destination_->setRange(1, result.groups);
         destination_->setValue(result.groups);
         model_->replace(std::move(result), data_);
-        record(QStringLiteral("模拟威胁排名 · %1 个目标按名次轮流编入 %2 组，每组上限 %3 个。")
-            .arg(model_->rowCount()).arg(model_->plan.groups - 1).arg(settings_.capacity));
+        const QStringList scores{"归一化加权", "规则", "TOPSIS"};
+        record(QStringLiteral("模拟威胁排名  ·  %1  ·  %2  ·  %3 个目标 / %4 组  ·  容量 %5  ·  窗口 %6 s")
+            .arg(scores.at(int(settings_.scoring)), settings_.grouping == GroupMethod::Medoids ? "空间聚类" : "轮转")
+            .arg(model_->rowCount()).arg(model_->plan.groups - 1).arg(settings_.capacity).arg(settings_.windowMs / 1000.));
     });
     status_->setText("正在评估当前时刻…");
     updateActions();
     watch->setFuture(QtConcurrent::run([data = data_, frame = frame_, s = settings_, token = job_] {
-        return evaluate(*data, frame, s, *token);
+        try { return evaluate(*data, frame, s, *token); }
+        catch (const std::bad_alloc &) { Plan p; p.error = "内存不足，评估未完成。"; return p; }
     }));
 }
 
@@ -296,14 +336,99 @@ void PlanPanel::exportTo(const QString &path) {
     updateActions();
     watch->setFuture(QtConcurrent::run([path, data = data_, frame = frame_, p = model_->plan,
                                        events = events_, token = job_] {
-        return course::save(path, *data, frame, p, events, *token);
+        try { return course::save(path, *data, frame, p, events, *token); }
+        catch (const std::bad_alloc &) { return QStringLiteral("内存不足，导出未完成。"); }
     }));
+}
+
+void PlanPanel::showGroup() {
+    if (!data_ || model_->plan.rows.isEmpty()) return;
+    QDialog dialog(this);
+    dialog.setWindowTitle("分组详情 · 双击成员定位");
+    QVBoxLayout layout(&dialog);
+    QSpinBox group(&dialog);
+    group.setObjectName("planGroupIndex");
+    group.setRange(1, model_->plan.groups);
+    group.setPrefix("组号  ");
+    if (table_->currentIndex().isValid()) group.setValue(model_->plan.rows.at(table_->currentIndex().row()).group);
+    layout.addWidget(&group);
+    QLabel summary(&dialog);
+    summary.setObjectName("groupSummary");
+    summary.setTextFormat(Qt::PlainText);
+    summary.setWordWrap(true);
+    layout.addWidget(&summary);
+    QListView list(&dialog);
+    QStringListModel names(&dialog);
+    list.setModel(&names);
+    list.setEditTriggers(QAbstractItemView::NoEditTriggers);
+    layout.addWidget(&list);
+    QVector<int> indices;
+    const auto refresh = [&] {
+        const auto &p = model_->plan;
+        indices.clear();
+        QStringList entries;
+        double low = 100, high = 0, sum = 0, radius = 1;
+        bool approximate = false;
+        for (int i = 0; i < p.rows.size(); ++i) {
+            const auto &r = p.rows.at(i);
+            if (r.group != group.value()) continue;
+            indices.append(i);
+            low = std::min(low, r.score());
+            high = std::max(high, r.score());
+            sum += r.score();
+            const auto &o = data_->observations.at(r.index);
+            approximate |= !o.value(Elevation);
+            radius = std::max(radius, *o.value(Distance));
+            entries.append(QStringLiteral("第 %1 名     批号 %2     %3 分").arg(i + 1).arg(r.id).arg(r.score(), 0, 'f', 2));
+        }
+        names.setStringList(entries);
+        if (indices.empty()) { summary.setText("空组，可用于人工调整。"); table_->setCurrentIndex({}); return; }
+        const auto point = [&](int i) {
+            const auto &o = data_->observations.at(p.rows.at(i).index);
+            const auto h = *o.value(Distance) / radius * std::cos(qDegreesToRadians(o.value(Elevation).value_or(0)));
+            const auto a = qDegreesToRadians(*o.value(Azimuth));
+            return QPointF(h * std::sin(a), h * std::cos(a));
+        };
+        QPointF center;
+        for (int i : std::as_const(indices)) center += point(i);
+        center /= indices.size();
+        double spread = 0;
+        for (int i : std::as_const(indices)) {
+            const auto d = point(i) - center;
+            spread += std::hypot(d.x(), d.y());
+        }
+        summary.setText(QStringLiteral("%1 / %2 个目标    均分 %3    范围 %4 – %5\n"
+            "中心（东、北）%6、%7 m    平均离心距 %8 m%9\n%10  ·  v2  ·  %11")
+            .arg(indices.size()).arg(settings_.capacity).arg(sum / indices.size(), 0, 'f', 2)
+            .arg(low, 0, 'f', 2).arg(high, 0, 'f', 2).arg(center.x() * radius, 0, 'g', 5)
+            .arg(center.y() * radius, 0, 'g', 5).arg(spread / indices.size() * radius, 0, 'g', 5)
+            .arg(approximate ? "（二维近似）" : "", data_->name, p.generatedUtc));
+        table_->selectRow(indices.first());
+    };
+    connect(&group, &QSpinBox::valueChanged, &dialog, refresh);
+    connect(&list, &QListView::clicked, &dialog, [&](const QModelIndex &i) { table_->selectRow(indices.at(i.row())); });
+    connect(&list, &QListView::doubleClicked, &dialog, &QDialog::accept);
+    refresh();
+    dialog.resize(520, 380);
+    dialog.exec();
 }
 
 void PlanPanel::configure() {
     QDialog dialog(this);
     dialog.setWindowTitle("课程模拟参数");
-    QFormLayout form(&dialog);
+    QVBoxLayout layout(&dialog);
+    QTabWidget tabs(&dialog);
+    layout.addWidget(&tabs);
+    QWidget scoring, timing, grouping;
+    tabs.addTab(&scoring, "评分与比较");
+    tabs.addTab(&timing, "时序与分档");
+    tabs.addTab(&grouping, "编组");
+    QFormLayout form(&scoring), times(&timing), groups(&grouping);
+    QComboBox method;
+    method.setObjectName("scoreMethod");
+    method.addItems({"归一化加权", "规则", "TOPSIS"});
+    method.setCurrentIndex(int(settings_.scoring));
+    form.addRow("排名依据", &method);
     const auto input = [&](const QString &label, double value, bool weight = false) {
         auto *box = new QDoubleSpinBox(&dialog);
         box->setRange(weight ? 0. : .01, weight ? 1. : 1000000.);
@@ -318,24 +443,75 @@ void PlanPanel::configure() {
     auto *nearW = input("距离权重", settings_.nearWeight, true);
     auto *speedW = input("速度权重", settings_.speedWeight, true);
     auto *trendW = input("趋势权重", settings_.trendWeight, true);
-    QSpinBox capacity(&dialog);
+    QSpinBox window, cut1, cut2, cut3;
+    window.setRange(1, 600000);
+    window.setValue(settings_.windowMs);
+    window.setObjectName("trendWindow");
+    times.addRow("趋势窗口 (ms)", &window);
+    QCheckBox regression("使用窗口内全部同批号样本做线性回归");
+    regression.setChecked(settings_.regression);
+    times.addRow(&regression);
+    QCheckBox single("无前值时按距离、速度权重比例重新计分");
+    single.setChecked(settings_.normalizeSingle);
+    times.addRow(&single);
+    for (auto *cut : {&cut1, &cut2, &cut3}) cut->setRange(1, 100);
+    cut1.setValue(settings_.cut1);
+    cut2.setValue(settings_.cut2);
+    cut3.setValue(settings_.cut3);
+    times.addRow("第 2 档下限", &cut1);
+    times.addRow("第 3 档下限", &cut2);
+    times.addRow("第 4 档下限", &cut3);
+    QComboBox algorithm;
+    algorithm.setObjectName("groupMethod");
+    algorithm.addItems({"排名轮转", "容量约束 K-Medoids"});
+    algorithm.setCurrentIndex(int(settings_.grouping));
+    groups.addRow("编组方法", &algorithm);
+    QSpinBox capacity, count;
     capacity.setRange(1, 65536);
     capacity.setValue(settings_.capacity);
-    form.addRow("每组容量", &capacity);
-    QLabel hint("三项权重之和须为 1。应用后清除当前方案。", &dialog);
-    form.addRow(&hint);
+    groups.addRow("每组容量", &capacity);
+    count.setRange(0, 65536);
+    count.setValue(settings_.groupCount);
+    count.setSpecialValueText("自动");
+    count.setObjectName("groupCount");
+    groups.addRow("组数（不含预留组）", &count);
+    QDoubleSpinBox spatial;
+    spatial.setRange(0, 1);
+    spatial.setSingleStep(.05);
+    spatial.setValue(settings_.spatialWeight);
+    spatial.setEnabled(algorithm.currentIndex() == 1);
+    connect(&algorithm, &QComboBox::currentIndexChanged, &spatial, [&](int i) { spatial.setEnabled(i == 1); });
+    groups.addRow("空间权重", &spatial);
+    groups.addRow(new QLabel("聚类按水平投影距离和分差计算，分差权重为 1 减空间权重。\n每帧最多聚类 2000 个目标，大帧请选轮转。"));
+    QLabel hint("课堂模拟参数，未经设备校准。应用后清空当前方案。", &dialog);
+    layout.addWidget(&hint);
     QDialogButtonBox buttons(&dialog);
     auto *apply = buttons.addButton("应用", QDialogButtonBox::AcceptRole);
     buttons.addButton("取消", QDialogButtonBox::RejectRole);
-    form.addRow(&buttons);
+    layout.addWidget(&buttons);
     connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     connect(apply, &QPushButton::clicked, &dialog, [&] {
         if (!qFuzzyCompare(nearW->value() + speedW->value() + trendW->value(), 1.)) {
             hint.setText("权重之和不等于 1，请修改后再应用。");
             return;
         }
-        settings_ = {range->value(), speed->value(), closing->value(),
-                     nearW->value(), speedW->value(), trendW->value(), capacity.value()};
+        Settings next{range->value(), speed->value(), closing->value(),
+                      nearW->value(), speedW->value(), trendW->value(), capacity.value()};
+        next.scoring = ScoreMethod(method.currentIndex());
+        next.windowMs = window.value();
+        next.regression = regression.isChecked();
+        next.normalizeSingle = single.isChecked();
+        next.cut1 = cut1.value();
+        next.cut2 = cut2.value();
+        next.cut3 = cut3.value();
+        next.grouping = GroupMethod(algorithm.currentIndex());
+        next.groupCount = count.value();
+        next.spatialWeight = spatial.value();
+        if (!acceptable(next)) {
+            hint.setText("分档下限须递增，单帧重算需要距离或速度权重。");
+            return;
+        }
+        settings_ = next;
         dialog.accept();
         clear();
     });

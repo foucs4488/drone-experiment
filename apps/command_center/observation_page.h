@@ -30,6 +30,9 @@ public:
     void openCsv(const QString &path);
 
 private:
+    void hideEvent(QHideEvent *) override;
+    void configureScene();
+    void pause();
     void activate(std::shared_ptr<const observation::Dataset> dataset);
     void showSnapshot();
     void showReading();
@@ -40,7 +43,10 @@ private:
     observation::Validation pending_;
     std::shared_ptr<csv::ImportControl> job_;
     QFutureWatcher<observation::Validation> watcher_;
-    QTimer progressTimer_;
+    QTimer progressTimer_, playback_;
+    QPushButton *play_, *step_, *rewind_, *scene_;
+    int kind_ = 0, seed_ = 42, count_ = 8;
+    std::shared_ptr<std::atomic_bool> sceneJob_;
     QComboBox *source_;
     QSpinBox *frame_;
     QLabel *time_;

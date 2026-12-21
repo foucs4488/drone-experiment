@@ -10,9 +10,13 @@ CommandCenter 先获取用户实例锁，接收已有实例激活请求，再异
 
 ## 离线模拟决策
 
+内置场景由 ScenarioConfig 和 TargetLifecycle 产生 TargetTrack。重建场景的后台任务通过取消标志控制，成功后才替换内置快照。CSV 预览不改变当前输入。500 ms 的播放定时器只前进帧索引，离开页面时暂停，计算始终用数据源原有的时间。course_plan.cpp 负责时序取样和评分，course_groups.cpp 在同一帧上分组，Qt 面板只管理显示和人工调整。比较程序将未来帧与评分输入物理分开。
+
 ObservationPage 传递同一个只读 EvaluationDataset 和当前时刻序号。PlanPanel 用 QtConcurrent 执行评分编组与导出，工作线程只捕获数据、参数和取消标志。源切换清空两个表格的选择、方案和图形。两幅图共享投影坐标，分别维护高亮。QAbstractTableModel 按可见单元格读取评分。默认批号升序复用入库顺序。确认只改变本地状态。[评分、分组和交互契约](algorithm/integration-contract.md)
 
 ## 工作区布局
+
+ThemeManager 统一维护石墨灰、浅色、深蓝。主题编号保存在 window/themeId，旧的 window/lightTheme 作为回退。Windows 原生窗口通过 DWM 请求同步边框和标题栏颜色，保留操作系统贴靠和调整大小行为。支持情况取决于系统。Qt 资源中的四旋翼和上下箭头、Windows 多尺寸图标均可通过 scripts/build_workbench_icon.ps1 复产。
 
 左侧活动栏、顶部标签与快速跳转共用同一个页面栈。关闭标签只修改导航状态。连接日志使用单一只读文档，可从任何页面展开。当前页最小高度参与上下分隔条布局，切换主题时活动栏、表格、弹窗和绘图共用主题令牌。
 

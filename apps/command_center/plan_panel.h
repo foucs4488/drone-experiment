@@ -21,7 +21,7 @@ public:
     std::function<void(const course::Plan &, int)> highlight;
     void exportTo(const QString &path);
 private:
-    struct Change { int row, from; };
+    struct Change { int row, from, to; };
     void clear();
     void updateActions();
     void run();
@@ -29,18 +29,20 @@ private:
     void record(const QString &message);
     void cancel();
     void undo();
+    void redo();
+    void showGroup();
 
     std::shared_ptr<const observation::EvaluationDataset> data_;
     int frame_ = -1;
     course::Settings settings_;
     std::shared_ptr<std::atomic_bool> job_;
     bool confirmed_ = false;
-    QVector<Change> changes_;
+    QVector<Change> changes_, future_;
     QStringList events_;
     PlanTable *model_;
     QTableView *table_;
     QSpinBox *destination_;
     QLabel *status_;
-    QPushButton *settingsButton_, *run_, *move_, *undo_, *confirm_, *export_, *history_;
+    QPushButton *settingsButton_, *run_, *move_, *undo_, *redo_, *confirm_, *export_, *history_, *groups_;
 };
 }

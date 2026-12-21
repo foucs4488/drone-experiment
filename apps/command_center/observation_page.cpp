@@ -6,6 +6,10 @@
 #include <QComboBox>
 #include <QDateTime>
 #include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QMessageBox>
+#include <QProgressDialog>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -110,7 +114,7 @@ class ObservationPlot final : public QWidget {
 public:
     explicit ObservationPlot(QWidget *parent) : QWidget(parent) {
         setProperty("workspaceCanvas", true);
-        setMinimumSize(210, 210);
+        setMinimumSize(180, 156);
     }
 
     void reset(const ObservationTable &model) {
@@ -155,17 +159,22 @@ protected:
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
-        painter.fillRect(rect(), palette().base());
+        painter.fillRect(rect(), palette().window());
         const QPointF center = rect().center();
         const auto r = radius();
         painter.setPen(palette().mid().color());
         for (int i = 1; i <= 4; ++i) painter.drawEllipse(center, r * i / 4, r * i / 4);
         painter.drawLine(center + QPointF(-r, 0), center + QPointF(r, 0));
         painter.drawLine(center + QPointF(0, -r), center + QPointF(0, r));
+        for (int angle = 0; angle < 360; angle += 15) {
+            const double a = qDegreesToRadians(double(angle));
+            const QPointF v(std::sin(a), std::cos(a));
+            painter.drawLine(center + (r - 4) * v, center + r * v);
+        }
         painter.setPen(palette().text().color());
         painter.drawText(QPointF(center.x() - 5, center.y() - r - 5), QStringLiteral("北"));
         painter.drawText(QPointF(9, height() - 7), QStringLiteral("%1 m").arg(range_, 0, 'g', 5));
-        painter.setPen(QPen(palette().link().color(), 3, Qt::SolidLine, Qt::RoundCap));
+        painter.setPen(QPen(palette().linkVisited().color(), 5, Qt::SolidLine, Qt::RoundCap));
         for (const auto &point : std::as_const(points_)) painter.drawPoint(center + r * point.second);
         painter.setPen(QPen(palette().link().color(), 2));
         for (const auto &point : group_) painter.drawEllipse(center + r * point, 4, 4);
@@ -204,7 +213,8 @@ private:
 
 ObservationPage::ObservationPage(QWidget *parent) : QWidget(parent), builtIn_(builtInDataset()) {
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(12, 12, 12, 12);
+    layout->setContentsMargins(12, 8, 12, 8);
+    layout->setSpacing(6);
     auto *row = new QHBoxLayout;
     source_ = new QComboBox(this);
     source_->setObjectName(QStringLiteral("observationSource"));
@@ -215,6 +225,10 @@ ObservationPage::ObservationPage(QWidget *parent) : QWidget(parent), builtIn_(bu
     auto *save = new QPushButton(QStringLiteral("保存模板…"), this);
     row->addWidget(sourceLabel);
     row->addWidget(source_);
+    scene_ = new QPushButton("场景设置…", this);
+    scene_->setObjectName("configureObservationScene");
+    row->addWidget(scene_);
+    connect(scene_, &QPushButton::clicked, this, &ObservationPage::configureScene);
     row->addStretch();
     row->addWidget(open_);
     row->addWidget(save);
@@ -222,18 +236,40 @@ ObservationPage::ObservationPage(QWidget *parent) : QWidget(parent), builtIn_(bu
     metadata_ = new QLabel(this);
     metadata_->setObjectName(QStringLiteral("observationDataset"));
     metadata_->setTextFormat(Qt::PlainText);
-    metadata_->setWordWrap(true);
+    metadata_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    metadata_->setProperty("detailRole", "name");
     layout->addWidget(metadata_);
     auto *filters = new QHBoxLayout;
     frame_ = new QSpinBox(this);
     frame_->setObjectName(QStringLiteral("observationFrame"));
-    auto *frameLabel = new QLabel(QStringLiteral("时刻序号"), this);
+    auto *frameLabel = new QLabel(QStringLiteral("时刻"), this);
+    frame_->setKeyboardTracking(false);
     frameLabel->setBuddy(frame_);
     time_ = new QLabel(this);
     auto *filter = new QLineEdit(this);
     filter->setObjectName("observationFilter");
     filter->setPlaceholderText(QStringLiteral("筛选批号"));
     filter->setAccessibleName(QStringLiteral("筛选批号"));
+    filter->setMaximumWidth(132);
+    play_ = new QPushButton("播放", this);
+    step_ = new QPushButton("下一帧", this);
+    rewind_ = new QPushButton("首帧", this);
+    play_->setObjectName("observationPlay");
+    step_->setObjectName("observationStep");
+    rewind_->setObjectName("observationRewind");
+    play_->setToolTip("每 0.5 秒前进一帧，切帧会清除当前方案。");
+    filters->addWidget(rewind_);
+    filters->addWidget(play_);
+    filters->addWidget(step_);
+    connect(rewind_, &QPushButton::clicked, this, [this] { pause(); frame_->setValue(1); });
+    connect(step_, &QPushButton::clicked, this, [this] { pause(); frame_->stepUp(); });
+    connect(play_, &QPushButton::clicked, this, [this] {
+        if (playback_.isActive()) { pause(); return; }
+        if (frame_->value() == frame_->maximum()) frame_->setValue(1);
+        play_->setText("暂停");
+        playback_.start(500);
+    });
+    connect(&playback_, &QTimer::timeout, this, [this] { frame_->stepUp(); });
     filters->addWidget(frameLabel);
     filters->addWidget(frame_);
     filters->addWidget(time_, 1);
@@ -257,10 +293,11 @@ ObservationPage::ObservationPage(QWidget *parent) : QWidget(parent), builtIn_(bu
     table_->setSelectionMode(QAbstractItemView::SingleSelection);
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
     table_->setSortingEnabled(true);
+    table_->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
     table_->sortByColumn(0, Qt::AscendingOrder);
     table_->setAlternatingRowColors(true);
     table_->setShowGrid(false);
-    constexpr std::array<int, 7> widths{48, 71, 65, 73, 63, 61, 71};
+    constexpr std::array<int, 7> widths{54, 72, 68, 80, 64, 62, 70};
     for (int col = 0; col < int(widths.size()); ++col) table_->setColumnWidth(col, widths.at(col));
     table_->verticalHeader()->setVisible(false);
     table_->verticalHeader()->setDefaultSectionSize(30);
@@ -273,10 +310,12 @@ ObservationPage::ObservationPage(QWidget *parent) : QWidget(parent), builtIn_(bu
     split->addWidget(table_);
     split->addWidget(plot_);
     split->addWidget(reading_);
-    split->setSizes({470, 310, 240});
+    split->setSizes({490, 250, 200});
     auto *tabs = new QTabWidget(this);
     tabs->setObjectName("evaluationTabs");
     plan_ = new PlanPanel(tabs);
+    connect(plan_->findChild<QPushButton *>("planRun"), &QPushButton::pressed, this, &ObservationPage::pause);
+    connect(plan_->findChild<QPushButton *>("planSettings"), &QPushButton::pressed, this, &ObservationPage::pause);
     groupPlot_ = new ObservationPlot(plan_);
     groupPlot_->setObjectName("planPpi");
     groupPlot_->setToolTip("点选目标查看名次，大环表示当前目标，小环表示同组成员。");
@@ -288,7 +327,8 @@ ObservationPage::ObservationPage(QWidget *parent) : QWidget(parent), builtIn_(bu
     tabs->addTab(split, QStringLiteral("航迹与字段"));
     tabs->addTab(plan_, QStringLiteral("模拟决策"));
     layout->addWidget(tabs, 1);
-    connect(tabs, &QTabWidget::currentChanged, this, [filter, inspector](int index) {
+    connect(tabs, &QTabWidget::currentChanged, this, [this, filter, inspector](int index) {
+        pause();
         filter->setVisible(index == 0);
         inspector->setVisible(index == 0);
     });
@@ -296,7 +336,7 @@ ObservationPage::ObservationPage(QWidget *parent) : QWidget(parent), builtIn_(bu
     dialog_ = new QDialog(this);
     dialog_->setAttribute(Qt::WA_WindowPropagation);
     dialog_->setWindowTitle(QStringLiteral("严格 CSV 校验"));
-    dialog_->resize(790, 590);
+    dialog_->resize(760, 500);
     auto *form = new QVBoxLayout(dialog_);
     file_ = new QLabel(dialog_);
     file_->setTextFormat(Qt::PlainText);
@@ -329,10 +369,17 @@ ObservationPage::ObservationPage(QWidget *parent) : QWidget(parent), builtIn_(bu
         }
     };
     connect(source_, &QComboBox::currentIndexChanged, this, [this](int index) {
+        if (index == 1 && !imported_) {
+            const QSignalBlocker block(source_);
+            source_->setCurrentIndex(0);
+            open_->click();
+            return;
+        }
         activate(index == 0 ? builtIn_ : imported_);
     });
     connect(frame_, &QSpinBox::valueChanged, this, &ObservationPage::showSnapshot);
     connect(open_, &QPushButton::clicked, this, [this] {
+        pause();
         const auto path = QFileDialog::getOpenFileName(this, QStringLiteral("读取严格航迹 CSV"), {}, QStringLiteral("CSV (*.csv)"));
         if (!path.isEmpty()) openCsv(path);
     });
@@ -359,10 +406,85 @@ ObservationPage::ObservationPage(QWidget *parent) : QWidget(parent), builtIn_(bu
 }
 
 ObservationPage::~ObservationPage() {
+    if (sceneJob_) *sceneJob_ = true;
     if (job_) job_->canceled = true;
 }
 
+void ObservationPage::pause() {
+    playback_.stop();
+    play_->setText("播放");
+}
+
+void ObservationPage::hideEvent(QHideEvent *event) {
+    pause();
+    QWidget::hideEvent(event);
+}
+
+void ObservationPage::configureScene() {
+    pause();
+    QDialog dialog(this);
+    dialog.setWindowTitle("内置仿真 · 生成后替换当前场景");
+    QFormLayout layout(&dialog);
+    QComboBox kind;
+    kind.setObjectName("observationKind");
+    kind.addItems({"交叉航线", "直线航线", "进出范围"});
+    kind.setCurrentIndex(kind_);
+    QSpinBox seed, count;
+    seed.setObjectName("observationSeed");
+    seed.setRange(0, 2147483647);
+    seed.setValue(seed_);
+    count.setObjectName("observationCount");
+    count.setRange(1, 1000);
+    count.setValue(count_);
+    layout.addRow("航线", &kind);
+    layout.addRow("随机种子", &seed);
+    layout.addRow("生成目标数", &count);
+    layout.addRow(new QLabel("30 秒，间隔 500 ms。仅保留有观测的时刻。"));
+    QDialogButtonBox buttons;
+    buttons.addButton("生成", QDialogButtonBox::AcceptRole)->setObjectName("generateObservationScene");
+    buttons.addButton("取消", QDialogButtonBox::RejectRole);
+    layout.addRow(&buttons);
+    connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) return;
+    auto *progress = new QProgressDialog("正在生成仿真场景…", "取消", 0, 0, this);
+    progress->setWindowModality(Qt::WindowModal);
+    progress->setMinimumDuration(0);
+    const int k = kind.currentIndex(), s = seed.value(), n = count.value();
+    sceneJob_ = std::make_shared<std::atomic_bool>(false);
+    const auto token = sceneJob_;
+    scene_->setEnabled(false);
+    auto *watch = new QFutureWatcher<std::shared_ptr<const Dataset>>(this);
+    connect(progress, &QProgressDialog::canceled, this, [token] { *token = true; });
+    connect(watch, &QFutureWatcherBase::finished, this, [this, watch, progress, token, k, s, n] {
+        progress->hide();
+        progress->deleteLater();
+        watch->deleteLater();
+        sceneJob_.reset();
+        scene_->setEnabled(source_->currentIndex() == 0);
+        if (*token || source_->currentIndex() != 0) return;
+        const auto result = watch->result();
+        if (!result) {
+            QMessageBox::warning(this, "未更换场景", "生成失败或无有效观测，保留当前数据。");
+            return;
+        }
+        kind_ = k;
+        seed_ = s;
+        count_ = n;
+        builtIn_ = result;
+        activate(builtIn_);
+    });
+    progress->show();
+    watch->setFuture(QtConcurrent::run([k, s, n, token] {
+        try { return builtInDataset(k, s, n, token.get()); }
+        catch (const std::bad_alloc &) { return std::shared_ptr<const Dataset>{}; }
+    }));
+}
+
 void ObservationPage::activate(std::shared_ptr<const Dataset> dataset) {
+    pause();
+    if (sceneJob_) *sceneJob_ = true;
+    scene_->setEnabled(!sceneJob_ && source_->currentIndex() == 0);
     findChild<QLineEdit *>("observationFilter")->clear();
     active_ = std::move(dataset);
     const QSignalBlocker block(frame_);
@@ -373,6 +495,10 @@ void ObservationPage::activate(std::shared_ptr<const Dataset> dataset) {
 }
 
 void ObservationPage::showSnapshot() {
+    if (frame_->value() == frame_->maximum()) pause();
+    step_->setEnabled(frame_->value() < frame_->maximum());
+    rewind_->setEnabled(frame_->value() > 1);
+    play_->setEnabled(frame_->maximum() > 1);
     plan_->reset(active_, frame_->value() - 1);
     table_->clearSelection();
     // A source or timestamp change replaces the whole view, including selection and plot points.
@@ -385,11 +511,13 @@ void ObservationPage::showSnapshot() {
         metadata_->setText(QStringLiteral("用户 CSV 尚未载入。"));
         return;
     }
-    auto description = QStringLiteral("%1 · %2 条观测 · %3 个唯一批号 · 当前时刻 %4 条")
-        .arg(active_->name).arg(active_->observations.size()).arg(active_->uniqueTracks).arg(model_->rowCount());
+    auto description = QStringLiteral("%1 条观测   /   %2 个批号   /   第 %3 帧，共 %4 帧   /   本帧 %5 条")
+        .arg(active_->observations.size()).arg(active_->uniqueTracks).arg(frame_->value())
+        .arg(active_->snapshots.size()).arg(model_->rowCount());
     if (plot_->pointsShown() < model_->rowCount())
         description += QStringLiteral(" · 图中抽样 %1 点").arg(plot_->pointsShown());
-    metadata_->setText(description);
+    metadata_->setToolTip(active_->name);
+    metadata_->setText(description + "    ·    " + active_->name);
 }
 
 void ObservationPage::showReading() {
@@ -415,6 +543,7 @@ void ObservationPage::showReading() {
 }
 
 void ObservationPage::openCsv(const QString &path) {
+    pause();
     if (job_ || path.isEmpty()) return;
     pending_ = {};
     open_->setEnabled(false);

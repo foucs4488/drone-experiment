@@ -1,5 +1,18 @@
 # v1.2.0 候选软件验收
 
+## 2026-12-22 石墨灰工作台与双源模拟
+
+代码提交 1b9a940f2a90e47626de6fb97d86d3b926d18ffc，基线 f7415d2 已包含 #44、#45、#46。Windows MSVC 2022 x64、Qt 6.12、Release。早期并行开发中一次旧对象链接失败，随后一次新增热力图测试漏传父控件导致编译失败。补齐构造参数后重新使用全新目录完成下列验证，没有移除原测试。
+
+- 运行 `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_week1.ps1 -Module All -CleanBuild`。构建目录 build/clean-e09c9c99，证据目录 build/week1-verification/runs/20261221-235236-All-e09c9c99。四轮各 78/78 通过，耗时 63.62、65.71、66.07、67.33 秒。旧 A2 三份文件逐项复现，UDP 10/50 Hz、坐标、六档 PPI、需求文档检查通过。
+- 另设 RADAR_TEST_DEFAULT_PORTS=1 单独运行 workbench_lifecycle。42032 被占时按钮禁用，仿真端 42031 保持可用。42031 被占时报告错误，释放后启动。20 次启停、关窗释放、READY 超时、提前退出、第二实例激活和独立端口通过。见本地 build/ports.log。
+- #45 重新检查累计、回退、筛选和 PNG。空数据清图和统计元数据已加入 history_heatmap_ui。内置 NGSIM 全样本图共 6189 点，PNG 内记录的点数与视图一致。
+- Windows 原生 Qt 后端 150% 缩放，1024×640 与 1280×800 逻辑窗口已运行。保留[实时页](graphite/live.png)、[模拟页](graphite/plan.png)、[浅色输入页](graphite/observation-light.png)。窗口抓图只含 Qt 客户区，不能据此确认所有系统版本的外框和多屏 DPI。系统边框、快捷键逐项体验等保留手测。
+- 独立离屏逆序 500000 条 CSV，校验 1208 ms，应用至首次绘制 34 ms，进程峰值工作集 194170880 字节。50 次连续选中和换帧约 27.53 次绘制/秒，最长计时器间隔 87 ms。该工作负载依然有优化空间，不能当作显示器帧率或 IDE 等效性能。详见[可复现实验与限制](../algorithm/course-comparison.md)。
+- Windows 安装包位于 build/packages/graphite，SHA-256 为 `7442D87AD37793B712791D82429FE5E171E28E1A87C3B62A78DC328BA6718538`。verification-54107d9c/summary.txt 记录实际隔离安装、开始菜单目标、连续运行、重启和卸载通过。两次状态帧跨度 119980 ms 与 2979 ms。未把静默安装记成中英文向导人工验收。
+
+三个高级任务的课程模拟实现和集成测试见[矩阵](../course-completion/task-coverage-matrix.md)。仅进行离线课程模拟。等待教师和小组人工验收，无真实威胁标注，不作正式发版结论。历史交付和其平台证据仅适用于各自提交。
+
 ## 2026-12-18 同源课程模拟
 
 代码提交 bca36206154c46addba7c727a1f92eadf5077715。Windows MSVC 2022 x64、Qt 6.12、Release 使用原配置目录 build/clean-8c379fbe **增量构建**，执行 `ctest --test-dir build/clean-8c379fbe --output-on-failure -j 2`，77/77 通过，70.31 秒。此前优化前的同规模一轮 77/77，90.96 秒。两次源码不同，不能当成同一提交的重复验收。

@@ -60,11 +60,14 @@ int main(int argc, char **argv) {
     CHECK(app.arguments().size() == 2);
     const auto executable = app.arguments().at(1);
     QUdpSocket reservedA, reservedB, reservedC, reservedD;
+    const bool defaults = qEnvironmentVariableIsSet("RADAR_TEST_DEFAULT_PORTS");
     for (auto *socket : {&reservedA, &reservedB, &reservedC, &reservedD}) {
-        CHECK(socket->bind(QHostAddress::LocalHost, 0, QUdpSocket::DontShareAddress));
+        const quint16 port = defaults && socket == &reservedA ? 42031 : defaults && socket == &reservedB ? 42032 : 0;
+        CHECK(socket->bind(QHostAddress::LocalHost, port, QUdpSocket::DontShareAddress));
     }
     const auto radar = reservedA.localPort();
     const auto center = reservedB.localPort();
+    std::cout << "Testing receiver " << center << ", simulator " << radar << '\n';
     const auto otherRadar = reservedC.localPort();
     const auto otherCenter = reservedD.localPort();
     reservedA.close();

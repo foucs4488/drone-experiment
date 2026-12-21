@@ -229,12 +229,22 @@ int main(int argc, char **argv) {
     const QImage png(path);
     CHECK(!png.isNull());
     CHECK(png.text("Source") == "us101.csv" && png.text("Scope") == "interval");
+    CHECK(png.text("SampleCount") == "6189" && png.text("PeakCount").toInt() > 0);
     CHECK(png.text("TrackId").isEmpty() && png.text("Category").isEmpty() && png.text("Grid") == "64");
     int hotPixels = 0;
     for (int y = png.height() / 6; y < png.height() * 5 / 6; ++y)
         for (int x = 0; x < png.width(); ++x)
             if (png.pixelColor(x, y).red() > 220 && png.pixelColor(x, y).blue() < 130) ++hotPixels;
     CHECK(hotPixels > 0);
+    radar::ui::HistoryHeatmapView cleared(nullptr);
+    cleared.reset(10, 32, 0, {}, {});
+    QVector<radar::history::Record> samples(1);
+    samples[0].timeMs = 0;
+    samples[0].horizontal = QPointF(0,0);
+    cleared.showUntil(samples, 0, nullptr);
+    CHECK(cleared.total() == 1);
+    cleared.showUntil({}, 0, nullptr);
+    CHECK(cleared.total() == 0 && !cleared.savePng(temp.filePath("stale.png")));
     if (argc == 2) CHECK(window.grab().save(app.arguments().at(1)));
     filter->setText(tracks->item(0, 0)->text());
     CHECK(view->total() > 0 && view->total() < 6189);

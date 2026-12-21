@@ -107,12 +107,18 @@ int main(int argc, char **argv) {
         const auto *title = window.findChild<QLabel *>("productName");
         const auto *navigation = window.findChild<QToolButton *>("workspaceNavigation");
         CHECK(title && navigation);
+        CHECK(!window.windowIcon().isNull());
+        CHECK(!window.findChild<QLabel *>("productMark")->pixmap().isNull());
         const auto legible = [&] {
             return contrast(title->palette().windowText().color(), title->palette().window().color()) >= 4.5 &&
                    contrast(navigation->palette().windowText().color(), navigation->palette().highlight().color()) >= 4.5 &&
                    contrast(list->palette().text().color(), list->palette().base().color()) >= 4.5 &&
                    contrast(events->palette().text().color(), events->palette().base().color()) >= 4.5;
         };
+        CHECK(theme->count() == 3 && view->palette().base().color() == QColor("#232427") && legible());
+        CHECK(view->palette().window().color() == QColor("#1E1F22"));
+        theme->setCurrentIndex(2);
+        CHECK(settings.value("window/themeId").toInt() == 2);
         CHECK(view->palette().base().color() == QColor("#1E293B") && legible());
         theme->setCurrentIndex(1);
         CHECK(settings.value(QStringLiteral("window/lightTheme")).toBool());
