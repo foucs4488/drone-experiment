@@ -1,5 +1,21 @@
 # 课程任务验收矩阵
 
+## 2026-12-22 当前结论
+
+以下 PASS 限定为课程模拟软件的实现和集成测试。按[用户手册](../user-guide.md)操作，失效条件见[测试手册](../testing/manual-test-cases.md)。教师对原课程表述的认可、真实操作者验收和正式发布分别记录，均未代签。下方早期 PARTIAL 记录保留历史含义。
+
+| 任务 | 软件结论 | 实际验证 |
+| --- | --- | --- |
+| C-01 至 04 | PASS | 固定协议向量、10/50 Hz、本机配置与回传、进程冲突、实时 / 历史 / 热力图，四轮全量回归及 Windows 安装验证 |
+| C-05 课堂模拟排序 | PASS | Ctrl+8 同源加权、规则与 TOPSIS，趋势窗与分项、质量分离、同分和错误输入。course_plan、observation_workspace、course_comparison |
+| C-06 抽象目标编组 | PASS | 唯一目标、完整覆盖、容量、轮转与确定性约束聚类、人工调整。course_plan、observation_workspace、course_comparison |
+| C-07 本地模拟交互 | PASS | 场景生成与双源回放、严格替换、确认、撤销、重做、记录及导出回读。workspace、observation_workspace、PLAN-01 至 06 |
+| C-08 | PASS | 需求、接口、字典、变更记录、测试追踪同步，保留既有实现与历史结果 |
+| 教师及真实人员验收 | MANUAL_PENDING | 未提供教师对抽象编组口径的确认，未提供逐项人工签字 |
+| 真实威胁有效性 | 无独立标注 | [受限对照](../algorithm/course-comparison.md)使用后续仿真距离，无法验证真实威胁。没有设备交战接口 |
+
+当前安装证据与限制见[验收报告](../final-delivery/FINAL_ACCEPTANCE_REPORT.md)。以下各节为历史快照。
+
 2026-12-14 扩展增加合成录像中断排序、容量约束复核聚类、独立 Qt 工作台和 UZH-FPV 光学样本历史回放。下表保留上一轮原课纲口径，C-05 至 C-07 继续以 PARTIAL 记录。新增范围与本轮验证见 [续接记录](CODEX_CONTINUATION_STATE.md) 及 [算法说明](../algorithm/recording-assessment.md)。本轮已取得两份原始 DOCX 并核查协议的三张嵌入图。[原件核对](2026-12-14-BASELINE.md)
 
 课程来源为[课纲文本](../source/software-engineering-course-spec.md)。本次入口、快照与实测命令见[候选验收报告](../final-delivery/FINAL_ACCEPTANCE_REPORT.md)。历史基线与候选结果分别记录。固定报文向量为课程工程校验数据，真实设备和教师确认的证据另行登记。

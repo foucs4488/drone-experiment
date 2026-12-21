@@ -6,6 +6,8 @@ Observation 以 uint16 批号、毫秒时间戳和可选数值字段保留观测
 
 ## 当前方案与导出
 
+当前 JSON 标识为 course-simulation-v2。frame 从 1 起算，generated_utc 是创建方案时的系统 UTC。window_ms 为同批号回看上限，regression 控制趋势回归，normalize_single 控制单帧重算。cuts 是三项分档下限。scoring 可选 weighted、rules、topsis，三列分数同名。samples 含当前点。grouping 可选 round_robin、medoids。group_count 为请求组数，0 表示自动，不含预留组。spatial_weight 为位置比重，iterations 为聚类迭代次数。lost_count 和 point_type 缺失时省略。热力图 PNG 的 SampleCount 是当前筛选后的总点数，PeakCount 是单格峰值。
+
 - `source` 为 BuiltInSimulation 或 UserCsvImport，`clock` 为 virtual_ms 或 unix_utc_ms。CSV 的 dataset 标识为每次载入生成的 UUID，不能用作原文件哈希。
 - `track_id` 为当前帧的唯一批号，`source_line` 为 CSV 物理行号，内置为 0。`rank`、`group` 从 1 开始。score 为百分制模拟分，band 为 1–4 档。distance_points、speed_points、trend_points 为三项加权贡献。closing_mps 以接近为正，缺失时 JSON 为 null，结果 CSV 留空。quality 为原始质量百分数，缺失时 JSON 省略，CSV 留空。
 - JSON 的 references_m_mps_mps 与 weights 均按距离、速率、接近趋势排列。capacity 为每组最大人数。targets 为排名数组，events 是按 UTC 记录的本方案操作，confirmed 为 true。结果文件不包含全部原始观测。

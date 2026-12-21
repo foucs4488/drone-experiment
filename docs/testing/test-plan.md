@@ -2,6 +2,8 @@
 
 ## 本次集成候选验证
 
+UI-04、PLAN-04 至 06、HM-02 由 workspace、observation_workspace、course_plan、course_comparison、history_heatmap_ui 覆盖，附[逐项手测](manual-test-cases.md)及[复现实验](../algorithm/course-comparison.md)。workbench_lifecycle 默认使用独立端口，另可在两默认端口空闲时设置环境变量 RADAR_TEST_DEFAULT_PORTS=1 复现 42032 绑定冲突。该变量只用于单独运行这项测试。
+
 course_plan 覆盖贡献、权重、趋势缺失、重复批号、同分、容量和移动边界。observation_workspace 使用临时 CSV 真正切换数据、检查排名及组号、撤销确认、导出回读、验证失败、取消和换帧。workspace 核对实时排序与筛选。history_heatmap 检查正向峰值、回退触及最高格与非最高格。workbench_lifecycle 占用接收端检查中文提示和禁止启动。[手工用例](manual-test-cases.md)
 
 保留既有 CTest。新增 WB 进程集成、严格 CSV 单测和双来源离线 UI 测试。按 1,000、10,000、100,000、500,000 条分别记录导入到报告耗时、应用到首次绘制、排序用时、试验进程峰值 RSS、Qt 定时器回调间隔和连续操作绘制速率。基准数据为逆序合成观测。自动化离屏结果、Windows 原生安装与 Linux/macOS 安装分别记录。

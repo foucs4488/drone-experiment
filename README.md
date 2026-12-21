@@ -2,9 +2,15 @@
 
 ## 课程模拟快速入口
 
+![石墨灰主题下的实时工作台](docs/final-delivery/graphite/live.png)
+
+新安装默认使用石墨灰，右上角可切换浅色或深蓝。Ctrl+P 找页面，Ctrl+Tab 切换标签，Ctrl+W 关闭当前标签，Ctrl+J 展开日志。图标以四旋翼为主体，Windows 快捷方式和安装器使用多尺寸版本。
+
 按 **Ctrl+8** 进入「航迹校验与决策」，可直接用内置场景，也可打开 [自己的严格 CSV](docs/data/track-observation-csv.md) 并确认替换。选「模拟决策 → 评估并编组」，查看解释、移动目标、检查并确认，导出 JSON 或 CSV。按 F1 查看快捷帮助。实时列表支持按批号或类型筛选、按列排序。
 
 [从安装到逐项测试](docs/user-guide.md) · [对应预期结果](docs/testing/manual-test-cases.md) · [评分和分组依据](docs/algorithm/integration-contract.md)
+
+Ctrl+8 的「场景设置」可调整航线、种子和目标数。「模拟参数」可比较加权、规则、TOPSIS，设置趋势窗口、组数、容量，选择轮转或容量约束 K-Medoids。查看[决策页实图](docs/final-delivery/graphite/plan.png)、[可直接导入的模板](data/samples/track-observation-template.csv)和[五组仿真对照及限制](docs/algorithm/course-comparison.md)。只做本地课程模拟，确认不会发出设备指令。
 
 ## 课程补齐分支
 

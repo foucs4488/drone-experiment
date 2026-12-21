@@ -28,4 +28,9 @@
 | PLAN-01 | 模拟参数、评分、贡献、同分、容量、预留组 | course_plan、PlanPanel | course_plan、observation_workspace |
 | PLAN-02 | 选中联动、移动、检查确认、撤销、操作记录、导出 | PlanPanel、ObservationPlot | observation_workspace，原生保存对话框手测 |
 | PLAN-03 | 换源、换帧、拒绝、取消、失效和异步任务隔离 | ObservationPage | observation_workspace、observation_csv |
+| UI-04 | 三主题、原生标题栏、图标、前后切换与关闭标签、单击跳转 | ThemeManager、workspace_page_controls、build_workbench_icon.ps1 | workspace 验证三套调色板和图标，系统边框和快捷键手测 |
+| PLAN-04 | 配置和取消生成场景，双源播放、暂停、单步、首帧 | ObservationPage、builtInDataset | observation_workspace、course_plan |
+| PLAN-05 | 时序窗口、回归、单帧、分档、规则、加权及 TOPSIS 对照 | course_plan、PlanPanel | course_plan、course_comparison、observation_workspace |
+| PLAN-06 | 组数、容量、空间权重、约束聚类、分组详情和重做 | course_groups、PlanPanel | course_plan、course_comparison、observation_workspace |
+| HM-02 | 空数据不保留热力图，PNG 样本数和格内峰值 | HistoryHeatmapView | history_heatmap_ui |
 | OPS-01 | 运行监控、端口、进程和 PID、帧率、状态、计数、日志、超时 | SimulationPanel、CommandCenterWindow | workspace、workbench_lifecycle，日志轮转待手测 |
