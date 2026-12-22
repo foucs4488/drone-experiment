@@ -213,6 +213,11 @@ int main(int argc, char **argv) {
     CHECK(scores.open(QIODevice::ReadOnly));
     const auto lines = scores.readAll().trimmed().split('\n');
     CHECK(lines.size() == 3 && lines.at(1).startsWith("unix_utc_ms,1735689600000,1,0,1,"));
+    panel->exportTo(temp.filePath("./observations.csv"));
+    CHECK(waitFor([&]{ return save->isEnabled() && status->text().contains(QStringLiteral("原件")); }));
+    CHECK(file.open(QIODevice::ReadOnly) && file.readLine().startsWith("timestamp_ms,track_id,"));
+    file.close();
+    CHECK(!doc.contains("inputFile") && !doc.contains("path"));
     panel->exportTo(temp.filePath("missing/result.json"));
     CHECK(waitFor([&]{ return save->isEnabled() && status->text().startsWith(QStringLiteral("未导出")); }));
     tabs->setCurrentIndex(0);

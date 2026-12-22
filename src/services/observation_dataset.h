@@ -1,6 +1,7 @@
 #pragma once
 
 #include "services/csv_import_control.h"
+#include "services/source_file.h"
 #include <QStringList>
 #include <QVector>
 #include <array>
@@ -44,6 +45,7 @@ struct Snapshot {
 struct EvaluationDataset {
     QString id;
     QString name;
+    csv::SourceFile inputFile;
     Source source = Source::BuiltInSimulation;
     Clock clock = Clock::VirtualMilliseconds;
     QVector<Observation> observations;

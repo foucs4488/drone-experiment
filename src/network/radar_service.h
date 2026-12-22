@@ -58,6 +58,7 @@ private:
     bool canSend(QString *error) const;
     UdpTransport transport_;
     CommandManager commands_;
+    quint32 ackCounter_ = 0;
     QHostAddress peer_;
     quint16 peerPort_=0;
     // Odd while ready. Retired epochs distinguish queued requests after a restart.

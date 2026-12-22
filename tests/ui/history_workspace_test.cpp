@@ -166,6 +166,13 @@ int main(int argc, char **argv) {
     CHECK(timeline->value() > 65000 && timeline->value() < 70000);
     timeline->setValue(100000);
     CHECK(clock->text().contains(QStringLiteral("已结束")) && timeline->value() < timeline->maximum());
+    QFile filtered(dir.filePath("interval.csv"));
+    history->exportTo(filtered.fileName(), false);
+    CHECK(waitFor([&] { return status->text().contains(QStringLiteral("导出完成")); }));
+    CHECK(filtered.open(QIODevice::ReadOnly));
+    const auto points = filtered.readAll().trimmed().split('\n');
+    CHECK(points.size() == 3 && points.at(1).startsWith("4000,") && points.at(2).startsWith("5000,"));
+    history->findChild<QPushButton *>("historyReturnPlayback")->click();
     const auto leica = history->findChild<QPushButton *>("historyLeicaExample");
     CHECK(leica && leica->isEnabled());
     leica->click();

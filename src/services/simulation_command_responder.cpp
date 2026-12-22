@@ -68,7 +68,9 @@ CommandFeedback SimulationCommandResponder::handle(const radar::protocol::Frame&
 
     case AckMode::RetrySuccess: {
         const auto key = std::pair{id, frame.header.sequence};
-        if (retryCommand_ != key) {
+        // The fixture also accepts repeated bytes from legacy loopback clients.
+        if (!retryCommand_ || retryCommand_->first != id ||
+            (retryCommand_->second != key.second && quint8(retryCommand_->second + 1) != key.second)) {
             retryCommand_ = key;
             break;
         }

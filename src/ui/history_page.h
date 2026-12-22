@@ -24,6 +24,7 @@ public:
     ~HistoryPage() override;
     void suspendPlayback();
     void openCsv(const QString &path);
+    void exportTo(const QString &path, bool statistics);
 
 private:
     void setupMapping(QVBoxLayout *layout);

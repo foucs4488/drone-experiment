@@ -4,6 +4,8 @@
 
 | 编号 | 页面、入口和操作 | 代码与依赖 | 自动覆盖 / 边界 |
 | --- | --- | --- | --- |
+| NET-02 | 帧边界检查、重发序号、迟到 ACK 与带符号执行结果 | radar_protocol、CommandManager、RadarService | protocol_unit、network_integration、config_command_integration |
+| FILE-01 | 五列样例、模板、原件保护、导出回读 | SourceFile、HistoryPage、course_plan | history_csv、history_replay、history_workspace、observation_workspace、course_file_workflow |
 | APP-01 | 安装、快捷方式、启动、卸载、版本 | packaging/、安装验证脚本 | 按系统分别记录结果 |
 | APP-02 | 二次启动、窗口激活、独立实例 | command_center/main.cpp、QLockFile、QLocalServer | workbench_lifecycle 检查激活回执 |
 | UI-01 | 活动栏、展开导航、Ctrl+1 至 Ctrl+8、工作区标签、Ctrl+P 搜索、离开时暂停离线回放 | workspace_page_controls.cpp、CommandCenterWindow | workspace、历史与复核页面测试 |

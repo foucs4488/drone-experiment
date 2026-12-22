@@ -1,3 +1,4 @@
+#include "services/history_reporting.h"
 #include "services/history_csv.h"
 #include "services/history_simulation_export.h"
 
@@ -35,6 +36,10 @@ int main() {
     CHECK(preview.rows.first().at(6) == "two\nlines");
     const auto mapping = suggestMapping(preview.header);
     const auto imported = importCsv(path, preview.header, mapping);
+    for (bool stats : {false, true}) {
+        CHECK(exportReport(dir.filePath("./history.csv"), imported, {}, stats).contains("原件"));
+        CHECK(previewCsv(path).header == preview.header);
+    }
     CHECK(imported.error.isEmpty() && imported.rows.size() == 3 && imported.rejected == 6);
     CHECK(imported.duplicates == 1 && imported.missingAltitude == 2 && imported.missingSpeed == 1);
     CHECK(imported.reordered == 1 && imported.issues.size() == 6 && imported.issues.first().line == 5);

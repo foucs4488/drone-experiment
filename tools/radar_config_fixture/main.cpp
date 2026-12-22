@@ -28,8 +28,9 @@ struct CommandSource {
     quint16 port = 0;
     quint8 sequence = 0;
 
-    bool operator==(const CommandSource &other) const {
-        return address == other.address && port == other.port && sequence == other.sequence;
+    bool follows(const CommandSource &other) const {
+        return address == other.address && port == other.port &&
+               (sequence == other.sequence || sequence == quint8(other.sequence + 1));
     }
 };
 
@@ -95,7 +96,7 @@ int main(int argc, char **argv) {
             case Scenario::Silence:
                 break;
             case Scenario::RetrySuccess:
-                if (waitingForRetry && *waitingForRetry == source) {
+                if (waitingForRetry && source.follows(*waitingForRetry)) {
                     respond(source, 1);
                     waitingForRetry.reset();
                 } else {

@@ -45,7 +45,7 @@ int main() {
         "4852474b35007017000000000000000000f00000000000000000004200000000"
         "041001000000000000000000000000000000000000");
     CHECK(makeAck(0x1004, 0x42, 1) == ackVector);
-    for (int value : {-1,0,1}) {
+    for (int value : {-128,-2,-1,0,1,2,127}) {
         auto b=makeAck(0x1004,0x42,qint8(value)); auto frame=decodeFrame(b); CHECK(frame);
         auto ack=parseAck(*frame); CHECK(ack && ack->result==value && ack->commandId==0x1004 && ack->sequence==0x42);
         frame->payload[3]=1; CHECK(!parseAck(*frame));
@@ -70,6 +70,25 @@ int main() {
     badTrack.replace(55, 8, QByteArray::fromHex("000000000000f87f"));
     const auto badTrackFrame = decodeFrame(badTrack);
     CHECK(badTrackFrame && !parseTrack(*badTrackFrame, &error) && !error.isEmpty());
+    // V1.00.07, section 6.1. Mutate the wire independently of the writer.
+    for (const auto [offset, invalid] : {std::pair{0, 2}, {71, 6}, {72, 4}, {73, 2}, {74, 3}, {76, 101}}) {
+        auto bad = *trackFrame;
+        bad.payload[offset] = char(invalid);
+        CHECK(!parseTrack(bad, &error) && !error.isEmpty());
+    }
+    for (int offset : {43, 55, 77}) {
+        auto bad = *trackFrame;
+        bad.payload.replace(offset, 4, QByteArray::fromHex("000080bf"));
+        CHECK(!parseTrack(bad, &error));
+    }
+    TrackData edge;
+    edge.insValid = 1; edge.targetType = 5; edge.targetSize = 3; edge.pointType = 1;
+    edge.trackType = 2; edge.lostCount = 255; edge.quality = 100; edge.azimuth = 360;
+    CHECK(!encodeTrack(edge, h, &error).isEmpty());
+    edge.trackType = 3;
+    CHECK(encodeTrack(edge, h, &error).isEmpty());
+    edge.trackType = 2; edge.speed = -1;
+    CHECK(encodeTrack(edge, h, &error).isEmpty());
     track.quality = 101;
     CHECK(encodeTrack(track, h, &error).isEmpty());
     trackFrame->payload[trackFrame->payload.size()-1]=1; CHECK(!parseTrack(*trackFrame));
@@ -92,6 +111,19 @@ int main() {
     badStatus.replace(52, 8, QByteArray::fromHex("0000000000006040"));
     const auto badStatusFrame = decodeFrame(badStatus);
     CHECK(badStatusFrame && !parseStatus(*badStatusFrame, &error) && !error.isEmpty());
+    for (int offset : {4, 8, 9, 10, 11, 109}) {
+        auto bad = *statusFrame;
+        bad.payload[offset] = char(0xff);
+        CHECK(!parseStatus(bad, &error));
+    }
+    for (int offset : {150, 152}) {
+        auto bad = *statusFrame;
+        bad.payload.replace(offset, 2, QByteArray::fromHex("a18c"));
+        CHECK(!parseStatus(bad, &error));
+    }
+    status.silentStart = 36001;
+    CHECK(encodeStatus(status, h, &error).isEmpty());
+    status.silentStart = 0;
     status.frequency = std::numeric_limits<float>::infinity();
     CHECK(encodeStatus(status, h, &error).isEmpty());
     statusFrame->payload.chop(1); CHECK(!parseStatus(*statusFrame));

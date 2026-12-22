@@ -615,6 +615,10 @@ void ObservationPage::saveTemplate() {
         QStringLiteral("track-observation-template.csv"), QStringLiteral("CSV (*.csv)"));
     if (path.isEmpty()) return;
     if (!path.endsWith(QStringLiteral(".csv"), Qt::CaseInsensitive)) path += QStringLiteral(".csv");
+    if (imported_ && imported_->inputFile.matches(path)) {
+        QMessageBox::warning(this, "无法保存模板", "不能覆盖导入原件，请另选文件名。");
+        return;
+    }
     QFile input(QStringLiteral(":/history/track-observation-template.csv"));
     QSaveFile output(path);
     if (input.open(QIODevice::ReadOnly) && output.open(QIODevice::WriteOnly)) {

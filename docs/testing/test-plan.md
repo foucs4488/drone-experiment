@@ -1,5 +1,9 @@
 # 测试计划 V0.2
 
+## 课堂软件发布检查
+
+按[原件核对](../course-completion/course-audit.md)检查八项任务。NET-02 注入错误帧、过期序号和有符号 ACK。APP-02 先读就绪事件，随后验证端口独占和回收。FILE-01 在临时目录复现五列样例和已确认方案回读，HIS-04 检查筛选区间的坐标导出。运行记录单列失败与修正后结果。
+
 ## 本次集成候选验证
 
 UI-04、PLAN-04 至 06、HM-02 由 workspace、observation_workspace、course_plan、course_comparison、history_heatmap_ui 覆盖，附[逐项手测](manual-test-cases.md)及[复现实验](../algorithm/course-comparison.md)。workbench_lifecycle 默认使用独立端口，另可在两默认端口空闲时设置环境变量 RADAR_TEST_DEFAULT_PORTS=1 复现 42032 绑定冲突。该变量只用于单独运行这项测试。

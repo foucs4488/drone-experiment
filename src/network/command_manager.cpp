@@ -1,6 +1,7 @@
 #include "command_manager.h"
 
 #include <QScopedValueRollback>
+#include <QDateTime>
 #include <QScopeGuard>
 #include <algorithm>
 #include <array>
@@ -106,9 +107,10 @@ CommandManager::StartResult CommandManager::startSimple(CommandType type, Report
     }
     const bool search = type == CommandType::Search;
     const quint16 id = search ? 0x1004 : 0x1003;
-    auto bytes = protocol::makeSimpleCommand(id, search ? 1 : 0, lease->sequence, error);
+    auto bytes = protocol::makeSimpleCommand(id, search ? 1 : 0, lease->sequence, error,
+                                                   {quint64(QDateTime::currentMSecsSinceEpoch()), ++commandCounter_});
     Pending command{std::move(bytes), id, lease->sequence, 0, {}, std::move(report),
-                    std::move(lease->release)};
+                    std::move(lease->release), true};
     return startReserved(std::move(command), error) ? StartResult::Started : StartResult::TransportError;
 }
 
@@ -141,7 +143,7 @@ bool CommandManager::startReserved(Pending command, QString *error) {
 }
 void CommandManager::acceptAck(const protocol::CommandAck &ack) {
     if (!pending_ || ack.commandId!=pending_->id || ack.sequence!=pending_->seq) return;
-    if (ack.result < -1 || ack.result > 1) return;
+    // Section 3.2 defines the entire signed byte by sign. Zero is receipt only.
     if (ack.result == 0) {
         if (!pending_->ack) {
             pending_->ack = 0;
@@ -195,6 +197,30 @@ void CommandManager::timeout() {
         finish(CommandState::Timeout, State::TimedOut);
         return;
     }
+    // Each retransmission has its own wire sequence (section 2.3, Fig. 3).
+    // The logical request ID remains stable. Quarantine old sequences so that
+    // a late ACK from an earlier attempt cannot complete the current attempt.
+    auto next = quint8(pending_->seq + 1);
+    auto lease = reserveSequence(transport_, timeoutMs_, std::nullopt, next);
+    if (!lease) {
+        finish(CommandState::TransportError, State::TransportError,
+               QStringLiteral("no free sequence for retry"));
+        return;
+    }
+    pending_->releaseSequence();
+    pending_->releaseSequence = std::move(lease->release);
+    pending_->seq = lease->sequence;
+    nextSequence_ = next;
+    auto frame = protocol::decodeFrame(pending_->bytes);
+    if (!frame) {
+        finish(CommandState::TransportError, State::TransportError, QStringLiteral("invalid retry frame"));
+        return;
+    }
+    frame->header.sequence = pending_->seq;
+    frame->header.timestamp = quint64(QDateTime::currentMSecsSinceEpoch());
+    ++frame->header.counter;
+    if (pending_->managed) commandCounter_ = frame->header.counter;
+    pending_->bytes = protocol::encodeFrame(*frame);
     ++pending_->retries;
     const auto bytes = pending_->bytes;
     QString error;

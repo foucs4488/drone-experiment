@@ -1,5 +1,9 @@
 # 需求与测试追踪矩阵
 
+## 当前课程核对
+
+[课程原件与八项任务](../course-completion/course-audit.md)。FR-01 至 03 增验 NET-02 和 APP-02，FR-04 增验 HIS-04，FR-05 至 07 增验 FILE-01。编号和执行方法见[功能手册](manual-test-cases.md)。
+
 ## 工作台集成候选追踪
 
 FR-05 → PLAN-05，FR-06 → PLAN-06，FR-07 → PLAN-04 至 06。热力图更新对应 HM-02，工作台主题和快捷键对应 UI-04。实际结果见[候选验收](../final-delivery/FINAL_ACCEPTANCE_REPORT.md)。

@@ -110,6 +110,10 @@ HistoryPage::HistoryPage(QWidget *parent) : QWidget(parent) {
         const auto path = QFileDialog::getSaveFileName(this, QStringLiteral("保存 CSV 模板"),
             QStringLiteral("history-template.csv"), QStringLiteral("CSV (*.csv)"));
         if (path.isEmpty()) return;
+        if (playback_->dataset().inputFile.matches(path) || csv::SourceFile::fromPath(source_).matches(path)) {
+            status_->setText(QStringLiteral("不能覆盖导入原件，请为模板另选文件名。"));
+            return;
+        }
         QFile model(QStringLiteral(":/history/history-template.csv"));
         QSaveFile output(path);
         if (!model.open(QIODevice::ReadOnly) || !output.open(QIODevice::WriteOnly)) {
@@ -286,6 +290,8 @@ void HistoryPage::openCsv(const QString &path) {
     if (busy_ || path.isEmpty()) {
         return;
     }
+    playback_->suspend();
+    panels_->setCurrentWidget(importer_);
     source_ = path;
     fileLabel_->setText(QFileInfo(path).fileName());
     fileLabel_->setToolTip(path);
@@ -462,9 +468,17 @@ void HistoryPage::exportCurrent(bool statistics) {
     const auto defaultName = statistics ? QStringLiteral("track-statistics.csv") : QStringLiteral("normalized-history.csv");
     const auto path = QFileDialog::getSaveFileName(this, QStringLiteral("导出历史数据"), defaultName,
                                                   QStringLiteral("CSV (*.csv)"));
-    if (path.isEmpty()) return;
+    exportTo(path, statistics);
+}
+
+void HistoryPage::exportTo(const QString &path, bool statistics) {
+    if (path.isEmpty() || !active_ || busy_) return;
     playback_->suspend();
     panels_->setCurrentWidget(importer_);
+    if (csv::SourceFile::fromPath(source_).matches(path)) {
+        status_->setText(QStringLiteral("不能覆盖导入原件，请为导出结果另选文件名。"));
+        return;
+    }
     setBusy(true);
     status_->setText(QStringLiteral("正在导出…"));
     auto *watcher = new QFutureWatcher<QString>(this);
@@ -476,9 +490,9 @@ void HistoryPage::exportCurrent(bool statistics) {
         watcher->deleteLater();
         setBusy(false);
     });
-    const QString filter = statistics ? playback_->filterId() : QString();
-    const auto category = statistics ? playback_->filterCategory() : QString();
-    const auto interval = statistics ? playback_->filterTime() : std::nullopt;
+    const QString filter = playback_->filterId();
+    const auto category = playback_->filterCategory();
+    const auto interval = playback_->filterTime();
     watcher->setFuture(QtConcurrent::run([path, statistics, filter, category, interval,
                                          data = playback_->dataset(), control = control_] {
         return history::exportReport(path, data, filter, statistics, control.get(), category, interval);

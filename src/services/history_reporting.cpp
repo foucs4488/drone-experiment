@@ -62,6 +62,8 @@ struct Statistics {
 QString exportReport(const QString &path, const ImportResult &dataset, const QString &trackId,
                      bool statistics, ImportControl *control, const QString &category,
                      std::optional<std::pair<qint64, qint64>> interval) try {
+    if (dataset.inputFile.matches(path))
+        return QStringLiteral("不能覆盖导入原件，请为导出结果另选文件名。");
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly)) return file.errorString();
     QTextStream csv(&file);
@@ -99,6 +101,7 @@ QString exportReport(const QString &path, const ImportResult &dataset, const QSt
             << ',' << (row.speedCount ? decimal(row.maxSpeed) : QString()) << '\n';
     }
     csv.flush();
+    if (control && control->canceled) return QStringLiteral("已取消导出。");
     if (csv.status() != QTextStream::Ok || !file.commit()) return file.errorString();
     if (control) control->progress = 100;
     return {};

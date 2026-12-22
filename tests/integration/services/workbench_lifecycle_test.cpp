@@ -31,6 +31,24 @@ bool available(quint16 port) {
     return socket.bind(QHostAddress::LocalHost, port, QUdpSocket::DontShareAddress);
 }
 
+bool receiverStarted(QProcess &process, quint16 port) {
+    // Never probe by binding while the child is still starting. A successful
+    // probe can otherwise cause the child's exclusive bind to fail.
+    QByteArray output;
+    const auto ready = "RECEIVER_READY " + QByteArray::number(port);
+    const bool finished = spinUntil([&] {
+        output += process.readAllStandardOutput();
+        return output.contains(ready) || process.state() == QProcess::NotRunning;
+    }, 10000);
+    if (!finished || !output.contains(ready)) {
+        std::cerr << "Missing " << ready.constData() << ", process state " << int(process.state())
+                  << ", stdout: " << output.constData()
+                  << ", stderr: " << process.readAllStandardError().constData() << '\n';
+        return false;
+    }
+    return !available(port);
+}
+
 struct Child {
     QProcess process;
     ~Child() {
@@ -134,7 +152,7 @@ int main(int argc, char **argv) {
     const auto ports = QStringList{"--radar-port", QString::number(radar), "--center-port", QString::number(center)};
     primary.process.start(executable, ports + QStringList{"--exit-after-ms", "12000"});
     CHECK(primary.process.waitForStarted(5000));
-    CHECK(spinUntil([&] { return !available(center); }));
+    CHECK(receiverStarted(primary.process, center));
     duplicate.process.start(executable, ports + QStringList{"--exit-after-ms", "1000"});
     CHECK(duplicate.process.waitForFinished(7500));
     CHECK(duplicate.process.exitCode() == 0 && duplicate.process.readAllStandardOutput().contains("INSTANCE_ACTIVATED"));
@@ -146,7 +164,7 @@ int main(int argc, char **argv) {
     separate.process.start(executable, {"--allow-multiple", "--radar-port", QString::number(otherRadar),
         "--center-port", QString::number(otherCenter), "--exit-after-ms", "1600"});
     CHECK(separate.process.waitForStarted(5000));
-    CHECK(spinUntil([&] { return !available(otherCenter); }));
+    CHECK(receiverStarted(separate.process, otherCenter));
     CHECK(separate.process.waitForFinished(4500) && separate.process.exitCode() == 0);
     CHECK(spinUntil([&] { return available(otherCenter); }, 800));
     CHECK(available(otherRadar));

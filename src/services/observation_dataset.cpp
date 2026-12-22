@@ -211,6 +211,7 @@ Validation validateCsv(const QString &path, csv::ImportControl *control) {
     dataset->source = Source::UserCsvImport;
     dataset->clock = Clock::UnixUtcMilliseconds;
     dataset->name = result.fileName;
+    dataset->inputFile = csv::SourceFile::fromPath(path);
     QStringList cells;
     std::bitset<65536> tracks;
     while (reader.next(cells)) {

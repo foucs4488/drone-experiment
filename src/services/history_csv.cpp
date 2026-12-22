@@ -253,6 +253,7 @@ ImportResult importCsv(const QString &path, const QStringList &expectedHeader, c
     result.mapping = mapping;
     result.datasetId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     result.name = QFileInfo(path).fileName();
+    result.inputFile = csv::SourceFile::fromPath(path);
     QStringList fields;
     if (!reader.next(fields) || fields != expectedHeader || !validMapping(mapping, fields.size())) {
         result.error = reader.error.isEmpty()

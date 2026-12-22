@@ -146,6 +146,8 @@ bool move(Plan &p, int index, int destination) {
 QString save(const QString &path, const EvaluationDataset &data, int frame, const Plan &p,
              const QStringList &events, const std::atomic_bool &canceled) {
     if (!valid(p, data, frame)) return QStringLiteral("分组约束检查失败");
+    if (data.inputFile.matches(path))
+        return QStringLiteral("不能覆盖导入原件，请为导出结果另选文件名。");
     const auto &s = p.settings;
     const bool csv = path.endsWith(".csv", Qt::CaseInsensitive);
     QByteArray csvBytes;

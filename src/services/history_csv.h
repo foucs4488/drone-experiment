@@ -1,4 +1,5 @@
 #pragma once
+#include "services/source_file.h"
 
 #include "models/history_record.h"
 #include "services/csv_import_control.h"
@@ -49,6 +50,7 @@ struct ImportResult {
     Mapping mapping;
     QString datasetId;
     QString name;
+    csv::SourceFile inputFile;
     QPointF origin;
     qsizetype total = 0;
     qsizetype trajectories = 0;

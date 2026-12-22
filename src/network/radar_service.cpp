@@ -1,5 +1,6 @@
 #include "radar_service.h"
 
+#include <QDateTime>
 #include <QScopeGuard>
 #include <QThread>
 
@@ -97,7 +98,9 @@ void RadarService::submitCommand(CommandType type, quint64 requestId, quint64 se
 }
 bool RadarService::sendAck(quint16 id,quint8 seq,qint8 result,QString *error) {
     if (!canSend(error)) return false;
-    const auto bytes=protocol::makeAck(id,seq,result,error); return !bytes.isEmpty() && transport_.send(bytes,error);
+    const auto bytes = protocol::makeAck(id, seq, result, error,
+                                         {quint64(QDateTime::currentMSecsSinceEpoch()), ++ackCounter_});
+    return !bytes.isEmpty() && transport_.send(bytes, error);
 }
 bool RadarService::sendTrack(const protocol::TrackData &v,const protocol::FrameHeader &h,QString *error) {
     if (!canSend(error)) return false;
