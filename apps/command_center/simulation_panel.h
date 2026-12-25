@@ -1,4 +1,6 @@
 #pragma once
+#include "services/source_file.h"
+#include <atomic>
 
 #include <QLocalServer>
 #include <QProcess>
@@ -29,6 +31,7 @@ public:
     void statusReceived();
     void stop();
     void exportCsv(const QString &path);
+    void protectInputs(const csv::InputFiles &inputs) { inputs_ = inputs; }
 
 signals:
     void eventLogged(const QString &level, const QString &message);
@@ -46,6 +49,8 @@ private:
     void closeControl();
     void report(const QString &message, const QString &level = QStringLiteral("INFO"));
 
+    csv::InputFiles inputs_;
+    std::shared_ptr<std::atomic_bool> exportCanceled_;
     quint16 centerPort_;
     quint16 radarPort_;
     QSettings *settings_;

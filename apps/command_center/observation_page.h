@@ -25,9 +25,10 @@ class ObservationPlot;
 
 class ObservationPage final : public QWidget {
 public:
-    explicit ObservationPage(QWidget *parent = nullptr);
+    explicit ObservationPage(QWidget *parent = nullptr, csv::InputFiles inputs = std::make_shared<csv::OpenInputs>());
     ~ObservationPage() override;
     void openCsv(const QString &path);
+    void choosePlan();
 
 private:
     void hideEvent(QHideEvent *) override;
@@ -37,8 +38,11 @@ private:
     void showSnapshot();
     void showReading();
     void finishValidation();
+    void validateFile(const QString &path);
+    void showNextIssue();
     void saveTemplate();
 
+    csv::InputFiles inputs_;
     std::shared_ptr<const observation::Dataset> builtIn_, imported_, active_;
     observation::Validation pending_;
     std::shared_ptr<csv::ImportControl> job_;
@@ -62,6 +66,8 @@ private:
     QProgressBar *progress_;
     QTableWidget *preview_;
     QPlainTextEdit *report_;
+    QPushButton *recheck_, *nextIssue_;
+    int issueIndex_ = -1;
     QPushButton *apply_;
     QPushButton *open_;
 };

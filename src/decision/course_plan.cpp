@@ -1,8 +1,4 @@
 #include "course_plan.h"
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QSaveFile>
 #include <QDateTime>
 #include <algorithm>
 #include <bitset>
@@ -142,75 +138,4 @@ bool move(Plan &p, int index, int destination) {
     p.rows[index].group = destination;
     return true;
 }
-
-QString save(const QString &path, const EvaluationDataset &data, int frame, const Plan &p,
-             const QStringList &events, const std::atomic_bool &canceled) {
-    if (!valid(p, data, frame)) return QStringLiteral("分组约束检查失败");
-    if (data.inputFile.matches(path))
-        return QStringLiteral("不能覆盖导入原件，请为导出结果另选文件名。");
-    const auto &s = p.settings;
-    const bool csv = path.endsWith(".csv", Qt::CaseInsensitive);
-    QByteArray csvBytes;
-    if (csv) csvBytes = "clock,timestamp_ms,rank,track_id,group,score,band,distance_points,speed_points,trend_points,closing_mps,quality,source_line,weighted,rules,topsis,samples,scoring,grouping\n";
-    const QByteArray scoring = s.scoring == ScoreMethod::Weighted ? "weighted" : s.scoring == ScoreMethod::Rules ? "rules" : "topsis";
-    const QByteArray grouping = s.grouping == GroupMethod::Medoids ? "medoids" : "round_robin";
-    QJsonArray results;
-    for (int index = 0; index < p.rows.size(); ++index) {
-        const auto &r = p.rows.at(index);
-        if (canceled) return QStringLiteral("已取消");
-        const auto &o = data.observations.at(r.index);
-        if (csv) {
-            csvBytes += data.clock == Clock::VirtualMilliseconds ? "virtual_ms," : "unix_utc_ms,";
-            csvBytes += QByteArray::number(data.snapshots.at(frame).timestampMs) + ',' +
-                QByteArray::number(index + 1) + ',' +
-                QByteArray::number(r.id) + ',' + QByteArray::number(r.group) + ',' +
-                QByteArray::number(r.score(), 'g', 17) + ',' + QByteArray::number(r.band()) + ',' +
-                QByteArray::number(r.nearPoints, 'g', 17) + ',' + QByteArray::number(r.speedPoints, 'g', 17) + ',' +
-                QByteArray::number(r.trendPoints, 'g', 17) + ',';
-            if (r.closing) csvBytes += QByteArray::number(*r.closing, 'g', 17);
-            csvBytes += ',';
-            if (auto q = o.value(Quality)) csvBytes += QByteArray::number(*q);
-            csvBytes += ',' + QByteArray::number(qint64(o.sourceLine)) + ',' + QByteArray::number(r.weighted, 'g', 17)
-                + ',' + QByteArray::number(r.rules, 'g', 17) + ',' + QByteArray::number(r.topsis, 'g', 17)
-                + ',' + QByteArray::number(r.samples) + ',' + scoring + ',' + grouping + '\n';
-            continue;
-        }
-        QJsonObject target{{"rank", int(results.size()) + 1}, {"track_id", r.id}, {"group", r.group},
-            {"score", r.score()}, {"band", r.band()}, {"distance_points", r.nearPoints}, {"speed_points", r.speedPoints},
-            {"trend_points", r.trendPoints}, {"source_line", qint64(o.sourceLine)},
-            {"distance_m", *o.value(Distance)}, {"speed_mps", *o.value(Speed)},
-            {"closing_mps", r.closing ? QJsonValue(*r.closing) : QJsonValue(QJsonValue::Null)}};
-        if (auto q = o.value(Quality)) target["quality"] = *q;
-        if (auto lost = o.value(LostCount)) target["lost_count"] = *lost;
-        if (auto point = o.value(PointType)) target["point_type"] = *point;
-        target["weighted"] = r.weighted;
-        target["rules"] = r.rules;
-        target["topsis"] = r.topsis;
-        target["samples"] = r.samples;
-        results.append(target);
-    }
-    QJsonObject document{{"schema", "course-simulation-v2"}, {"confirmed", true},
-        {"generated_utc", p.generatedUtc}, {"frame", frame + 1}, {"window_ms", s.windowMs},
-        {"regression", s.regression}, {"normalize_single", s.normalizeSingle},
-        {"cuts", QJsonArray{s.cut1, s.cut2, s.cut3}}, {"group_count", s.groupCount},
-        {"spatial_weight", s.spatialWeight}, {"iterations", p.iterations},
-        {"scoring", QString::fromLatin1(scoring)}, {"grouping", QString::fromLatin1(grouping)},
-        {"dataset", data.id}, {"name", data.name},
-        {"source", data.source == Source::BuiltInSimulation ? "BuiltInSimulation" : "UserCsvImport"},
-        {"clock", data.clock == Clock::VirtualMilliseconds ? "virtual_ms" : "unix_utc_ms"},
-        {"timestamp_ms", data.snapshots.at(frame).timestampMs}, {"capacity", s.capacity},
-        {"references_m_mps_mps", QJsonArray{s.range, s.speed, s.closing}},
-        {"weights", QJsonArray{s.nearWeight, s.speedWeight, s.trendWeight}},
-        {"targets", results}, {"events", QJsonArray::fromStringList(events)}};
-    if (!data.inputSha256.isEmpty()) {
-        document["input_sha256"] = QString::fromLatin1(data.inputSha256);
-        document["input_format"] = data.inputFormat;
-    }
-    const auto bytes = csv ? csvBytes : QJsonDocument(document).toJson(QJsonDocument::Compact);
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) return file.errorString();
-    if (canceled) return QStringLiteral("已取消");
-    if (!file.commit()) return file.errorString();
-    return {};
-}
-}
+} // namespace radar::course

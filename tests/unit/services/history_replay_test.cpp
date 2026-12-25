@@ -76,6 +76,11 @@ int main() {
     const auto filtered = values.readAll();
     CHECK(filtered.contains("\n100,\"'=2+2\"") && !filtered.contains("other") && filtered.count('\n') == 2);
     values.close();
+    for (const bool stats : {false, true}) {
+        CHECK(!exportReport(output, report, "missing-id", stats).isEmpty());
+        CHECK(values.open(QIODevice::ReadOnly) && values.readAll() == filtered);
+        values.close();
+    }
     CHECK(exportReport(output, report, "=2+2", true).isEmpty());
     CHECK(values.open(QIODevice::ReadOnly));
     const auto csv = values.readAll();

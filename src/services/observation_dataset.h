@@ -69,6 +69,7 @@ struct Validation {
     qint64 fileBytes = 0;
     QStringList header;
     QVector<QStringList> preview;
+    QVector<qsizetype> previewLines; // Physical start line of each row, counting the header and blank lines.
     QVector<Issue> issues;
     QString error;
     qsizetype total = 0;

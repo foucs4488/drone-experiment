@@ -1,4 +1,7 @@
 #include "command_center_window.h"
+#include "history_page.h"
+#include "simulation_panel.h"
+#include "services/observation_dataset.h"
 #include <QApplication>
 #include <QComboBox>
 #include <QDialog>
@@ -19,9 +22,11 @@
 #include <QShortcut>
 #include <QStackedWidget>
 #include <QTableView>
+#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTextBrowser>
 #include <QThread>
+#include <QTimer>
 #include <QToolButton>
 #include <QUdpSocket>
 #include <QUrl>
@@ -109,7 +114,19 @@ int main(int argc, char **argv) {
         search->setText(id.toLower());
         CHECK(topics->currentRow() == i && content->toPlainText().contains("预期结果"));
     }
-    CHECK(ids.size() == 36);
+    CHECK(ids.size() >= 42);
+    if (app.arguments().size() > 1) {
+        QFile inventory(app.arguments().at(1));
+        CHECK(inventory.open(QIODevice::ReadOnly));
+        QSet<QString> catalog;
+        for (const auto &line : QString::fromUtf8(inventory.readAll()).split('\n')) {
+            const auto key = line.section('|', 1, 1).trimmed();
+            if (!caseId.match(key).hasMatch()) continue;
+            CHECK(!catalog.contains(key));
+            catalog.insert(key);
+        }
+        CHECK(catalog == ids);
+    }
     search->setText("PLAN-05");
     CHECK(content->toPlainText().contains("499") && content->toPlainText().contains("500"));
     search->setText("FILE-01");
@@ -153,17 +170,63 @@ int main(int argc, char **argv) {
     search->clear();
     CHECK(capture(guide, "help"));
     guide->reject();
+    for (const QString suffix : {"csv", "tsv"}) {
+        const auto name = "我的航迹." + suffix;
+        const auto path = temp.filePath(name);
+        bool selected = false;
+        QTimer::singleShot(0, [&] {
+            auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            dialog->setDirectory(temp.path());
+            dialog->selectNameFilter(suffix == "tsv" ? "TSV (*.tsv)" : "CSV (*.csv)");
+            auto *edit = dialog->findChild<QLineEdit *>("fileNameEdit");
+            if (edit) edit->setText(name);
+            selected = dialog->selectedFiles() == QStringList{path};
+            if (selected) QMetaObject::invokeMethod(dialog, "accept");
+            else dialog->reject();
+        });
+        CHECK(palette("保存航迹模板") && selected);
+        const auto validation = radar::observation::validateCsv(path);
+        CHECK(validation.candidate && validation.passed == 3 && validation.header.size() == 20);
+        CHECK(validation.candidate->inputFormat == suffix.toUpper());
+    }
     CHECK(palette("五列"));
     CHECK(waitFor([&]{ return apply->isEnabled(); }));
     CHECK(pages->currentIndex() == 7 && source->currentIndex() == 0 && table->model()->rowCount() == 8);
     CHECK(report->toPlainText().contains("SHA-256") && report->toPlainText().contains("2 帧"));
     apply->click();
     CHECK(source->currentIndex() == 1 && table->model()->rowCount() == 2);
+    auto *evaluation = window.findChild<QTabWidget *>("evaluationTabs");
+    auto *step = window.findChild<QPushButton *>("observationStep");
+    auto *run = window.findChild<QPushButton *>("planRun");
+    auto *confirm = window.findChild<QPushButton *>("planConfirm");
+    auto *scores = window.findChild<QTableView *>("planTable");
+    CHECK(evaluation && step && run && confirm && scores);
+    evaluation->setCurrentIndex(1);
+    run->click();
+    CHECK(waitFor([&]{ return confirm->isEnabled(); }));
+    CHECK(scores->model()->rowCount() == 2 && scores->model()->index(0,2).data() == "27.50" &&
+          scores->model()->index(1,2).data() == "14.33");
+    CHECK(capture(&window, "example-first"));
+    step->click();
+    CHECK(!confirm->isEnabled() && scores->model()->rowCount() == 0);
+    run->click();
+    CHECK(waitFor([&]{ return confirm->isEnabled(); }));
+    CHECK(scores->model()->rowCount() == 1 && scores->model()->index(0,1).data().toInt() == 1001);
+    CHECK(scores->model()->index(0,2).data() == "48.68" && scores->model()->index(0,6).data() == "21.00");
+    CHECK(capture(&window, "example-second"));
+    confirm->click();
+    CHECK(window.findChild<QPushButton *>("planExport")->isEnabled());
     auto *validation = qobject_cast<QDialog *>(apply->window());
     CHECK(validation && palette("重复行"));
     CHECK(waitFor([&]{ return report->toPlainText().contains("第 5 行"); }));
-    CHECK(!apply->isEnabled() && table->model()->rowCount() == 2);
+    CHECK(report->textCursor().selectedText().contains("第 5 行"));
+    CHECK(!window.findChild<QPushButton *>("recheckObservationFile")->isVisible());
+    CHECK(!apply->isEnabled() && table->model()->rowCount() == 1 && capture(validation, "rejected"));
     validation->reject();
+    CHECK(window.findChild<QPushButton *>("planExport")->isEnabled() &&
+          scores->model()->index(0,2).data() == "48.68");
+    evaluation->setCurrentIndex(0);
     CHECK(palette("制表符"));
     CHECK(waitFor([&]{ return apply->isEnabled() && report->toPlainText().contains("TSV"); }));
     CHECK(capture(validation, "preview"));
@@ -200,7 +263,7 @@ int main(int argc, char **argv) {
     CHECK(strict && strict->shortcut() == QKeySequence("Ctrl+8"));
     strict->click();
     CHECK(waitFor([&]{ return apply->isEnabled() && report->toPlainText().contains("每帧仅 1 个目标"); }));
-    CHECK(table->model()->rowCount() == 2);
+    CHECK(table->model()->rowCount() == 1 && table->model()->index(0,0).data().toString().contains("1001"));
     apply->click();
     CHECK(table->model()->rowCount() == 1);
     table->selectRow(0);
@@ -213,6 +276,31 @@ int main(int argc, char **argv) {
     CHECK(pages->currentIndex() == 4 && !window.hasReceivedStatus());
     CHECK(waitFor([&]{ return window.findChild<QPushButton *>("validateHistory")->isEnabled(); }));
     CHECK(table->model()->rowCount() == 1 && source->currentIndex() == 1);
+    auto *historyPage = window.findChild<radar::ui::HistoryPage *>();
+    auto *load = window.findChild<QPushButton *>("applyHistory");
+    auto *simulation = window.findChild<radar::app::SimulationPanel *>();
+    CHECK(historyPage && load && simulation);
+    window.findChild<QPushButton *>("validateHistory")->click();
+    CHECK(waitFor([&]{ return window.findChild<QPushButton *>("validateHistory")->isEnabled(); }));
+    CHECK(load->isEnabled());
+    load->click();
+    CHECK(historyPage->findChild<QLabel *>("historyActive")->text().contains("2 条"));
+    const auto other = temp.filePath("原始内容备份.tsv");
+    CHECK(QFile::copy(fileName, other));
+    historyPage->openCsv(other);
+    CHECK(waitFor([&]{ return window.findChild<QPushButton *>("validateHistory")->isEnabled(); }));
+    window.findChild<QPushButton *>("validateHistory")->click();
+    CHECK(waitFor([&]{ return load->isEnabled(); }));
+    load->click();
+    source->setCurrentIndex(0);
+    historyPage->exportTo(fileName, false);
+    auto *historyMessage = historyPage->findChild<QLabel *>("historyImportStatus");
+    CHECK(waitFor([&]{ return historyMessage->text().contains("原件") || historyMessage->text().contains("完成"); }));
+    CHECK(historyMessage->text().contains("原件"));
+    simulation->exportCsv(fileName);
+    CHECK(simulation->findChild<QLabel *>("simulationExportStatus")->text().contains("原件"));
+    QFile copy(other);
+    CHECK(data.open(QIODevice::ReadOnly) && copy.open(QIODevice::ReadOnly) && data.readAll() == copy.readAll());
     window.close();
     std::cout << "PASS command palette, offline help, strict examples, drop routes and data isolation\n";
     return 0;

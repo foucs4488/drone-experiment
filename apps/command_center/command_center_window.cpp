@@ -462,15 +462,17 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
         });
     }
     layout->addWidget(bottom);
-    auto *history = new ui::HistoryPage(pages);
+    const auto inputs = std::make_shared<csv::OpenInputs>();
+    simulatorPanel_->protectInputs(inputs);
+    auto *history = new ui::HistoryPage(pages, inputs);
     pages->addWidget(history);
     auto *courseReview = new CourseReviewPage(pages);
     pages->addWidget(courseReview);
     auto *recordingAssessment = new RecordingAssessmentPage(pages);
     pages->addWidget(recordingAssessment);
-    auto *observations = new ObservationPage(pages);
+    auto *observations = new ObservationPage(pages, inputs);
     pages->addWidget(observations);
-    auto *tools = new WorkspaceTools(*this, *pages, *history, *observations);
+    auto *tools = new WorkspaceTools(*this, *pages, *history, *observations, inputs);
     connect(help, &QToolButton::clicked, tools, &WorkspaceTools::showHelp);
     topLayout->insertWidget(3, createPageJump(top, *pages, pageNames, tools->commands(toggleOutput, theme)));
     topLayout->insertStretch(4);

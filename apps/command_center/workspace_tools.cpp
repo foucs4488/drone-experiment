@@ -52,7 +52,7 @@ QString localTable(const QMimeData *mime) {
 }
 
 // A worksheet is never pre-graded. Save all cases even if the user has filtered the index.
-void saveWorksheet(QDialog *guide, QLabel *status, const QString &sheet) {
+void saveWorksheet(QDialog *guide, QLabel *status, const QString &sheet, const csv::InputFiles &inputs) {
     auto *dialog = new QFileDialog(guide, "导出空白测试记录");
     dialog->setObjectName("guideExportDialog");
     dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -64,7 +64,11 @@ void saveWorksheet(QDialog *guide, QLabel *status, const QString &sheet) {
     dialog->setLabelText(QFileDialog::Reject, "取消");
     status->clear();
     status->setToolTip({});
-    QObject::connect(dialog, &QFileDialog::fileSelected, status, [status, sheet](const QString &path) {
+    QObject::connect(dialog, &QFileDialog::fileSelected, status, [status, sheet, inputs](const QString &path) {
+        if (inputs->matches(path)) {
+            status->setText("不能覆盖导入原件，请另选文件名。");
+            return;
+        }
         if (!path.endsWith(".md", Qt::CaseInsensitive)) {
             status->setText("请使用 .md 文件名");
             return;
@@ -83,7 +87,7 @@ void saveWorksheet(QDialog *guide, QLabel *status, const QString &sheet) {
 }
 
 // The installed guide and repository use the same numbered manual test rows.
-QDialog *buildGuide(QWidget *parent) {
+QDialog *buildGuide(QWidget *parent, const csv::InputFiles &inputs) {
     auto *guide = new QDialog(parent);
     guide->setAttribute(Qt::WA_WindowPropagation);
     guide->setObjectName("workspaceGuide");
@@ -165,8 +169,8 @@ QDialog *buildGuide(QWidget *parent) {
         add(label, bodyText);
         sheet += "\n" + bodyText + "\n\n**实际结果**　待填写\n\n**判定**　未测试\n\n**问题及证据**　待填写\n";
     }
-    QObject::connect(save, &QPushButton::clicked, guide, [guide, status, sheet] {
-        saveWorksheet(guide, status, sheet);
+    QObject::connect(save, &QPushButton::clicked, guide, [guide, status, sheet, inputs] {
+        saveWorksheet(guide, status, sheet, inputs);
     });
     QObject::connect(topics, &QListWidget::currentItemChanged, content, [content](QListWidgetItem *item) {
         if (item) content->setMarkdown(item->data(Qt::UserRole).toString());
@@ -194,8 +198,9 @@ QDialog *buildGuide(QWidget *parent) {
 } // namespace
 
 WorkspaceTools::WorkspaceTools(QWidget &window, QStackedWidget &pages, ui::HistoryPage &history,
-                               ObservationPage &observations)
-    : QObject(&window), window_(window), pages_(pages), history_(history), observations_(observations) {
+                               ObservationPage &observations, csv::InputFiles inputs)
+    : QObject(&window), window_(window), pages_(pages), history_(history), observations_(observations),
+      inputs_(std::move(inputs)) {
     static const bool loaded = [] { loadGuideResources(); return true; }();
     Q_UNUSED(loaded);
     window_.setAcceptDrops(true);
@@ -274,7 +279,7 @@ void WorkspaceTools::preview(bool strict, const QString &path) {
 }
 
 void WorkspaceTools::showHelp() {
-    if (!guide_) guide_ = buildGuide(&window_);
+    if (!guide_) guide_ = buildGuide(&window_, inputs_);
     guide_->open();
     auto *search = guide_->findChild<QLineEdit *>("guideSearch");
     search->setFocus();
@@ -285,11 +290,15 @@ QList<WorkspaceCommand> WorkspaceTools::commands(QToolButton *log, QComboBox *th
     return {
         {"打开本地数据…     Ctrl+O", "csv tsv 导入 文件", [this] { chooseRoute(); }},
         {"模拟决策 · 打开航迹表…", "csv tsv 严格 导入 替换", [this] { preview(true, {}); }},
+        {"模拟决策 · 读回方案…", "json 复查 草案 重新评分", [this] {
+            pages_.setCurrentWidget(&observations_);
+            observations_.choosePlan();
+        }},
         {"历史回放 · 打开表格…", "csv tsv 导入 热力图", [this] { preview(false, {}); }},
         {"模拟决策 · 预览五列样例", "csv 入门 测试", [this] { preview(true, ":/guide/course-check.csv"); }},
         {"模拟决策 · 预览制表符样例", "tsv 入门 测试", [this] { preview(true, ":/guide/course-check.tsv"); }},
         {"模拟决策 · 检查重复行样例", "csv 错误 测试", [this] { preview(true, ":/guide/course-invalid-duplicate.csv"); }},
-        {"模拟决策 · 保存航迹模板…", "csv 表头", [this] {
+        {"模拟决策 · 保存航迹模板…", "csv tsv 表头", [this] {
             pages_.setCurrentWidget(&observations_);
             observations_.findChild<QPushButton *>("saveObservationTemplate")->click();
         }},

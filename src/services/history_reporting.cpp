@@ -64,6 +64,8 @@ QString exportReport(const QString &path, const ImportResult &dataset, const QSt
                      std::optional<std::pair<qint64, qint64>> interval) try {
     if (dataset.inputFile.matches(path))
         return QStringLiteral("不能覆盖导入原件，请为导出结果另选文件名。");
+    if (!path.endsWith(".csv", Qt::CaseInsensitive))
+        return QStringLiteral("请使用 .csv 文件名。");
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly)) return file.errorString();
     QTextStream csv(&file);
@@ -75,6 +77,7 @@ QString exportReport(const QString &path, const ImportResult &dataset, const QSt
             << ",track_id,x_m,y_m,altitude_m,speed_mps,heading_deg,category,source_line\n";
     }
     qsizetype visited = 0;
+    qsizetype matched = 0;
     for (const auto &row : dataset.rows) {
         ++visited;
         if (control) {
@@ -84,6 +87,7 @@ QString exportReport(const QString &path, const ImportResult &dataset, const QSt
         if (!trackId.isEmpty() && trackId != row.id) continue;
         if (!category.isEmpty() && category != row.category) continue;
         if (interval && (row.timeMs < interval->first || row.timeMs > interval->second)) continue;
+        ++matched;
         if (statistics) {
             tracks[row.id].add(row);
         } else {
@@ -92,6 +96,8 @@ QString exportReport(const QString &path, const ImportResult &dataset, const QSt
                 << ',' << decimal(row.headingDeg) << ',' << spreadsheetText(row.category) << ',' << row.sourceLine << '\n';
         }
     }
+    if (control && control->canceled) return QStringLiteral("已取消导出。");
+    if (matched == 0) return QStringLiteral("当前筛选范围没有记录，未写入文件。");
     for (auto it = tracks.cbegin(); it != tracks.cend(); ++it) {
         if (control && control->canceled) return QStringLiteral("已取消导出。");
         const auto &row = it.value();

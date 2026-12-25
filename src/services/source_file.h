@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <memory>
 
 namespace radar::csv {
 
@@ -34,5 +35,16 @@ struct SourceFile {
                QFileInfo(absolute) == QFileInfo(path);
     }
 };
+
+// Shared only by widgets in one window, on the GUI thread. Paths never enter
+// the other page's dataset, an exported report or persistent preferences.
+struct OpenInputs {
+    SourceFile history, historyPreview, observations, observationPreview, plan;
+    bool matches(const QString &path) const {
+        return history.matches(path) || historyPreview.matches(path) ||
+               observations.matches(path) || observationPreview.matches(path) || plan.matches(path);
+    }
+};
+using InputFiles = std::shared_ptr<OpenInputs>;
 
 } // namespace radar::csv

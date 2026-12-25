@@ -265,7 +265,7 @@ function Test-Documents {
         $text = Get-Content -LiteralPath (Join-Path $testing "$name.md") -Raw -Encoding UTF8
         $entries = @([regex]::Matches($text, '(?m)^\| ([A-Z]+-[0-9]{2}) \|.*$'))
         $manualIds[$name] = @($entries | ForEach-Object { $_.Groups[1].Value })
-        if ($entries.Count -lt 36 -or ($manualIds[$name] | Group-Object | Where-Object Count -ne 1)) {
+        if ($entries.Count -lt 42 -or ($manualIds[$name] | Group-Object | Where-Object Count -ne 1)) {
             throw "Missing or duplicate tests in $name."
         }
         foreach ($entry in $entries) {

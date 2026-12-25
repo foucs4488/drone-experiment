@@ -166,8 +166,9 @@ void reject(ImportResult &result, qsizetype line, const QString &reason) {
 } // namespace
 
 CsvPreview previewCsv(const QString &path, ImportControl *control) try {
-    CsvReader reader(path, control);
+    CsvReader reader(path, control, true);
     CsvPreview preview;
+    preview.sha256 = reader.sha256;
     if (reader.next(preview.header)) {
         QStringList row;
         while (preview.rows.size() < 20 && reader.next(row)) {
@@ -175,6 +176,7 @@ CsvPreview previewCsv(const QString &path, ImportControl *control) try {
                 cell = cell.size() > 160 ? cell.left(159) + u'…' : cell;
             }
             preview.rows.append(std::move(row));
+            preview.lines.append(reader.rowLine);
         }
     }
     preview.error = reader.error;
@@ -190,17 +192,17 @@ CsvPreview previewCsv(const QString &path, ImportControl *control) try {
 
 Mapping suggestMapping(const QStringList &header) {
     const std::array<QStringList, ColumnCount> names{{
-        {QStringLiteral("time_ms"), QStringLiteral("elapsed_ms"), QStringLiteral("timestamp"), QStringLiteral("global_time")},
+        {QStringLiteral("time_ms"), QStringLiteral("elapsed_ms"), QStringLiteral("timestamp_ms"),
+         QStringLiteral("timestamp"), QStringLiteral("global_time")},
         {QStringLiteral("id"), QStringLiteral("track_id"), QStringLiteral("vehicle_id")},
-        {QStringLiteral("latitude_deg"), QStringLiteral("latitude"), QStringLiteral("lat"), QStringLiteral("x"), QStringLiteral("x_m"), QStringLiteral("local_x"), QStringLiteral("slant_range"), QStringLiteral("slant_range_m")},
-        {QStringLiteral("longitude_deg"), QStringLiteral("longitude"), QStringLiteral("lon"), QStringLiteral("y"), QStringLiteral("y_m"), QStringLiteral("local_y"), QStringLiteral("azimuth"), QStringLiteral("azimuth_deg")},
+        {}, {}, // match the two position fields as a pair below
         {QStringLiteral("altitude_m"), QStringLiteral("altitude_ft"), QStringLiteral("altitude")},
         {QStringLiteral("speed_mps"), QStringLiteral("speed_kmh"), QStringLiteral("speed_knots"),
          QStringLiteral("speed"), QStringLiteral("v_vel"), QStringLiteral("speed_fps")},
         {QStringLiteral("elevation"), QStringLiteral("elevation_deg")},
         {QStringLiteral("heading"), QStringLiteral("heading_deg")},
         {QStringLiteral("location")},
-        {QStringLiteral("v_class"), QStringLiteral("category")}
+        {QStringLiteral("v_class"), QStringLiteral("category"), QStringLiteral("target_type")}
     }};
     Mapping result;
     for (int field = 0; field < ColumnCount; ++field) {
@@ -215,12 +217,31 @@ Mapping suggestMapping(const QStringList &header) {
         const int i = result.columns[column];
         return i < 0 ? QString() : header.at(i).trimmed().toLower();
     };
-    if (name(Latitude).startsWith(QStringLiteral("slant_range"))) {
-        result.coordinates = Coordinates::Polar;
-    } else if (name(Latitude) == QStringLiteral("x") || name(Latitude) == QStringLiteral("x_m") ||
-               name(Latitude) == QStringLiteral("local_x")) {
-        result.coordinates = Coordinates::Local;
+    // Mixing latitude with azimuth can produce plausible but incorrect tracks.
+    // Leave an incomplete pair unmapped. Users can still map custom columns.
+    const auto columnFor = [&](const QStringList &labels) {
+        for (int i = 0; i < header.size(); ++i)
+            if (labels.contains(header.at(i).trimmed(), Qt::CaseInsensitive)) return i;
+        return -1;
+    };
+    const auto usePair = [&](Coordinates kind, const QStringList &first, const QStringList &second) {
+        if (result.columns[Latitude] >= 0) return;
+        const int a = columnFor(first), b = columnFor(second);
+        if (a < 0 || b < 0) return;
+        result.columns[Latitude] = a;
+        result.columns[Longitude] = b;
+        result.coordinates = kind;
+    };
+    // Course files may also contain optional (and empty) geographic fields.
+    if (name(Time) == "timestamp_ms" && name(Id) == "track_id") {
+        usePair(Coordinates::Polar, {"distance_m"}, {"azimuth_deg"});
     }
+    if (name(Id) == "vehicle_id" && name(Time) == "global_time" && name(Location) == "location")
+        usePair(Coordinates::Local, {"local_x"}, {"local_y"});
+    usePair(Coordinates::Geographic, {"latitude_deg", "latitude", "lat"}, {"longitude_deg", "longitude", "lon"});
+    usePair(Coordinates::Local, {"local_x"}, {"local_y"});
+    usePair(Coordinates::Local, {"x_m", "x"}, {"y_m", "y"});
+    usePair(Coordinates::Polar, {"slant_range", "slant_range_m", "distance_m"}, {"azimuth", "azimuth_deg"});
     result.ngsim = name(Id) == QStringLiteral("vehicle_id") && name(Time) == QStringLiteral("global_time") &&
                    name(Latitude) == QStringLiteral("local_x") && name(Longitude) == QStringLiteral("local_y") &&
                    name(Location) == QStringLiteral("location");
@@ -244,11 +265,16 @@ Mapping suggestMapping(const QStringList &header) {
     return result;
 }
 
-ImportResult importCsv(const QString &path, const QStringList &expectedHeader, const Mapping &mapping, ImportControl *control) try {
+ImportResult importCsv(const QString &path, const QStringList &expectedHeader, const Mapping &mapping,
+                       ImportControl *control, const QByteArray &previewSha256) try {
     QElapsedTimer phase;
     phase.start();
-    CsvReader reader(path, control);
+    CsvReader reader(path, control, !previewSha256.isEmpty());
     ImportResult result;
+    if (!previewSha256.isEmpty() && reader.error.isEmpty() && reader.sha256 != previewSha256) {
+        result.error = QStringLiteral("预览后文件内容已变化，请重新打开文件并核对预览。");
+        return result;
+    }
     result.time = mapping.time;
     result.mapping = mapping;
     result.datasetId = QUuid::createUuid().toString(QUuid::WithoutBraces);

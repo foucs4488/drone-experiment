@@ -1,6 +1,7 @@
 #pragma once
 
 #include "workspace_page_controls.h"
+#include "services/source_file.h"
 #include <QObject>
 
 class QComboBox;
@@ -16,7 +17,8 @@ class ObservationPage;
 // File routes and local actions only. The command palette never interprets shell input.
 class WorkspaceTools final : public QObject {
 public:
-    WorkspaceTools(QWidget &window, QStackedWidget &pages, ui::HistoryPage &history, ObservationPage &observations);
+    WorkspaceTools(QWidget &window, QStackedWidget &pages, ui::HistoryPage &history, ObservationPage &observations,
+                   csv::InputFiles inputs);
     QList<WorkspaceCommand> commands(QToolButton *log, QComboBox *theme);
     void showHelp();
 private:
@@ -27,6 +29,7 @@ private:
     QStackedWidget &pages_;
     ui::HistoryPage &history_;
     ObservationPage &observations_;
+    csv::InputFiles inputs_;
     QDialog *guide_ = nullptr;
 };
 

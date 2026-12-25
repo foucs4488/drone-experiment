@@ -34,7 +34,9 @@ using ImportControl = csv::ImportControl;
 struct CsvPreview {
     QStringList header;
     QVector<QStringList> rows;
+    QVector<qsizetype> lines;
     QString error;
+    QByteArray sha256;
 };
 
 struct ImportIssue {
@@ -67,6 +69,6 @@ struct ImportResult {
 CsvPreview previewCsv(const QString &path, ImportControl *control = nullptr);
 Mapping suggestMapping(const QStringList &header);
 ImportResult importCsv(const QString &path, const QStringList &expectedHeader, const Mapping &mapping,
-                       ImportControl *control = nullptr);
+                       ImportControl *control = nullptr, const QByteArray &previewSha256 = {});
 
 } // namespace radar::history

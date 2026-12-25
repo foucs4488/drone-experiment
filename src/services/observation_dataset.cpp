@@ -229,6 +229,7 @@ Validation validateCsv(const QString &path, csv::ImportControl *control) {
                 if (cell.size() > 160) cell = cell.left(160) + u'…';
             }
             result.preview.append(std::move(preview));
+            result.previewLines.append(reader.rowLine);
         }
         if (cells.size() != result.header.size()) {
             reject(result, reader.rowLine, QStringLiteral("记录的列数与表头不同"));

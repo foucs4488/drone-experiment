@@ -29,7 +29,7 @@ class HistoryHeatmapView;
 
 class HistoryPlayback final : public QWidget {
 public:
-    explicit HistoryPlayback(QWidget *parent = nullptr);
+    explicit HistoryPlayback(QWidget *parent = nullptr, csv::InputFiles inputs = std::make_shared<csv::OpenInputs>());
     void load(PlaybackData data, const QString &source);
     void clear();
     void suspend();
@@ -47,6 +47,7 @@ private:
     void changeWindow();
     QPointF position(qsizetype row) const;
 
+    csv::InputFiles inputs_;
     PlaybackData data_;
     history::ReplayClock clock_;
     history::ReplayFrame frame_;

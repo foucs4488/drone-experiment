@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Installer,
-    [ValidateRange(5,900)][int]$SoakSeconds = 120
+    [ValidateRange(5,900)][int]$SoakSeconds = 120,
+    [switch]$DesktopShortcut
 )
 
 Set-StrictMode -Version Latest
@@ -18,6 +19,9 @@ $startMenu = [Environment]::GetFolderPath('Programs')
 $shell = New-Object -ComObject WScript.Shell
 $shortcutName = -join (0x96F7,0x8FBE,0x76D1,0x6D4B,0x5DE5,0x4F5C,0x53F0 | ForEach-Object { [char]$_ })
 $shortcutPath = Join-Path $startMenu "$shortcutName\$shortcutName.lnk"
+$desktopPath = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) "$shortcutName.lnk"
+$existingDesktop = Test-Path -LiteralPath $desktopPath
+if ($existingDesktop -and $DesktopShortcut) { throw 'Desktop test needs a free shortcut path.' }
 'Install validation with only Windows system directories in PATH' | Set-Content -LiteralPath (Join-Path $run 'summary.txt')
 if ((Test-Path -LiteralPath $registryKey) -or (Test-Path -LiteralPath $productKey) -or
     (Test-Path -LiteralPath $shortcutPath)) { throw 'An existing installation is registered for this Windows user.' }
@@ -42,7 +46,10 @@ $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
 $env:QT_QPA_PLATFORM = 'windows'
 $installedByTest = $false
 try {
-    $setup = Start-Process -FilePath $installerPath -ArgumentList @('/S', "/D=$installPath") -WindowStyle Hidden -PassThru
+    $setupArgs = @('/S')
+    if ($DesktopShortcut) { $setupArgs += '/DESKTOP' }
+    $setupArgs += "/D=$installPath" # NSIS requires /D last.
+    $setup = Start-Process -FilePath $installerPath -ArgumentList $setupArgs -WindowStyle Hidden -PassThru
     Confirm-Exit $setup 90000 'NSIS install'
     $registration = Get-ItemProperty -LiteralPath $registryKey
     if ($registration.InstallLocation -ne $installPath) { throw 'Installed path differs from the isolated test path.' }
@@ -54,6 +61,17 @@ try {
         throw 'Start menu shortcut did not resolve to the installed executable.'
     }
     Note "PASS install, app registration, and Start menu target ($($registration.DisplayVersion))"
+    if ($DesktopShortcut) {
+        if (!(Test-Path -LiteralPath $desktopPath -PathType Leaf) -or
+            $shell.CreateShortcut($desktopPath).TargetPath -ne $center) {
+            throw 'Requested desktop shortcut did not resolve to the installed executable.'
+        }
+        Note 'PASS opt-in desktop shortcut target'
+    } elseif ((Test-Path -LiteralPath $desktopPath) -ne $existingDesktop) {
+        throw 'Default installation changed desktop shortcut presence.'
+    } else {
+        Note 'PASS default install kept desktop shortcut presence unchanged'
+    }
     foreach ($exe in @($installerPath, $center, $simulator)) {
         $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
         if ($version.ProductVersion -ne $registration.DisplayVersion -or
@@ -165,6 +183,8 @@ try {
                 Start-Sleep -Milliseconds 100
             }
             if ((Test-Path -LiteralPath $registryKey) -or
+                (Test-Path -LiteralPath $productKey) -or
+                ((Test-Path -LiteralPath $desktopPath) -ne $existingDesktop) -or
                 (Test-Path -LiteralPath $shortcutPath) -or (Test-Path -LiteralPath $installPath)) {
                 throw 'Uninstall did not remove the test installation, shortcut, and program registration.'
             }

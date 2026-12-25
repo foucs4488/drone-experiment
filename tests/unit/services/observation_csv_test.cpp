@@ -28,6 +28,7 @@ int main(int argc, char **argv) {
         "1735689600000,\"0\",0,0,0,15,0\r\n"
         "1735689600000,65535,50,270,3,359.9,90\r\n");
     CHECK(valid.candidate && valid.encoding == "UTF-8 BOM" && valid.reordered && valid.passed == 3);
+    CHECK(valid.previewLines == QVector<qsizetype>({2,3,4}));
     CHECK(valid.candidate->source == Source::UserCsv && valid.candidate->clock == Clock::UnixUtcMilliseconds);
     CHECK(valid.candidate->snapshots.size() == 2 && valid.candidate->uniqueTracks == 2);
     const auto &records = valid.candidate->observations;

@@ -1,62 +1,60 @@
 # 雷达监测工作台
 
-## 课程模拟快速入口
+中国海洋大学软件工程课程项目。用一台电脑启动模拟器、接收 UDP 航迹、在圆形雷达屏上查看目标，也可在离线页导入自己的表格、回放轨迹、比较模拟评分和编组。
 
-![石墨灰主题下的实时工作台](docs/final-delivery/graphite/live.png)
+**[下载 v1.3.0](https://github.com/foucs4488/drone-experiment/releases/tag/v1.3.0)**　[快速上手](docs/testing/first-run.md)　[用户手册](docs/user-guide.md)　[42 项测试](docs/testing/manual-test-cases.md)　[课程八项核对](docs/course-completion/course-audit.md)
 
-新安装默认使用石墨灰，右上角可切换浅色或深蓝。Ctrl+P 找页面，Ctrl+Tab 切换标签，Ctrl+W 关闭当前标签，Ctrl+J 展开日志。图标以四旋翼为主体，Windows 快捷方式和安装器使用多尺寸版本。
-
-按 **Ctrl+8** 进入「航迹校验与决策」，可直接用内置场景，也可打开 [自己的严格 CSV](docs/data/track-observation-csv.md) 并确认替换。选「模拟决策 → 评估并编组」，查看解释、移动目标、检查并确认，导出 JSON 或 CSV。按 F1 查看快捷帮助。实时列表支持按批号或类型筛选、按列排序。
-
-[从安装到逐项测试](docs/user-guide.md) · [对应预期结果](docs/testing/manual-test-cases.md) · [评分和分组依据](docs/algorithm/integration-contract.md)
-
-Ctrl+8 的「场景设置」可调整航线、种子和目标数。「模拟参数」可比较加权、规则、TOPSIS，设置趋势窗口、组数、容量，选择轮转或容量约束 K-Medoids。查看[决策页实图](docs/final-delivery/graphite/plan.png)、[可直接导入的模板](data/samples/track-observation-template.csv)和[五组仿真对照及限制](docs/algorithm/course-comparison.md)。只做本地课程模拟，确认不会发出设备指令。
-
-## 课程补齐分支
-
-当前分支构建为 **1.2.0 候选**，正式安装版为 **v1.1.0**。新增「仿真复核」页使用进程内生成的航迹，提供观测质量排序、核对依据、容量受限的复核分组和 PPI 联动。课程状态、外部确认及候选安装验证见 [验收报告](docs/final-delivery/FINAL_ACCEPTANCE_REPORT.md)。
-
-「观测评估」页提供虚构录像中断评分、容量受限的人工复核分组、算法比较与实验导出。「历史数据」新增 UZH-FPV Leica 光学样本，按常规预览、校验、确认和回放流程操作。[观测评估](docs/algorithm/recording-assessment.md) · [公开样本和许可](data/samples/uzh-fpv/README.md)
-
-本集成候选新增「航迹校验与决策」，支持内置仿真、严格 CSV、按时刻浏览和确认后整批替换。默认实例先绑定接收端，再启动受管仿真进程。新版外壳采用分区导航、紧凑工具栏、底部状态栏和可收起检查器。顶部可切换深浅主题。[严格 CSV 格式与模板](docs/data/track-observation-csv.md) · [功能测试手册](docs/testing/manual-test-cases.md)
-
-## v1.1.0 历史回放
-
-打开「历史数据」，导入 UTF‑8 CSV 或点击「NGSIM 样本」「中心穿越示例」。检查预览与字段单位，校验后确认载入。新页提供播放、暂停、时间轴、0.5×/1×/2×/4×、完整轨迹 ID 筛选，以及 PPI、列表和详情联动。默认显示原始观测，可选估计轨迹。实时 PPI 的量程、拾取和尾迹使用水平投影，详情保留斜距、俯仰角与协议原始值。
-
-[用户手册](docs/user-guide.md#v110-数据导入和历史回放) · [NGSIM 来源与 SHA](data/samples/ngsim/README.md) · [实测对比](docs/algorithm/trajectory-v1.1/README.md) · [技术交接与验收](docs/deliverables/report-ppt-handoff.md)
-
-下方安装入口对应正式 v1.1.0，旧版界面截图保留为历史演示。
-
-中国海洋大学软件工程课程项目。工作台在本机演示多航迹仿真、圆形雷达显示和雷达配置。打开一个窗口即可选择场景、启动仿真、查看实时航迹和检查通信。
+![工作台在 Windows 接收本地仿真航迹](docs/final-delivery/v1.3/live.png)
 
 ## 安装与首次运行
 
-安装包统一放在 [GitHub Releases](https://github.com/foucs4488/drone-experiment/releases)。从对应版本的 **Assets** 下载与你的系统匹配的文件。安装包内含两个应用和 Qt 运行库，日常运行无需 Conda 或 Visual Studio。
+先登录有权访问本仓库的 GitHub 账号，在发布页的 **Assets** 中选择安装包。安装包包含主程序、模拟器和 Qt，无需安装开发工具。可用同一版本的 `SHA256SUMS.txt` 核对下载内容。
 
-| 系统 | 文件与安装步骤 |
+| 平台 | 安装包与使用方法 |
 | --- | --- |
-| Windows x64 | 下载 `OUC-Radar-Workbench-1.1.0-windows-x64-main-verified-setup.exe`。系统需有 [Microsoft Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe)。运行安装程序后，从开始菜单打开 **雷达监测工作台**。 |
-| macOS Apple Silicon | 下载 `OUC-Radar-Workbench-1.1.0-macos-arm64.dmg`。打开磁盘映像，把应用拖入 **Applications**，然后从「应用程序」启动。该构建使用临时签名，尚未 Apple 公证。 |
-| Ubuntu 24.04 x64 | 下载 `OUC-Radar-Workbench-1.1.0-linux-x64.deb`，在下载目录执行下方命令。安装后从应用菜单打开 **OUC Radar Workbench**。 |
+| Windows x64 | 运行 `OUC-Radar-Workbench-1.3.0-windows-x64-setup.exe`，从开始菜单打开“雷达监测工作台”。可勾选桌面快捷方式。包内带 VC++ 运行库，安装器未作商业代码签名 |
+| macOS Apple Silicon | 打开 `OUC-Radar-Workbench-1.3.0-macos-arm64.dmg`，把应用拖入“应用程序”。仅有临时签名，未经 Apple 公证，系统策略可能限制打开 |
+| Ubuntu 24.04 x64 | 下载 `OUC-Radar-Workbench-1.3.0-linux-x64.deb`，在下载目录执行下方命令，再从应用菜单打开 OUC Radar Workbench |
 
 ```bash
-sudo apt install ./OUC-Radar-Workbench-1.1.0-linux-x64.deb
+sudo apt install ./OUC-Radar-Workbench-1.3.0-linux-x64.deb
 ```
 
-打开工作台后：
+更新前退出旧程序并保存自己的数据。Windows 在“已安装的应用”中卸载，macOS 将应用移出“应用程序”，Ubuntu 使用 `sudo apt remove ouc-radar-workbench`。个人设置与会话日志可能保留。
+
+### 第一次看实时航迹
 
 1. 在 **仿真配置** 选择「交叉航线」，使用 8 个目标和种子 42，点击 **启动本地仿真**。
 2. 打开 **实时态势**。等顶部出现雷达「搜索」状态，查看八条移动航迹。点击一个符号或列表行，航迹、列表高亮与详情会同步。滚轮调整 PPI 量程，拖动分隔条调整空间。
 3. 打开 **航迹复核** 检查数据来源、质量、帧龄和连续丢失。选中航迹后回到实时态势查看对应详情。
-4. 在 **仿真配置** 点 **待机**，确认操作历史先后显示收到和执行结果。ACK `1` 表示执行成功。点 **搜索** 恢复航迹更新。
+4. 在 **仿真配置** 点 **待机**，确认操作历史先后显示收到和执行结果。ACK 为 0 只表示收到，正数表示执行成功，负数表示失败。点 **搜索** 恢复航迹更新。
 5. 点 **停止本地仿真**，在 **运行监控** 查看超时与接收速率变化。旧航迹约 3 秒后开始渐隐，约 13 秒后移除。关闭窗口会停止它启动的仿真进程。
+
+## 用自己的文件替换模拟数据
+
+按 **Ctrl+O** 或拖入一个本地 CSV、TSV 文件，再选择用途。macOS 使用 Command 代替 Ctrl。Excel 工作簿请先另存为 UTF-8 的逗号或制表符文本，直接改扩展名不能转换内容。
+
+| 想做什么 | 入口和规则 |
+| --- | --- |
+| 用文件代替内置数据，重新评估和编组 | **Ctrl+8** 先保存[航迹模板](data/samples/track-observation-template.csv)。至少填写 UTC 毫秒、批号、斜距、方位和速度。校验通过再点“确认替换”。坏行整批拒绝，旧结果保留。详见[字段和上限](docs/data/track-observation-csv.md) |
+| 复查之前保存的分组 | 先选同一场景或载入内容一致的原表。到“模拟决策”点“读回方案”，选择确认后导出的 JSON。通过校验后点“打开为草案”。检查后重新确认并另存 |
+| 历史回放、轨迹热力图与统计 | **Ctrl+5** 可映射不同列名和单位。核对拒收数再载入有效记录。Ctrl+2 导出的相对时间场景文件也用这个入口。可试用 [NGSIM](data/samples/ngsim/README.md) 和 [UZH-FPV](data/samples/uzh-fpv/README.md) |
+
+这些操作只影响对应离线页。历史文件不会改变 UDP 实时画面。Ctrl+6、Ctrl+7 的质量复核和录像实验独立运行。
+
+### 用两帧数据验证软件
+
+1. 按 **Ctrl+Shift+P** 搜索“五列”，预览后点“确认替换”。进入“模拟决策”，点“评估并编组”。第一帧 1001、1002 分别为 27.50、14.33 分。
+2. 点“下一帧”并重新评估，仅剩批号 1001，模拟分应为 **48.68**。检查并确认后导出 JSON。
+3. 在命令面板打开“重复行”，检查第 5 行与第 4 行冲突。关闭后旧方案仍可导出。按 **F1** 查 FILE-01 或 PLAN-07，可导出一份默认全部未测试的记录。
+
+[五列 CSV](data/samples/course-check.csv)　[同数据 TSV](data/samples/course-check.tsv)　[重复行样例](data/samples/course-invalid-duplicate.csv)　[评分与分组依据](docs/algorithm/integration-contract.md)　[五组仿真对照](docs/algorithm/course-comparison.md)
 
 ## 工作台
 
-**轨迹热力图（候选）**　进入「历史数据」，校验并载入 CSV 或内置样本，勾选「轨迹热力图」。可按筛选区间查看每格采样点数，也可边播放边累计，支持悬停读数及导出带文件名、筛选条件、统计模式和网格规格的 PNG。详见[热力图使用说明](docs/user-guide.md#轨迹热力图)。
+新安装默认石墨灰，可切换浅色或深蓝。Ctrl+P 找页面，Ctrl+Tab 切换标签，Ctrl+W 关闭当前标签，Ctrl+J 展开日志。命令面板仅包含应用内操作。Ctrl+8 的确认只生成本地课程模拟结果，不发送设备命令。
 
-![已安装的 Windows 工作台显示八条仿真航迹](docs/product-polish/screenshots/installed-live.png)
+![内置仿真的课堂模拟方案](docs/final-delivery/v1.3/plan.png)
 
 | 页面 | 功能 |
 | --- | --- |
@@ -64,12 +62,12 @@ sudo apt install ./OUC-Radar-Workbench-1.1.0-linux-x64.deb
 | 仿真配置 | 固定种子、场景、目标数、时长、启动与停止、待机和搜索、应答历史 |
 | 航迹复核 | 检测点、外推／丢失和停止更新的统计与明细 |
 | 运行监控 | 本机端口、状态与航迹收帧率、异常事件、过期移除和日志 |
-| 历史数据 | 用户 CSV 与 NGSIM 的离线校验、回放和统计 |
-| 仿真复核（候选） | 内置场景、观测排序、复核分组和 PPI 选择联动 |
-| 观测评估（候选） | 合成录像中断指数、独立可信度、组别颜色、时间轴和实验导出 |
-| 航迹校验与决策（候选） | 内置仿真或用户 CSV、报告、确认替换、选时、字段详情、水平投影、模拟评分编组和确认撤销 |
+| 历史数据 | CSV 与 TSV、字段映射、历史回放、轨迹热力图、按区间导出和统计 |
+| 仿真复核 | 内置场景、观测排序、复核分组和 PPI 选择联动 |
+| 观测评估 | 合成录像中断指数、独立可信度、组别颜色、时间轴和实验导出 |
+| 航迹校验与决策 | 内置场景或用户文件、逐帧评分、编组、撤销重做、方案导出与读回 |
 
-[仿真配置](docs/product-polish/screenshots/configuration.png) · [航迹复核](docs/product-polish/screenshots/track-review.png) · [运行监控](docs/product-polish/screenshots/monitor.png) · [改版前界面](docs/product-polish/screenshots/baseline-live.png)
+[仿真配置](docs/final-delivery/v1.3/configuration.png)　[运行监控](docs/final-delivery/v1.3/monitor.png)　[热力图](docs/user-guide.md#轨迹热力图)　[验收与限制](docs/final-delivery/FINAL_ACCEPTANCE_REPORT.md)
 
 ## 系统架构
 
@@ -152,12 +150,12 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_w
 .\scripts\package_windows.ps1 -BuildDir .\build\release -MakeNsis 'C:\Tools\NSIS\makensis.exe'
 ```
 
-输出目录包含安装 EXE、SHA-256 校验文件和本地安装载荷。脚本收集当前 Qt 运行库、插件、间接依赖及许可文件。卸载入口在 Windows「已安装的应用」，用户配置和会话日志按用户保留。包是未签名的课程候选版本。
+输出目录包含安装 EXE、SHA-256 校验文件和本地安装载荷。脚本收集当前 Qt 运行库、插件、间接依赖及许可文件。卸载入口在 Windows「已安装的应用」，用户配置和会话日志按用户保留。安装包未签名。完整试装命令见[复测记录](docs/final-delivery/v1.3/README.md)。
 
 ## 常见问题与已知限制
 
 - **打开后等不到状态**。在仿真配置启动本地进程，或检查外部仿真端口与 `READY` 输出。待机和目标在探测范围外时仍可能有状态帧。
-- **应用未启动**。确认 Microsoft VC++ x64 运行库可用。源码运行时确认 Conda 环境的 Qt DLL 在 PATH。[Microsoft VC++ 运行库](https://aka.ms/vs/17/release/vc_redist.x64.exe)
+- **应用未启动**　检查下载校验值和操作系统架构。若缺少运行库，先检查应用目录和安装完整性。使用源码时需将所用 Qt 的 DLL 目录放入 PATH。
 - **构建找不到 Qt／MSVC**。从 VS 2022 Developer PowerShell 重新激活指定环境，使用新的构建目录。
 - **部分配置项禁用**。跟踪、频点、IP 等接口的交付状态见 [协议台账](docs/protocol-issues.md)。
 - **监控页没有 UDP 丢包率**。线协议没有给出可验证的独立丢包计数。界面提供实际收到帧、异常事件和过期移除计数。
@@ -168,7 +166,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_w
 - [课程要求](docs/source/software-engineering-course-spec.md) · [需求基线](docs/requirements.md) · [需求追踪](docs/testing/traceability-matrix.md)
 - [总体架构](docs/architecture.md) · [数据字典](docs/data-dictionary.md) · [协议映射](docs/protocol/protocol-mapping.md)
 - [测试计划](docs/testing/test-plan.md) · [缺陷和回归](docs/testing/defect-log.md)
-- [项目总结](docs/final-delivery/03-project-summary.md) · [工作日志](docs/work-logs/README.md) · [会议记录](docs/meetings/README.md)
+- [历次项目记录](docs/final-delivery/03-project-summary.md) · [工作日志](docs/work-logs/README.md) · [会议记录](docs/meetings/README.md)
 
 | 历史角色 | 原模块职责 |
 | --- | --- |

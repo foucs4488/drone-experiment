@@ -119,12 +119,17 @@ SimulationPanel::SimulationPanel(quint16 centerPort, quint16 radarPort,
     connect(stop_, &QPushButton::clicked, this, &SimulationPanel::stop);
     connect(defaults_, &QPushButton::clicked, this, &SimulationPanel::restore);
     connect(export_, &QPushButton::clicked, this, [this] {
-        const auto path = QFileDialog::getSaveFileName(this, QStringLiteral("导出场景 CSV"),
-            QStringLiteral("simulation.csv"), QStringLiteral("CSV (*.csv)"));
-        if (!path.isEmpty()) {
-            exportCsv(path.endsWith(QStringLiteral(".csv"), Qt::CaseInsensitive)
-                         ? path : path + QStringLiteral(".csv"));
+        if (exportCanceled_) {
+            *exportCanceled_ = true;
+            export_->setEnabled(false);
+            exportStatus_->setText("正在取消场景导出…");
+            return;
         }
+        QFileDialog dialog(this, "导出场景 CSV", {}, "CSV (*.csv)");
+        dialog.setAcceptMode(QFileDialog::AcceptSave);
+        dialog.setDefaultSuffix("csv");
+        dialog.selectFile("simulation.csv");
+        if (dialog.exec() == QDialog::Accepted) exportCsv(dialog.selectedFiles().value(0));
     });
     connect(&control_, &QLocalServer::newConnection, this, [this] {
         while (auto *connection = control_.nextPendingConnection()) {
@@ -212,6 +217,7 @@ SimulationPanel::SimulationPanel(quint16 centerPort, quint16 radarPort,
 }
 
 SimulationPanel::~SimulationPanel() {
+    if (exportCanceled_) *exportCanceled_ = true;
     disconnect(&process_, nullptr, this, nullptr);
     closeControl();
     if (process_.state() != QProcess::NotRunning && !process_.waitForFinished(kStopTimeoutMs)) {
@@ -362,7 +368,11 @@ void SimulationPanel::stop() {
 }
 
 void SimulationPanel::exportCsv(const QString &path) {
-    if (!export_->isEnabled() || path.isEmpty()) {
+    if (exportCanceled_ || !export_->isEnabled() || path.isEmpty()) {
+        return;
+    }
+    if (inputs_ && inputs_->matches(path)) {
+        exportStatus_->setText(QStringLiteral("不能覆盖导入原件，请另选文件名。"));
         return;
     }
     bool validSeed = false;
@@ -382,18 +392,23 @@ void SimulationPanel::exportCsv(const QString &path) {
     config.durationSeconds = duration_->value();
     config.detectionRangeM = 5000.0;
     config.samplePeriodSeconds = 1.0;
-    export_->setEnabled(false);
+    exportCanceled_ = std::make_shared<std::atomic_bool>(false);
+    export_->setText("取消导出");
     exportStatus_->setText(QStringLiteral("正在导出场景…"));
     auto *watcher = new QFutureWatcher<history::ExportResult>(this);
     connect(watcher, &QFutureWatcher<history::ExportResult>::finished, this, [this, watcher, path] {
         const auto result = watcher->result();
         watcher->deleteLater();
+        exportCanceled_.reset();
+        export_->setText("导出场景 CSV…");
         export_->setEnabled(true);
         exportStatus_->setText(result.error.isEmpty() ? QStringLiteral("已保存 %1 条 · %2")
                 .arg(result.rows).arg(QFileInfo(path).fileName())
-            : QStringLiteral("导出失败 · %1").arg(result.error));
+            : result.error);
     });
-    watcher->setFuture(QtConcurrent::run(history::exportSimulationCsv, path, config));
+    watcher->setFuture(QtConcurrent::run([path, config, cancel = exportCanceled_] {
+        return history::exportSimulationCsv(path, config, cancel.get());
+    }));
 }
 
 } // namespace radar::app

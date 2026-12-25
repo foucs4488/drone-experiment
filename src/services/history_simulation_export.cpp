@@ -7,7 +7,10 @@
 
 namespace radar::history {
 
-ExportResult exportSimulationCsv(const QString &path, const drone::ScenarioConfig &config) {
+ExportResult exportSimulationCsv(const QString &path, const drone::ScenarioConfig &config,
+                                 const std::atomic_bool *canceled) try {
+    if (!path.endsWith(".csv", Qt::CaseInsensitive))
+        return {0, QStringLiteral("请使用 .csv 文件名。")};
     if (!drone::isValidScenarioConfig(config) || config.durationSeconds > 86400.0) {
         return {0, QStringLiteral("场景参数无效或超出 24 小时。")};
     }
@@ -26,6 +29,7 @@ ExportResult exportSimulationCsv(const QString &path, const drone::ScenarioConfi
     qsizetype rows = 0;
     const QString scene = QString::fromStdString(scenario.name);
     for (int second = 0; second < ticks; ++second) {
+        if (canceled && *canceled) return {0, QStringLiteral("已取消导出。")};
         for (const auto &target : scenario.targets) {
             const auto position = drone::positionAt(target, second);
             out << second * 1000 << ',' << target.trackId << ','
@@ -43,10 +47,13 @@ ExportResult exportSimulationCsv(const QString &path, const drone::ScenarioConfi
         return {0, file.error() == QFileDevice::NoError
                        ? QStringLiteral("无法完整写入可导入的 CSV。") : file.errorString()};
     }
+    if (canceled && *canceled) return {0, QStringLiteral("已取消导出。")};
     if (!file.commit()) {
         return {0, file.errorString()};
     }
     return {rows, {}};
+} catch (const std::bad_alloc &) {
+    return {0, QStringLiteral("内存不足，未保存场景文件。")};
 }
 
 } // namespace radar::history
