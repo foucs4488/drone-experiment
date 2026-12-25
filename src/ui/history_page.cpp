@@ -83,7 +83,7 @@ HistoryPage::HistoryPage(QWidget *parent) : QWidget(parent) {
         updateActions();
     });
     auto *layout = new QVBoxLayout(importer_);
-    auto *title = plainLabel(QStringLiteral("CSV 数据导入与历史回放"), this);
+    auto *title = plainLabel(QStringLiteral("表格导入与历史回放"), this);
     title->setObjectName(QStringLiteral("sectionTitle"));
     layout->addWidget(title);
     activeLabel_ = plainLabel(QStringLiteral("尚未载入数据集"), this);
@@ -91,7 +91,7 @@ HistoryPage::HistoryPage(QWidget *parent) : QWidget(parent) {
     layout->addWidget(activeLabel_);
 
     auto *actions = new QHBoxLayout;
-    open_ = new QPushButton(QStringLiteral("打开 CSV…"), this);
+    open_ = new QPushButton(QStringLiteral("打开 CSV / TSV…"), this);
     open_->setObjectName(QStringLiteral("openHistory"));
     actions->addWidget(open_);
     example_ = new QPushButton(QStringLiteral("NGSIM 样本"), this);
@@ -134,7 +134,7 @@ HistoryPage::HistoryPage(QWidget *parent) : QWidget(parent) {
     connect(crossing_, &QPushButton::clicked, this, [this] {
         openCsv(QStringLiteral(":/history/overhead-crossing.csv"));
     });
-    fileLabel_ = plainLabel(QStringLiteral("选择 UTF-8 CSV"), this);
+    fileLabel_ = plainLabel(QStringLiteral("选择 UTF-8 表格"), this);
     actions->addWidget(fileLabel_, 1);
     layout->addLayout(actions);
     setupMapping(layout);
@@ -172,7 +172,7 @@ HistoryPage::HistoryPage(QWidget *parent) : QWidget(parent) {
     });
     progressTimer->start();
     layout->addLayout(controls);
-    status_ = plainLabel(QStringLiteral("打开本地 CSV 或加载示例。先检查预览，再确认坐标、时间、字段与单位。"), this);
+    status_ = plainLabel(QStringLiteral("打开本地 CSV / TSV 或加载示例。先检查预览，再确认坐标、时间、字段与单位。"), this);
     status_->setObjectName(QStringLiteral("historyImportStatus"));
     layout->addWidget(status_);
     issues_ = new QPlainTextEdit(this);
@@ -184,7 +184,7 @@ HistoryPage::HistoryPage(QWidget *parent) : QWidget(parent) {
 
     connect(open_, &QPushButton::clicked, this, [this] {
         const QString path = QFileDialog::getOpenFileName(
-            this, QStringLiteral("打开历史 CSV"), {}, QStringLiteral("CSV (*.csv);;所有文件 (*)"));
+            this, QStringLiteral("打开历史数据"), {}, QStringLiteral("表格 (*.csv *.tsv);;所有文件 (*)"));
         if (!path.isEmpty()) {
             openCsv(path);
         }
@@ -300,7 +300,7 @@ void HistoryPage::openCsv(const QString &path) {
     issues_->clear();
     showTable({}, {});
     setBusy(true);
-    status_->setText(QStringLiteral("正在读取 CSV 预览…"));
+    status_->setText(QStringLiteral("正在读取表格预览…"));
     auto *watcher = new QFutureWatcher<history::CsvPreview>(this);
     connect(watcher, &QFutureWatcher<history::CsvPreview>::finished, this, [this, watcher] {
         job_ = nullptr;

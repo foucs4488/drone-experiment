@@ -180,8 +180,14 @@ add_library(command_center_window STATIC
     apps/command_center/recording_assessment_page.cpp
     apps/command_center/simulation_panel.cpp
     apps/command_center/workspace_page_controls.cpp
+    apps/command_center/workspace_tools.cpp
     apps/command_center/simulation_panel.h)
 set_target_properties(command_center_window PROPERTIES AUTOMOC ON)
+qt_add_resources(command_center_window "workbench_guide"
+    PREFIX "/guide" BASE "docs/testing" FILES docs/testing/manual-test-cases.md docs/testing/first-run.md)
+qt_add_resources(command_center_window "workbench_examples"
+    PREFIX "/guide" BASE "data/samples" FILES data/samples/course-check.csv
+           data/samples/course-check.tsv data/samples/course-invalid-duplicate.csv)
 qt_add_resources(command_center_window "workbench_brand"
     PREFIX "/workbench" BASE "packaging/linux" FILES packaging/linux/ouc-radar-workbench.png)
 qt_add_resources(command_center_window "workbench_controls"
@@ -197,7 +203,14 @@ add_executable(CommandCenter apps/command_center/main.cpp)
 target_link_libraries(CommandCenter PRIVATE command_center_window)
 if(WIN32)
     set_target_properties(CommandCenter PROPERTIES WIN32_EXECUTABLE TRUE)
-    target_sources(CommandCenter PRIVATE packaging/windows/command_center.rc)
+    foreach(program IN ITEMS CommandCenter RadarSimulator)
+        target_sources(${program} PRIVATE packaging/windows/command_center.rc)
+        target_compile_definitions(${program} PRIVATE
+            RADAR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
+            RADAR_VERSION_MINOR=${PROJECT_VERSION_MINOR}
+            RADAR_VERSION_PATCH=${PROJECT_VERSION_PATCH}
+            RADAR_PROGRAM="${program}")
+    endforeach()
 endif()
 function(radar_history_examples target)
     qt_add_resources(${target} "history_examples"
@@ -291,6 +304,15 @@ if(BUILD_TESTING)
     # This test owns the default instance lock and repeatedly releases/rebinds several UDP ports.
     set_tests_properties(workbench_lifecycle PROPERTIES RUN_SERIAL TRUE TIMEOUT 60
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(workspace_tools_test tests/ui/workspace_tools_test.cpp)
+    target_link_libraries(workspace_tools_test PRIVATE command_center_window)
+    target_compile_definitions(workspace_tools_test PRIVATE RADAR_VERSION="${PROJECT_VERSION}")
+    if(MSVC)
+        target_compile_options(workspace_tools_test PRIVATE /utf-8)
+    endif()
+    add_test(NAME workspace_tools COMMAND workspace_tools_test)
+    set_tests_properties(workspace_tools PROPERTIES TIMEOUT 40 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(workspace_test tests/ui/workspace_test.cpp)
     target_link_libraries(workspace_test PRIVATE command_center_window)

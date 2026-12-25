@@ -20,6 +20,11 @@ int main() {
     using namespace radar::history;
     QTemporaryDir dir;
     CHECK(dir.isValid());
+    const auto tabPath = dir.filePath("trajectory.tsv");
+    CHECK(write(tabPath, "elapsed_ms\tid\tx\ty\n0\tA,1\t4\t8\n500\tA,1\t8\t9\n"));
+    const auto tabHeader = previewCsv(tabPath).header;
+    const auto tab = importCsv(tabPath, tabHeader, suggestMapping(tabHeader));
+    CHECK(tab.error.isEmpty() && tab.rows.size() == 2 && tab.rows.first().id == "A,1");
     const auto path = dir.filePath("history.csv");
     CHECK(write(path, "\xef\xbb\xbf" "timestamp,id,latitude,longitude,altitude_ft,speed_knots,note\r\n"
         "2020-01-01T02:00:01+02:00,\"A, \"\"one\"\"\",1,2,1000,36,\"two\r\nlines\"\r\n"

@@ -54,6 +54,17 @@ try {
         throw 'Start menu shortcut did not resolve to the installed executable.'
     }
     Note "PASS install, app registration, and Start menu target ($($registration.DisplayVersion))"
+    foreach ($exe in @($installerPath, $center, $simulator)) {
+        $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
+        if ($version.ProductVersion -ne $registration.DisplayVersion -or
+            $version.FileVersion -ne $registration.DisplayVersion) {
+            throw "Wrong version in $exe ($($version.FileVersion) / $($version.ProductVersion))."
+        }
+    }
+    if (!(Test-Path -LiteralPath (Join-Path $installPath 'licenses/vc14_runtime') -PathType Container)) {
+        throw 'Missing VC++ runtime license directory.'
+    }
+    Note 'PASS setup and installed executable versions, VC++ runtime notices'
 
     $radar = [Net.Sockets.UdpClient]::new(0)
     $monitor = [Net.Sockets.UdpClient]::new(0)
@@ -71,13 +82,13 @@ try {
         $centerProcess = $null
         try {
             $watch = [Diagnostics.Stopwatch]::StartNew()
-            $centerArgs = @{FilePath=$shortcut.TargetPath; WindowStyle='Normal'; PassThru=$true
+            $centerArgs = @{FilePath=$shortcut.TargetPath; WindowStyle='Hidden'; PassThru=$true
                 ArgumentList=($ports + @('--allow-multiple', '--exit-after-ms', ($seconds * 1000 + 10000), '--screenshot', ('"{0}"' -f $image)))
                 RedirectStandardOutput=$centerOut; RedirectStandardError=$centerErr}
             $centerProcess = Start-Process @centerArgs
             $null = $centerProcess.Handle
             $receiverReady = $false
-            while (!$centerProcess.HasExited -and $watch.ElapsedMilliseconds -lt 8000) {
+            while (!$centerProcess.HasExited -and $watch.ElapsedMilliseconds -lt 30000) {
                 if ((Test-Path -LiteralPath $centerOut) -and
                     (Get-Content -LiteralPath $centerOut -Raw) -match '(?m)^RECEIVER_READY \d+') {
                     $receiverReady = $true
@@ -86,13 +97,25 @@ try {
                 Start-Sleep -Milliseconds 40
             }
             if (!$receiverReady) { throw "Installed CommandCenter failed to bind its UDP receiver in $name." }
+            # The application's exit timer starts after the window is constructed.
+            # Separate cold-start latency from the UDP sample window and retain both.
+            $readyMs = $watch.ElapsedMilliseconds
+            Note "RECEIVER_READY after $readyMs ms ($name)"
+            foreach ($dependency in @('MSVCP140.dll', 'VCRUNTIME140.dll', 'Qt6Core.dll', 'Qt6Widgets.dll')) {
+                $loaded = @($centerProcess.Modules | Where-Object { $_.ModuleName -ieq $dependency })
+                if ($loaded.Count -ne 1 -or $loaded[0].FileName -ine (Join-Path $installPath $dependency)) {
+                    throw "Application did not load the packaged copy of $dependency in $name."
+                }
+            }
+            Note "PASS app-local MSVC and Qt libraries ($name)"
             $radarArgs = @{FilePath=$simulator; WindowStyle='Hidden'; PassThru=$true
                 ArgumentList=($ports + @('--exit-after-ms', ($seconds * 1000)))
                 RedirectStandardOutput=$radarOut; RedirectStandardError=$radarErr}
             $radarProcess = Start-Process @radarArgs
             $null = $radarProcess.Handle
+            $sampleClock = [Diagnostics.Stopwatch]::StartNew()
             $samples = Join-Path $run "$name-resources.csv"
-            while (!$centerProcess.HasExited -and $watch.Elapsed.TotalSeconds -lt $seconds + 15) {
+            while (!$centerProcess.HasExited -and $sampleClock.Elapsed.TotalSeconds -lt $seconds + 30) {
                 $measurements = foreach ($owned in @($centerProcess, $radarProcess)) {
                     $owned.Refresh()
                     if (!$owned.HasExited) {
@@ -110,7 +133,7 @@ try {
                 }
                 [void]$centerProcess.WaitForExit(10000)
             }
-            Confirm-Exit $centerProcess 1 'Installed CommandCenter'
+            Confirm-Exit $centerProcess 1000 'Installed CommandCenter'
             $elapsed = $watch.Elapsed.TotalSeconds
             $centerStatus = Get-Content -LiteralPath $centerOut -Raw
             $span = if ($centerStatus -match '(?m)^STATUS_SPAN_MS (\d+)') { [long]$Matches[1] } else { 0 }

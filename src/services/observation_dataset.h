@@ -46,6 +46,8 @@ struct EvaluationDataset {
     QString id;
     QString name;
     csv::SourceFile inputFile;
+    QByteArray inputSha256; // Hash the exact bytes decoded during this validation.
+    QString inputFormat;
     Source source = Source::BuiltInSimulation;
     Clock clock = Clock::VirtualMilliseconds;
     QVector<Observation> observations;
@@ -75,6 +77,7 @@ struct Validation {
     qsizetype uniqueTracks = 0;
     qint64 sortUs = 0;
     bool reordered = false;
+    qsizetype largestSnapshot = 0;
     std::optional<qint64> firstMs;
     std::optional<qint64> lastMs;
 };

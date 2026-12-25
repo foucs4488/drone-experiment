@@ -218,11 +218,14 @@ ObservationPage::ObservationPage(QWidget *parent) : QWidget(parent), builtIn_(bu
     auto *row = new QHBoxLayout;
     source_ = new QComboBox(this);
     source_->setObjectName(QStringLiteral("observationSource"));
-    source_->addItems({QStringLiteral("内置仿真"), QStringLiteral("用户 CSV")});
+    source_->addItems({QStringLiteral("内置仿真"), QStringLiteral("用户 CSV / TSV")});
     auto *sourceLabel = new QLabel(QStringLiteral("数据源"), this);
     sourceLabel->setBuddy(source_);
-    open_ = new QPushButton(QStringLiteral("打开严格 CSV…"), this);
+    open_ = new QPushButton(QStringLiteral("打开严格 CSV / TSV…"), this);
+    open_->setObjectName("openObservationFile");
+    open_->setToolTip("读取 UTF-8 逗号或制表符文件。先校验，确认才替换。");
     auto *save = new QPushButton(QStringLiteral("保存模板…"), this);
+    save->setObjectName("saveObservationTemplate");
     row->addWidget(sourceLabel);
     row->addWidget(source_);
     scene_ = new QPushButton("场景设置…", this);
@@ -335,7 +338,7 @@ ObservationPage::ObservationPage(QWidget *parent) : QWidget(parent), builtIn_(bu
 
     dialog_ = new QDialog(this);
     dialog_->setAttribute(Qt::WA_WindowPropagation);
-    dialog_->setWindowTitle(QStringLiteral("严格 CSV 校验"));
+    dialog_->setWindowTitle(QStringLiteral("航迹文件校验"));
     dialog_->resize(760, 500);
     auto *form = new QVBoxLayout(dialog_);
     file_ = new QLabel(dialog_);
@@ -380,7 +383,7 @@ ObservationPage::ObservationPage(QWidget *parent) : QWidget(parent), builtIn_(bu
     connect(frame_, &QSpinBox::valueChanged, this, &ObservationPage::showSnapshot);
     connect(open_, &QPushButton::clicked, this, [this] {
         pause();
-        const auto path = QFileDialog::getOpenFileName(this, QStringLiteral("读取严格航迹 CSV"), {}, QStringLiteral("CSV (*.csv)"));
+        const auto path = QFileDialog::getOpenFileName(this, QStringLiteral("读取严格航迹表"), {}, QStringLiteral("航迹表格 (*.csv *.tsv);;所有文件 (*)"));
         if (!path.isEmpty()) openCsv(path);
     });
     connect(save, &QPushButton::clicked, this, &ObservationPage::saveTemplate);
@@ -508,7 +511,7 @@ void ObservationPage::showSnapshot() {
     showReading();
     time_->setText(active_ ? timeLabel(active_->snapshots.at(frame_->value() - 1).timestampMs, active_->clock) : QString());
     if (!active_) {
-        metadata_->setText(QStringLiteral("用户 CSV 尚未载入。"));
+        metadata_->setText(QStringLiteral("用户文件尚未载入。"));
         return;
     }
     auto description = QStringLiteral("%1 条观测   /   %2 个批号   /   第 %3 帧，共 %4 帧   /   本帧 %5 条")
@@ -516,7 +519,8 @@ void ObservationPage::showSnapshot() {
         .arg(active_->snapshots.size()).arg(model_->rowCount());
     if (plot_->pointsShown() < model_->rowCount())
         description += QStringLiteral(" · 图中抽样 %1 点").arg(plot_->pointsShown());
-    metadata_->setToolTip(active_->name);
+    metadata_->setToolTip(active_->inputSha256.isEmpty() ? active_->name :
+        active_->name + "\nSHA-256  " + QString::fromLatin1(active_->inputSha256));
     metadata_->setText(description + "    ·    " + active_->name);
 }
 
@@ -531,7 +535,7 @@ void ObservationPage::showReading() {
     const auto &row = model_->at(index.row());
     plot_->select(&row);
     QStringList lines{QStringLiteral("批号 %1").arg(row.trackId), timeLabel(row.timestampMs, active_->clock)};
-    if (row.sourceLine) lines.append(QStringLiteral("CSV 第 %1 行").arg(row.sourceLine));
+    if (row.sourceLine) lines.append(QStringLiteral("%1 第 %2 行").arg(active_->inputFormat).arg(row.sourceLine));
     if (!row.value(Elevation)) lines.append(QStringLiteral("俯仰缺失，图中采用二维近似。"));
     const auto names = header();
     for (int i = 0; i < FieldCount; ++i) {
@@ -544,7 +548,7 @@ void ObservationPage::showReading() {
 
 void ObservationPage::openCsv(const QString &path) {
     pause();
-    if (job_ || path.isEmpty()) return;
+    if (job_ || sceneJob_ || dialog_->isVisible() || path.isEmpty()) return;
     pending_ = {};
     open_->setEnabled(false);
     apply_->setEnabled(false);
@@ -591,6 +595,13 @@ void ObservationPage::finishValidation() {
     if (!pending_.error.isEmpty()) lines.append(pending_.error);
     lines.append(QStringLiteral("已读 %1 条 · 通过 %2 条 · 拒收 %3 条 · 唯一批号 %4")
         .arg(pending_.total).arg(pending_.passed).arg(pending_.rejected).arg(pending_.uniqueTracks));
+    if (pending_.candidate) {
+        const auto &d = *pending_.candidate;
+        lines.append(QStringLiteral("%1 · %2 帧 · 同一毫秒最多 %3 个目标 · 确认后旧方案会清空")
+            .arg(d.inputFormat).arg(d.snapshots.size()).arg(pending_.largestSnapshot));
+        if (pending_.largestSnapshot == 1 && pending_.uniqueTracks > 1)
+            lines.append(QStringLiteral("提示：各批号时间不同，每帧仅 1 个目标。程序不会自动合并时间。"));
+    }
     if (pending_.firstMs && pending_.lastMs) {
         lines.append(QStringLiteral("UTC 范围  %1 — %2")
             .arg(timeLabel(*pending_.firstMs, Clock::UnixUtcMilliseconds),
@@ -606,6 +617,8 @@ void ObservationPage::finishValidation() {
         lines.append(QStringLiteral("第 %1 行  %2").arg(issue.line).arg(issue.reason));
     if (pending_.rejected > pending_.issues.size())
         lines.append(QStringLiteral("报告显示前 %1 条错误。").arg(pending_.issues.size()));
+    if (pending_.candidate)
+        lines.append("SHA-256  " + QString::fromLatin1(pending_.candidate->inputSha256));
     report_->setPlainText(lines.join(u'\n'));
     apply_->setEnabled(pending_.candidate != nullptr);
 }

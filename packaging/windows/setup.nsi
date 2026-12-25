@@ -6,6 +6,12 @@ InstallDirRegKey HKCU "Software\OUC Radar Lab\Workbench" "InstallLocation"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 ManifestDPIAwareness true
+VIProductVersion "${PRODUCT_VERSION}.0"
+VIAddVersionKey "ProductName" "雷达监测工作台"
+VIAddVersionKey "ProductVersion" "${PRODUCT_VERSION}"
+VIAddVersionKey "FileVersion" "${PRODUCT_VERSION}"
+VIAddVersionKey "FileDescription" "OUC Radar Workbench Setup"
+VIAddVersionKey "LegalCopyright" "OUC Radar Lab"
 
 !include "MUI2.nsh"
 !include "x64.nsh"

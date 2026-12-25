@@ -202,6 +202,10 @@ QString save(const QString &path, const EvaluationDataset &data, int frame, cons
         {"references_m_mps_mps", QJsonArray{s.range, s.speed, s.closing}},
         {"weights", QJsonArray{s.nearWeight, s.speedWeight, s.trendWeight}},
         {"targets", results}, {"events", QJsonArray::fromStringList(events)}};
+    if (!data.inputSha256.isEmpty()) {
+        document["input_sha256"] = QString::fromLatin1(data.inputSha256);
+        document["input_format"] = data.inputFormat;
+    }
     const auto bytes = csv ? csvBytes : QJsonDocument(document).toJson(QJsonDocument::Compact);
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) return file.errorString();

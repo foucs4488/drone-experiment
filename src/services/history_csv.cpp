@@ -264,7 +264,7 @@ ImportResult importCsv(const QString &path, const QStringList &expectedHeader, c
     qint64 latest = kEarliestMs;
     while (reader.next(fields)) {
         if (++result.total > kMaxHistoryRows) {
-            result.error = QStringLiteral("CSV 超过 500,000 条记录。");
+            result.error = QStringLiteral("表格超过 500,000 条记录。");
             result.rows.clear();
             return result;
         }
@@ -374,7 +374,7 @@ ImportResult importCsv(const QString &path, const QStringList &expectedHeader, c
     return result;
 } catch (const std::bad_alloc &) {
     ImportResult result;
-    result.error = QStringLiteral("内存不足，请缩小 CSV 后重试。");
+    result.error = QStringLiteral("内存不足，请缩小表格后重试。");
     return result;
 }
 

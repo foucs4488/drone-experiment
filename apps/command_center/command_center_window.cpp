@@ -7,6 +7,7 @@
 #include "simulation_panel.h"
 #include "workspace_navigation.h"
 #include "workspace_page_controls.h"
+#include "workspace_tools.h"
 #include "workspace_theme.h"
 #include "config/config_panel.h"
 #include "config/radar_config_command_service.h"
@@ -30,7 +31,6 @@
 #include <QLabel>
 #include <QMenu>
 #include <QLineEdit>
-#include <QMessageBox>
 #include <QCoreApplication>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -152,17 +152,6 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     help->setShortcut(QKeySequence(Qt::Key_F1));
     help->setToolTip(QStringLiteral("使用帮助与版本 (F1)"));
     topLayout->addWidget(help);
-    connect(help, &QToolButton::clicked, this, [this] {
-        QMessageBox::information(this, QStringLiteral("工作台帮助"),
-            QStringLiteral("雷达监测工作台  %1\n\n"
-                           "Ctrl+2  启动本地仿真，Ctrl+1  查看实时航迹。\n"
-                           "Ctrl+4  查看端口和进程，Ctrl+J  打开日志。\n"
-                           "Ctrl+5  历史回放和轨迹热力图。\n"
-                           "Ctrl+6 / 7  质量复核和合成录像实验。\n"
-                           "Ctrl+8  选择内置仿真或用严格 CSV 替换，进入模拟决策。\n\n"
-                           "端口冲突时请先检查已有窗口。模拟决策只保存本地结果。")
-                .arg(QCoreApplication::applicationVersion()));
-    });
     auto *compactMode = menu->addAction(QStringLiteral("图标活动栏和标签页"));
     compactMode->setObjectName(QStringLiteral("workspaceCompactMode"));
     compactMode->setCheckable(true);
@@ -189,8 +178,6 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
                                 QStringLiteral("航迹复核"), QStringLiteral("运行监控"),
                                 QStringLiteral("历史数据"), QStringLiteral("仿真复核"),
                                 QStringLiteral("观测评估"), QStringLiteral("航迹校验与决策")};
-    topLayout->insertWidget(3, createPageJump(top, *pages, pageNames));
-    topLayout->insertStretch(4);
     constexpr std::array<WorkspaceIcon, 8> icons{WorkspaceIcon::Radar, WorkspaceIcon::Controls,
         WorkspaceIcon::Review, WorkspaceIcon::Monitor, WorkspaceIcon::History,
         WorkspaceIcon::Scenario, WorkspaceIcon::Analysis, WorkspaceIcon::Document};
@@ -483,6 +470,10 @@ CommandCenterWindow::CommandCenterWindow(quint16 localPort, quint16 radarPort, Q
     pages->addWidget(recordingAssessment);
     auto *observations = new ObservationPage(pages);
     pages->addWidget(observations);
+    auto *tools = new WorkspaceTools(*this, *pages, *history, *observations);
+    connect(help, &QToolButton::clicked, tools, &WorkspaceTools::showHelp);
+    topLayout->insertWidget(3, createPageJump(top, *pages, pageNames, tools->commands(toggleOutput, theme)));
+    topLayout->insertStretch(4);
     connect(pages, &QStackedWidget::currentChanged, pages,
             [this, pages, history, courseReview, recordingAssessment, observations, offlineStatus](int) {
         const bool historyMode = pages->currentWidget() == history;

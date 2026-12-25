@@ -137,10 +137,12 @@ void connectPageTabs(QTabBar &tabs, QStackedWidget &pages, const QStringList &na
     });
 }
 
-QPushButton *createPageJump(QWidget *toolbar, QStackedWidget &pages, const QStringList &names) {
-    auto *jump = new QPushButton(QStringLiteral("快速跳转    Ctrl+P"), toolbar);
+QPushButton *createPageJump(QWidget *toolbar, QStackedWidget &pages, const QStringList &names,
+                            const QList<WorkspaceCommand> &commands) {
+    auto *jump = new QPushButton(QStringLiteral("页面与操作    Ctrl+P"), toolbar);
     jump->setObjectName(QStringLiteral("workspaceQuickJump"));
-    jump->setMinimumWidth(300);
+    jump->setMinimumWidth(264);
+    jump->setToolTip("Ctrl+P 查找页面，Ctrl+Shift+P 查找操作");
     auto *popup = new QDialog(toolbar, Qt::Dialog | Qt::FramelessWindowHint);
     popup->setObjectName(QStringLiteral("workspaceJumpDialog"));
     popup->setWindowTitle(QStringLiteral("快速跳转"));
@@ -150,8 +152,8 @@ QPushButton *createPageJump(QWidget *toolbar, QStackedWidget &pages, const QStri
     layout->setContentsMargins(12, 12, 12, 12);
     auto *filter = new QLineEdit(popup);
     filter->setObjectName(QStringLiteral("workspaceJumpFilter"));
-    filter->setPlaceholderText(QStringLiteral("输入页面名称…"));
-    filter->setAccessibleName(QStringLiteral("筛选工作区页面"));
+    filter->setPlaceholderText(QStringLiteral("输入页面名称，或输入 > 查找操作"));
+    filter->setAccessibleName(QStringLiteral("查找页面或操作"));
     auto *results = new QListWidget(popup);
     results->setObjectName(QStringLiteral("workspaceJumpResults"));
     results->setAlternatingRowColors(true);
@@ -160,24 +162,39 @@ QPushButton *createPageJump(QWidget *toolbar, QStackedWidget &pages, const QStri
     layout->addWidget(filter);
     layout->addWidget(results, 1);
     layout->addWidget(hint);
-    const auto update = [popup, results, hint, names](const QString &text) {
+    const auto update = [popup, results, hint, names, commands](const QString &text) {
         results->clear();
-        for (int page = 0; page < names.size(); ++page) {
+        const bool actions = text.startsWith(u'>');
+        const auto query = text.mid(actions ? 1 : 0).simplified().split(u' ', Qt::SkipEmptyParts);
+        if (actions) {
+            for (int i = 0; i < commands.size(); ++i) {
+                const auto &command = commands.at(i);
+                const auto words = command.label + u' ' + command.keywords;
+                if (!std::all_of(query.begin(), query.end(), [&](const QString &term) {
+                    return words.contains(term, Qt::CaseInsensitive);
+                })) continue;
+                auto *item = new QListWidgetItem(command.label, results);
+                item->setData(Qt::UserRole, -1 - i);
+            }
+        } else for (int page = 0; page < names.size(); ++page) {
             if (!names.at(page).contains(text.trimmed(), Qt::CaseInsensitive)) continue;
             auto *item = new QListWidgetItem(QStringLiteral("%1    Ctrl+%2").arg(names.at(page)).arg(page + 1), results);
             item->setData(Qt::UserRole, page);
         }
         if (results->count()) results->setCurrentRow(0);
         results->setVisible(results->count() != 0);
-        results->setFixedHeight(qMax(1, results->count()) * 30 + 2);
-        hint->setText(results->count() ? QStringLiteral("↑↓ 选择   Enter 打开   Esc 关闭")
-                                      : QStringLiteral("没有匹配的页面"));
+        results->setFixedHeight(std::clamp(int(results->count()), 1, 8) * 32 + 4);
+        hint->setText(results->count() ? (actions ? QStringLiteral("↑↓ 选择   Enter 执行   Esc 关闭")
+                                                 : QStringLiteral("↑↓ 选择   Enter 打开   > 操作   Esc 关闭"))
+                                      : (actions ? QStringLiteral("没有匹配的操作") : QStringLiteral("没有匹配的页面")));
         popup->resize(448, popup->sizeHint().height());
     };
-    const auto choose = [&pages, popup](QListWidgetItem *item) {
-        if (!item) return;
-        pages.setCurrentIndex(item->data(Qt::UserRole).toInt());
+    const auto choose = [&pages, popup, commands](QListWidgetItem *item) {
+        if (!item || !popup->isVisible()) return;
+        const int key = item->data(Qt::UserRole).toInt();
         popup->accept();
+        if (key >= 0) pages.setCurrentIndex(key);
+        else commands.at(-1 - key).run();
     };
     QObject::connect(filter, &QLineEdit::textChanged, popup, update);
     QObject::connect(results, &QListWidget::itemActivated, popup, choose);
@@ -193,17 +210,21 @@ QPushButton *createPageJump(QWidget *toolbar, QStackedWidget &pages, const QStri
             }
         });
     }
-    const auto show = [toolbar, popup, filter, update] {
-        filter->clear();
-        update({});
+    const auto show = [toolbar, popup, filter, update](bool actions) {
+        const QString initial = actions ? QStringLiteral("> ") : QString{};
+        filter->setText(initial);
+        update(initial);
         const auto *window = toolbar->window();
         popup->move(window->mapToGlobal(QPoint((window->width() - popup->width()) / 2, toolbar->height() + 8)));
         popup->open();
         filter->setFocus();
     };
-    QObject::connect(jump, &QPushButton::clicked, popup, show);
+    QObject::connect(jump, &QPushButton::clicked, popup, [show] { show(false); });
     auto *key = new QShortcut(QKeySequence(QStringLiteral("Ctrl+P")), toolbar->window());
-    QObject::connect(key, &QShortcut::activated, popup, show);
+    QObject::connect(key, &QShortcut::activated, popup, [show] { show(false); });
+    auto *actionKey = new QShortcut(QKeySequence("Ctrl+Shift+P"), toolbar->window());
+    actionKey->setObjectName("workspaceCommands");
+    QObject::connect(actionKey, &QShortcut::activated, popup, [show] { show(true); });
     return jump;
 }
 

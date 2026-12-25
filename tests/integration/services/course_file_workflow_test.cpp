@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QCryptographicHash>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -52,6 +53,24 @@ int main(int argc, char **argv) {
     CHECK(targets.size() == 1 && targets.first().toObject().value("group").toInt() == 2);
     CHECK(targets.first().toObject().value("source_line").toInt() == 4);
     CHECK(!bytes.contains(work.path().toUtf8()));
+    QFile original(input);
+    CHECK(original.open(QIODevice::ReadOnly));
+    CHECK(report.value("input_format") == "CSV");
+    CHECK(report.value("input_sha256").toString().toLatin1() ==
+          QCryptographicHash::hash(original.readAll(), QCryptographicHash::Sha256).toHex());
+    original.close();
+    const auto tab = validateCsv(samples.filePath("course-check.tsv"));
+    CHECK(tab.candidate && tab.candidate->inputSha256 != data.inputSha256);
+    CHECK(tab.candidate->inputFormat == "TSV" && tab.largestSnapshot == 2);
+    const auto tabPlan = evaluate(*tab.candidate, 1, {}, cancel);
+    CHECK(valid(tabPlan, *tab.candidate, 1) && tabPlan.rows.first().score() == second.rows.first().score());
+    const auto tabResult = work.filePath("tab-result.json");
+    CHECK(save(tabResult, *tab.candidate, 1, tabPlan, {}, cancel).isEmpty());
+    QFile tabJson(tabResult);
+    CHECK(tabJson.open(QIODevice::ReadOnly));
+    const auto tabDoc = QJsonDocument::fromJson(tabJson.readAll()).object();
+    CHECK(tabDoc["input_format"] == "TSV" && tabDoc["source"] == "UserCsvImport");
+    CHECK(tabDoc["input_sha256"].toString().toLatin1() == tab.candidate->inputSha256);
     json.close();
     CHECK(!save(input, data, 1, second, {}, cancel).isEmpty());
     CHECK(validateCsv(input).passed == 3);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QStringList>
+#include <functional>
 #include <QStackedWidget>
 
 class QPushButton;
@@ -17,6 +18,12 @@ public:
 };
 
 void connectPageTabs(QTabBar &tabs, QStackedWidget &pages, const QStringList &pageNames, QSettings *settings);
-QPushButton *createPageJump(QWidget *toolbar, QStackedWidget &pages, const QStringList &pageNames);
+struct WorkspaceCommand {
+    QString label;
+    QString keywords;
+    std::function<void()> run;
+};
+QPushButton *createPageJump(QWidget *toolbar, QStackedWidget &pages, const QStringList &pageNames,
+                            const QList<WorkspaceCommand> &commands);
 
 } // namespace radar::app

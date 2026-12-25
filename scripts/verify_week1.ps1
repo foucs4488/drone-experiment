@@ -260,6 +260,25 @@ function Test-Documents {
     $matrix = Get-Content -Raw -LiteralPath (Join-Path $testing 'traceability-matrix.md') -Encoding UTF8
     $defects = Get-Content -Raw -LiteralPath (Join-Path $testing 'defect-log.md') -Encoding UTF8
     $regression = Get-Content -Raw -LiteralPath (Join-Path $testing 'regression-log.md') -Encoding UTF8
+    $manualIds = @{}
+    foreach ($name in @('manual-test-cases', 'feature-inventory')) {
+        $text = Get-Content -LiteralPath (Join-Path $testing "$name.md") -Raw -Encoding UTF8
+        $entries = @([regex]::Matches($text, '(?m)^\| ([A-Z]+-[0-9]{2}) \|.*$'))
+        $manualIds[$name] = @($entries | ForEach-Object { $_.Groups[1].Value })
+        if ($entries.Count -lt 36 -or ($manualIds[$name] | Group-Object | Where-Object Count -ne 1)) {
+            throw "Missing or duplicate tests in $name."
+        }
+        foreach ($entry in $entries) {
+            if ($entry.Value.Split('|').Count -ne 6 -or
+                ($name -eq 'manual-test-cases' -and $entry.Value -notmatch '\| \*\*[^*]+\*\*')) {
+                throw "Check four columns and manual title in $name for $($entry.Groups[1].Value)."
+            }
+        }
+    }
+    if (Compare-Object $manualIds['manual-test-cases'] $manualIds['feature-inventory']) {
+        throw 'The offline test guide and feature inventory have different IDs.'
+    }
+    Write-Summary "PASS E offline guide: $($manualIds['manual-test-cases'].Count) unique IDs match inventory"
     $casePattern = '(?:PROT|NET|SIM|ALG|GRP|UI|CFG|QA)-\d{3}'
     $caseRows = [regex]::Matches($cases, "(?m)^\| ($casePattern) \|([^|]+)\|")
     $ids = @($caseRows | ForEach-Object { $_.Groups[1].Value })
