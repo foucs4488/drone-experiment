@@ -114,7 +114,7 @@ int main(int argc, char **argv) {
         search->setText(id.toLower());
         CHECK(topics->currentRow() == i && content->toPlainText().contains("预期结果"));
     }
-    CHECK(ids.size() >= 42);
+    CHECK(ids.size() >= 43);
     if (app.arguments().size() > 1) {
         QFile inventory(app.arguments().at(1));
         CHECK(inventory.open(QIODevice::ReadOnly));

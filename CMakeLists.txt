@@ -181,6 +181,7 @@ add_library(command_center_window STATIC
     apps/command_center/simulation_panel.cpp
     apps/command_center/workspace_page_controls.cpp
     apps/command_center/workspace_tools.cpp
+    apps/command_center/guide_progress.cpp
     apps/command_center/simulation_panel.h)
 set_target_properties(command_center_window PROPERTIES AUTOMOC ON)
 qt_add_resources(command_center_window "workbench_guide"
@@ -320,6 +321,16 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME workspace_tools COMMAND workspace_tools_test "${CMAKE_CURRENT_SOURCE_DIR}/docs/testing/feature-inventory.md")
     set_tests_properties(workspace_tools PROPERTIES TIMEOUT 40 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(guide_progress_test tests/ui/guide_progress_test.cpp)
+    radar_history_examples(guide_progress_test)
+    target_link_libraries(guide_progress_test PRIVATE command_center_window)
+    target_compile_definitions(guide_progress_test PRIVATE RADAR_VERSION="${PROJECT_VERSION}")
+    if(MSVC)
+        target_compile_options(guide_progress_test PRIVATE /utf-8)
+    endif()
+    add_test(NAME guide_progress COMMAND guide_progress_test)
+    set_tests_properties(guide_progress PROPERTIES TIMEOUT 35 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(workspace_test tests/ui/workspace_test.cpp)
     target_link_libraries(workspace_test PRIVATE command_center_window)

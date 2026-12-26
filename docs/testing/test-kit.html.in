@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>雷达监测工作台 $version · 使用与测试</title>
+<style>
+*{box-sizing:border-box}html{scroll-padding-top:24px}
+body{margin:0;color:#1e3143;background:#fff;font:16px/1.75 "Segoe UI","Microsoft YaHei UI",sans-serif}
+a{color:#075b99;text-decoration-thickness:1px;text-underline-offset:3px}a:hover{color:#064b5e}
+header{background:#101f32;color:#fff;padding:38px max(6%,(100% - 1120px)/2)}
+header p{color:#c5d5e4;margin:6px 0}header b{color:#6ee7ef;font-size:14px;letter-spacing:1px}
+h1,h2,h3{line-height:1.35;margin:10px 0;font-weight:650}
+h1{font-size:clamp(26px,4vw,36px)}h2{margin:40px 0 14px;font-size:23px;color:#132c49}
+p{margin:10px 0}main{max-width:1180px;padding:0 30px 80px;display:grid;grid-template-columns:220px minmax(0,1fr);gap:48px;margin:auto}
+nav{position:sticky;top:20px;align-self:start;max-height:94vh;overflow:auto;padding:18px 10px 20px 0}
+nav a{display:block;padding:5px 10px;text-decoration:none;font-size:15px;color:#324861}
+nav a:hover{background:#e5f4f7}nav .primary{color:#075b99;font-weight:650;border-left:3px solid #1595a3}
+article{padding:18px 0;border-top:1px solid #d6e1eb;break-inside:avoid}
+article:target{border-top-color:#008599}h3 a{display:inline-block;width:106px;font-size:16px}
+.expect{padding-left:12px;border-left:3px solid #2196a6;color:#214b55}
+input{font:inherit;width:min(100%,450px);padding:6px 12px;border:1px solid #8198ae;border-radius:5px}
+label{display:block;margin:16px 0}label[hidden]{display:none}output{margin-left:8px;color:#245673}
+li{margin:7px 0}ul{padding-left:20px}pre{padding:18px;background:#eef3f7;overflow:auto;font-size:14px}
+small{color:#475b71;font-size:14px}
+@media(max-width:780px){main{display:block;padding:0 6% 60px}nav{position:static;margin-top:8px}nav a{display:inline-block}h3 a{width:auto;margin-right:12px}}
+@media print{nav,.search{display:none}main{display:block;padding:0}body,header,header p,header b{color:#111;background:white;font-size:11pt}
+header{padding:0}article[hidden]{display:block}pre{white-space:pre-wrap;overflow-wrap:anywhere}h2,h3{break-after:avoid}}
+</style>
+<header id="top">
+<b>OUC RADAR WORKBENCH　/　$version</b>
+<h1>雷达监测工作台使用与测试</h1>
+<p>解压后打开本页，所有样例都在 samples 文件夹。测试时在工作台按 F1 记录结果。</p>
+</header>
+<main>
+<nav aria-label="手册目录">
+<a class="primary" href="#cases">$count 项测试用例</a><a class="primary" href="#samples">样例与模板</a>
+$links
+<a href="#ports">端口冲突测试</a><a href="#top">返回页首 ↑</a>
+</nav>
+<div>
+<h2 id="samples">样例与模板</h2>
+<p>请复制样例后再改动。拖入工作台时只选一个文件。Excel 工作簿须先另存为 UTF-8 文本。</p>
+<ul>
+<li><strong>Ctrl+8 模拟决策</strong>　<a href="samples/course-check.csv" download>五列 CSV</a> · <a href="samples/course-check.tsv" download>同一数据 TSV</a> · <a href="samples/course-invalid-duplicate.csv" download>故意重复第 5 行</a> · <a href="samples/track-observation-template.csv" download>完整模板</a></li>
+<li><strong>Ctrl+5 历史数据</strong>　<a href="samples/overhead-crossing.csv" download>中心穿越</a> · <a href="samples/history-template.csv" download>历史模板</a> · <a href="samples/ngsim/us101.csv" download>NGSIM 道路轨迹</a> · <a href="samples/uzh-fpv/uzh-leica-indoor-forward-3.csv" download>UZH-FPV 光学轨迹</a></li>
+</ul>
+<small>道路样本由 FHWA 提供，按 CC BY-SA 3.0 分发。光学样本由苏黎世大学 Robotics and Perception Group 提供，按 CC BY-NC-SA 3.0 分发。请保留对应目录内的 <a href="samples/ngsim/README.md">道路样本说明</a>、<a href="samples/uzh-fpv/README.md">光学样本说明</a>及<a href="samples/uzh-fpv/conversion.json">转换记录</a>。</small>
+$steps
+<h2 id="cases">$count 项测试用例</h2>
+<p>首次测试从 APP-01、SIM-01、LIVE-01、NET-01 开始，再做 FILE-01、FILE-02、PLAN-01、PLAN-02、HIS-04 和 HM-01。最后再卸载。APP-03 与 APP-04 仅适用于 Windows，NET-02 需要开发构建。macOS 可用 Command 代替 Ctrl。</p>
+<p>本页用于查阅，可直接打印。请在工作台 F1 中按编号填写实际结果，点击“保存进度”。</p>
+<label class="search" hidden>查找用例　<input id="query" type="search" placeholder="输入编号、操作或预期，例如 PLAN-07"><output aria-live="polite" id="count"></output></label>
+$cases
+<h2 id="ports">端口冲突测试</h2>
+<p>以下为 Windows PowerShell 操作。先逐行执行前三行，保持窗口打开，完成 OPS-01 后再执行最后一行释放占用。</p>
+$ops
+<a href="#top">返回页首 ↑</a>
+</div>
+</main>
+<script>
+const field = document.querySelector('#query');
+const rows = Array.from(document.querySelectorAll('article'));
+function filterCases(){
+    const key = field.value.trim().toLowerCase();
+    let visible = 0;
+    for (const row of rows) {
+        row.hidden = !row.textContent.toLowerCase().includes(key);
+        if (!row.hidden) visible++;
+    }
+    document.querySelector('#count').textContent = visible ? visible + ' / ' + rows.length : '没有匹配项，请换个关键词';
+}
+field.parentElement.hidden = false;
+field.addEventListener('input',filterCases);
+filterCases();
+</script>
+</html>

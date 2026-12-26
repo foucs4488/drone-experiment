@@ -68,6 +68,7 @@ try {
     Invoke-WindowTest 'compact' 'workspace_test'
     $env:RADAR_TOOLS_CAPTURE = $toolsDir
     Invoke-WindowTest 'commands' 'workspace_tools_test' @((Join-Path $root 'docs/testing/feature-inventory.md'))
+    Invoke-WindowTest 'progress' 'guide_progress_test'
     Invoke-WindowTest 'decisions' 'observation_workspace_test'
     Invoke-WindowTest 'history' 'history_workspace_test' @($historyDir)
     Invoke-WindowTest 'heatmap' 'history_heatmap_ui_test' @((Join-Path $historyDir 'heatmap.png'))

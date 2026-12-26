@@ -1,6 +1,6 @@
 # 课程原件与提交材料核对
 
-核对日期为 2026-12-22。依据课程说明 2026-11-18 的第二至四节和 iEye 教育版 V1.00.07。原件由小组保留，仓库保存[课纲摘录](../source/software-engineering-course-spec.md)和[协议摘录](../source/ieye-radar-command-center-protocol-v1.00.07.md)。核对时直接读取本机 Word 正文、表格和嵌入图。课纲没有把高级任务标为可选。
+2026-12-26 复核。依据课程说明 2026-11-18 的第二至四节和 iEye 教育版 V1.00.07。两份 Word 原件位于仓库根目录。便于检索的版本见[课纲摘录](../source/software-engineering-course-spec.md)和[协议摘录](../source/ieye-radar-command-center-protocol-v1.00.07.md)。核对时直接读取本机 Word 正文、表格和嵌入图。课纲没有把高级任务标为可选。
 
 | 原件 | 本机文件 SHA-256 |
 | --- | --- |
@@ -22,13 +22,15 @@
 
 状态图一展示搜索、待机、跟踪之间的状态关系，图二包含上下电、展开撤收、初始化及控制台路径。两图均未解决批号映射。跟踪命令的 uint32 和航迹 uint16 保持分离。图三超时后序号递增。按表 12，0 只代表收到，正数成功，负数失败。0x1006 继续忽略。P-01 至 P-14 的依据见[协议台账](../protocol-issues.md)。
 
-## 提交文件与过程证据
+## 软件范围与课程材料边界
+
+本次交付限桌面软件、安装包及操作和测试说明。下表保留课纲原有分类，演示稿、实验或课程报告、成员名单与表决记录均不在本次制作范围。
 
 | 课程第四节第 8 条 | 当前能交给组员的材料 | 还需核实 |
 | --- | --- | --- |
 | 需求分析、总体设计 | [需求](../requirements.md)、[总体设计](../architecture.md)、[数据字典](../data-dictionary.md)、[算法接口](../algorithm/integration-contract.md) | 核对教师后续变更 |
 | 代码、配置文件和说明 | [根构建](../../CMakeLists.txt)、[依赖配置](../../environment.yml)、[源代码](../../src/)、[应用](../../apps/)、[安装](../../README.md)、[用户手册](../user-guide.md)、[测试手册](../testing/manual-test-cases.md) | 按提交版本保留源码和对应安装包 |
-| 演示 PPT | [已有图片和技术交接](../deliverables/report-ppt-handoff.md)，本页下方有演示顺序 | 该仓库未见最终 PPT，按项目约定由组员制作、排练 |
+| 演示 PPT | [已有图片和技术交接](../deliverables/report-ppt-handoff.md)，本页下方有演示顺序 | 本版软件不含演示稿 |
 | 任务和分工表 | [角色与交付表](../final-delivery/03-project-summary.md)、[成员分工](../roles/README.md)、[任务板](task-board.md) | A–E 为历史角色。补真实姓名、组长、个人任务及签字，不能从提交次数推断贡献 |
 | 项目总结报告 | [项目经验及历史问题](../final-delivery/03-project-summary.md)、[本次缺陷](../testing/defect-log.md) | 由组员结合真实协作过程完成定稿 |
 

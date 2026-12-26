@@ -2,7 +2,7 @@
 
 中国海洋大学软件工程课程项目。用一台电脑启动模拟器、接收 UDP 航迹、在圆形雷达屏上查看目标，也可在离线页导入自己的表格、回放轨迹、比较模拟评分和编组。
 
-**[下载 v1.3.0](https://github.com/foucs4488/drone-experiment/releases/tag/v1.3.0)**　[快速上手](docs/testing/first-run.md)　[用户手册](docs/user-guide.md)　[42 项测试](docs/testing/manual-test-cases.md)　[课程八项核对](docs/course-completion/course-audit.md)
+**[下载 v1.3.0](https://github.com/foucs4488/drone-experiment/releases/tag/v1.3.0)**　[快速上手](docs/testing/first-run.md)　[用户手册](docs/user-guide.md)　[43 项测试](docs/testing/manual-test-cases.md)　[课程八项核对](docs/course-completion/course-audit.md)
 
 ![工作台在 Windows 接收本地仿真航迹](docs/final-delivery/v1.3/live.png)
 
@@ -47,6 +47,9 @@ sudo apt install ./OUC-Radar-Workbench-1.3.0-linux-x64.deb
 1. 按 **Ctrl+Shift+P** 搜索“五列”，预览后点“确认替换”。进入“模拟决策”，点“评估并编组”。第一帧 1001、1002 分别为 27.50、14.33 分。
 2. 点“下一帧”并重新评估，仅剩批号 1001，模拟分应为 **48.68**。检查并确认后导出 JSON。
 3. 在命令面板打开“重复行”，检查第 5 行与第 4 行冲突。关闭后旧方案仍可导出。按 **F1** 查 FILE-01 或 PLAN-07，可导出一份默认全部未测试的记录。
+4. 手册打开时可以继续操作主窗口。选中编号，记录实测结果，再点“保存进度”。下次在同版本打开 .radartest 文件继续。
+
+也可以[下载离线测试包](https://github.com/foucs4488/drone-experiment/releases/download/v1.3.0/OUC-Radar-Workbench-1.3.0-test-kit.zip)。先完整解压，再双击 `index.html`，按编号搜索步骤或直接打印。表格、历史轨迹及来源说明放在 `samples` 中。
 
 [五列 CSV](data/samples/course-check.csv)　[同数据 TSV](data/samples/course-check.tsv)　[重复行样例](data/samples/course-invalid-duplicate.csv)　[评分与分组依据](docs/algorithm/integration-contract.md)　[五组仿真对照](docs/algorithm/course-comparison.md)
 
@@ -67,7 +70,7 @@ sudo apt install ./OUC-Radar-Workbench-1.3.0-linux-x64.deb
 | 观测评估 | 合成录像中断指数、独立可信度、组别颜色、时间轴和实验导出 |
 | 航迹校验与决策 | 内置场景或用户文件、逐帧评分、编组、撤销重做、方案导出与读回 |
 
-[仿真配置](docs/final-delivery/v1.3/configuration.png)　[运行监控](docs/final-delivery/v1.3/monitor.png)　[热力图](docs/user-guide.md#轨迹热力图)　[验收与限制](docs/final-delivery/FINAL_ACCEPTANCE_REPORT.md)
+[仿真配置](docs/final-delivery/v1.3/configuration.png)　[运行监控](docs/final-delivery/v1.3/monitor.png)　[热力图](docs/user-guide.md#轨迹热力图)　[复测方法与限制](docs/final-delivery/v1.3/README.md)
 
 ## 系统架构
 
@@ -150,7 +153,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\verify_w
 .\scripts\package_windows.ps1 -BuildDir .\build\release -MakeNsis 'C:\Tools\NSIS\makensis.exe'
 ```
 
-输出目录包含安装 EXE、SHA-256 校验文件和本地安装载荷。脚本收集当前 Qt 运行库、插件、间接依赖及许可文件。卸载入口在 Windows「已安装的应用」，用户配置和会话日志按用户保留。安装包未签名。完整试装命令见[复测记录](docs/final-delivery/v1.3/README.md)。
+输出目录包含安装 EXE、SHA-256 校验文件和本地安装载荷。脚本收集当前 Qt 运行库、插件、间接依赖及许可文件。卸载入口在 Windows「已安装的应用」，用户配置和会话日志按用户保留。安装包未签名。完整试装命令见[版本复测](docs/final-delivery/v1.3/README.md)。
 
 ## 常见问题与已知限制
 

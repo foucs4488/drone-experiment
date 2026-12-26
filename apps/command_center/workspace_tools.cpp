@@ -1,4 +1,5 @@
 #include "workspace_tools.h"
+#include "guide_progress.h"
 #include "history_page.h"
 #include "observation_page.h"
 
@@ -91,8 +92,8 @@ QDialog *buildGuide(QWidget *parent, const csv::InputFiles &inputs) {
     auto *guide = new QDialog(parent);
     guide->setAttribute(Qt::WA_WindowPropagation);
     guide->setObjectName("workspaceGuide");
-    guide->setWindowTitle("帮助与测试手册");
-    guide->resize(820, 520);
+    guide->setWindowTitle("帮助与测试手册[*]");
+    guide->resize(840, 550);
     auto *layout = new QVBoxLayout(guide);
     layout->setContentsMargins(16, 16, 16, 16);
     layout->setSpacing(12);
@@ -124,6 +125,14 @@ QDialog *buildGuide(QWidget *parent, const csv::InputFiles &inputs) {
     body->addWidget(content, 4);
     layout->addLayout(body, 1);
     auto *buttons = new QHBoxLayout;
+    auto *loadProgress = new QPushButton("打开进度…", guide);
+    auto *saveProgress = new QPushButton("保存进度…", guide);
+    loadProgress->setObjectName("guideLoadProgress");
+    saveProgress->setObjectName("guideSaveProgress");
+    loadProgress->setAutoDefault(false);
+    saveProgress->setAutoDefault(false);
+    buttons->addWidget(loadProgress);
+    buttons->addWidget(saveProgress);
     auto *save = new QPushButton("导出空白记录…", guide);
     save->setObjectName("guideExport");
     save->setAutoDefault(false);
@@ -137,11 +146,11 @@ QDialog *buildGuide(QWidget *parent, const csv::InputFiles &inputs) {
     buttons->addWidget(save);
     buttons->addWidget(status, 1);
     buttons->addWidget(footer);
-    layout->addLayout(buttons);
-    const auto add = [topics](QString label, const QString &markdown) {
+    const auto add = [topics](QString label, const QString &markdown, const QString &id = {}) {
         auto *row = new QListWidgetItem(label, topics);
         row->setToolTip(label);
         row->setData(Qt::UserRole, markdown);
+        row->setData(Qt::UserRole + 1, id);
     };
     const auto chapters = readGuide("first-run.md").split(QRegularExpression("(?m)^## "));
     for (qsizetype i = 1; i < chapters.size(); ++i) {
@@ -166,9 +175,14 @@ QDialog *buildGuide(QWidget *parent, const csv::InputFiles &inputs) {
         const auto expected = parts.at(3).trimmed().replace(links, "\\1");
         const auto label = test + "   " + summary;
         const auto bodyText = "## " + label + "\n\n**操作**\n\n" + steps + "\n\n**预期结果**\n\n" + expected;
-        add(label, bodyText);
+        add(label, bodyText, test);
         sheet += "\n" + bodyText + "\n\n**实际结果**　待填写\n\n**判定**　未测试\n\n**问题及证据**　待填写\n";
     }
+    auto *progress = new GuideProgress(guide, topics, status, inputs);
+    layout->addWidget(progress);
+    layout->addLayout(buttons);
+    QObject::connect(loadProgress, &QPushButton::clicked, progress, [progress] { progress->chooseFile(false); });
+    QObject::connect(saveProgress, &QPushButton::clicked, progress, [progress] { progress->chooseFile(true); });
     QObject::connect(save, &QPushButton::clicked, guide, [guide, status, sheet, inputs] {
         saveWorksheet(guide, status, sheet, inputs);
     });
@@ -211,6 +225,15 @@ WorkspaceTools::WorkspaceTools(QWidget &window, QStackedWidget &pages, ui::Histo
 }
 
 bool WorkspaceTools::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == &window_ && event->type() == QEvent::Close && guide_) {
+        if (!GuideProgress::allowExit(guide_)) {
+            event->ignore();
+            showHelp();
+            return true;
+        }
+        guide_->hide();
+        return false;
+    }
     if (watched != &window_ || (event->type() != QEvent::DragEnter && event->type() != QEvent::Drop))
         return false;
     auto *drop = static_cast<QDropEvent *>(event);
@@ -280,7 +303,9 @@ void WorkspaceTools::preview(bool strict, const QString &path) {
 
 void WorkspaceTools::showHelp() {
     if (!guide_) guide_ = buildGuide(&window_, inputs_);
-    guide_->open();
+    guide_->show();
+    guide_->raise();
+    guide_->activateWindow();
     auto *search = guide_->findChild<QLineEdit *>("guideSearch");
     search->setFocus();
     search->selectAll();

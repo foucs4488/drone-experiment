@@ -1,5 +1,16 @@
 # 需求与测试追踪矩阵
 
+## 1.3.0 复测索引
+
+| 变动 | 手工编号 | 自动验证入口 |
+| --- | --- | --- |
+| 安装依赖与可选快捷方式 | APP-03、04 | verify_windows_install.ps1 |
+| 快速跳转、文件分流、手册与进度 | UI-05 至 07 | workspace_tools、guide_progress、verify_week1.ps1 |
+| 格式、行号、原件和历史预览 | FILE-01 至 04、HIS-04、05 | course_file_workflow、observation_csv、history_csv、history_replay、history_workspace、observation_workspace |
+| 重新打开方案、调整与拒收 | PLAN-07、08 | course_plan_restore、observation_workspace、workspace_tools |
+
+[功能清单](feature-inventory.md)和[测试手册](manual-test-cases.md)使用相同编号。打开 F1 填写个人结果，未实测的项目保留未测试。
+
 ## 当前课程核对
 
 [课程原件与八项任务](../course-completion/course-audit.md)。FR-01 至 03 增验 NET-02 和 APP-02，FR-04 增验 HIS-04，FR-05 至 07 增验 FILE-01。编号和执行方法见[功能手册](manual-test-cases.md)。

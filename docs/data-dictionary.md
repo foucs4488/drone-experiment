@@ -1,5 +1,17 @@
 # 项目数据字典 V0.1
 
+## 1.3.0 文件与进度
+
+| 对象 | 字段及约束 |
+| --- | --- |
+| 模拟决策输入 | 内部来源 UserCsvImport 包含 CSV 和 TSV。input_format 标记实际格式，input_sha256 是完整原始字节的 SHA-256 十六进制文本，包含文件头标记和换行。改名不改变指纹，另存为不同格式会改变指纹。内置场景无需输入文件 |
+| 行号 | 从 1 开始的物理行，表头和空行计入。引号内换行时以记录开始行定位。预览行号与错误定位使用同一来源 |
+| 已确认方案 | course-simulation-v2 的 confirmed 为真。导入表格生成的方案须有匹配的 input_sha256 和 input_format。读回成功只恢复可编辑草案，旧确认和操作记录不自动接续 |
+| 测试进度 | .radartest 是不超过 256 KiB 的 UTF-8 JSON。schema 固定为 radar-tests-v1，version 为应用版本，cases 以当前全部测试编号为键。缺项、未知编号和不同版本均拒绝 |
+| 单项进度 | result 仅取未测试、通过、失败、受阻。note 为最多 500 个 UTF-16 单元的单行文字。填写状态或备注时记录 system（系统和架构）与 updated_utc（UTC 最近编辑时间）。复原到未测试且备注为空时两字段清空 |
+
+进度保存在用户选择的位置。分享前检查备注是否含个人信息，空白 Markdown 不携带已填记录。
+
 ## 严格航迹校验记录
 
 Observation 以 uint16 批号、毫秒时间戳和可选数值字段保留观测，CSV 另保留物理源行号。字段存在性独立保存，缺失值与有效的 0 可区分。EvaluationDataset（兼容别名 Dataset）持有唯一标识、来源、时钟域、观测和不重叠的时刻区间索引。CSV 时间使用 UTC Unix 毫秒，内置仿真使用相对场景开始的虚拟毫秒。实时 UDP 的协议 UTC 与接收端单调时钟仍由 FrameMeta 管理。[完整字段表](data/track-observation-csv.md)

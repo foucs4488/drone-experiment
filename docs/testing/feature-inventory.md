@@ -1,6 +1,6 @@
 # 功能、代码与验证对照
 
-手工用例见 [操作与验收记录](manual-test-cases.md)，历史独立模块的用例见 [测试计划](test-plan.md)。本表的自动测试列是可执行入口，运行状态以 [验收报告](../final-delivery/FINAL_ACCEPTANCE_REPORT.md) 为准。
+手工用例见 [操作与验收记录](manual-test-cases.md)，历史独立模块的用例见 [测试计划](test-plan.md)。本表的自动测试列是可执行入口。[按版本复测](../final-delivery/v1.3/README.md)提供安装及运行方法，人工结果需要实际操作后填写。
 
 | 编号 | 页面、入口和操作 | 代码与依赖 | 自动覆盖 / 边界 |
 | --- | --- | --- | --- |
@@ -14,6 +14,7 @@
 | UI-04 | 三主题、原生标题栏、图标、前后切换与关闭标签、单击跳转 | ThemeManager、workspace_page_controls、build_workbench_icon.ps1 | workspace 验证三套调色板和图标，系统边框和快捷键手测 |
 | UI-05 | Ctrl+P、Ctrl+Shift+P、Ctrl+O、本地单文件拖放与分流 | WorkspaceTools、workspace_page_controls | workspace_tools、workspace |
 | UI-06 | 离线帮助搜索、保存和取消导出空白测试记录 | WorkspaceTools、Qt 资源、first-run.md、本表对应的操作手册 | workspace_tools 逐项检索、回读全部编号，verify_week1 校对两表 |
+| UI-07 | 非模态帮助、逐项记录、保存和读回进度、异常拒绝和退出提醒 | GuideProgress、WorkspaceTools | guide_progress、workspace_tools |
 | SIM-01 | 场景、数量、种子、时长、恢复默认、启动、停止 | SimulationPanel、RadarSimulator | workspace、workbench_lifecycle、scenario_unit |
 | SIM-02 | 场景 CSV 导出、取消与行数上限 | history_simulation_export.cpp | history_csv、history_workspace |
 | NET-01 | 待机、搜索、命令历史、端口、ACK、异常、超时重发 | ConfigPanel、RadarService、SimulationCommandResponder | local_system、config_command_integration、config_udp 系列；P-07 待确认 |
