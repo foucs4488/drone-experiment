@@ -53,4 +53,8 @@ bool valid(const Plan &plan, const observation::EvaluationDataset &data, int fra
 bool move(Plan &plan, int rankIndex, int destination);
 QString save(const QString &path, const observation::EvaluationDataset &data, int frame,
              const Plan &plan, const QStringList &events, const std::atomic_bool &canceled);
+// Recompute against the caller's current source. Only group assignments may
+// come from the file. A reopened plan must be checked and confirmed anew.
+Plan reopen(const QString &path, const observation::EvaluationDataset &data,
+            const std::atomic_bool &canceled);
 }

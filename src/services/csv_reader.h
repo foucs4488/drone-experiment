@@ -2,6 +2,8 @@
 
 #include "services/csv_import_control.h"
 #include <QFile>
+#include <QFileInfo>
+#include <QCryptographicHash>
 #include <QStringConverter>
 #include <QStringList>
 #include <algorithm>
@@ -12,7 +14,13 @@ constexpr qsizetype kMaxColumns = 128;
 
 class CsvReader {
 public:
-    explicit CsvReader(const QString &path, ImportControl *control) : control_(control) {
+    explicit CsvReader(const QString &path, ImportControl *control, bool fingerprint = false)
+        : control_(control), separator_(path.endsWith(".tsv", Qt::CaseInsensitive) ? u'\t' : u',') {
+        const auto suffix = QFileInfo(path).suffix().toLower();
+        if (suffix == "xls" || suffix == "xlsx" || suffix == "xlsm") {
+            error = QStringLiteral("请从表格软件另存为 UTF-8 CSV 或 TSV，不能直接读取工作簿。");
+            return;
+        }
         QFile file(path);
         if (!file.open(QIODevice::ReadOnly)) {
             error = QStringLiteral("无法打开文件。%1").arg(file.errorString());
@@ -20,7 +28,7 @@ public:
         }
         fileBytes = file.size();
         if (fileBytes > kMaxBytes) {
-            error = QStringLiteral("CSV 超过 64 MiB。");
+            error = QStringLiteral("文件超过 64 MiB。");
             return;
         }
         QByteArray bytes;
@@ -32,10 +40,11 @@ public:
         }
         if (canceled()) return;
         if (file.error() != QFileDevice::NoError || bytes.size() > kMaxBytes) {
-            error = QStringLiteral("无法完整读取 CSV，或文件超过 64 MiB。");
+            error = QStringLiteral("无法完整读取表格，或文件超过 64 MiB。");
             return;
         }
         fileBytes = bytes.size();
+        if (fingerprint) sha256 = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
         hasBom = bytes.startsWith("\xEF\xBB\xBF");
         QStringDecoder decoder(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
         text_ = decoder(bytes);
@@ -68,6 +77,7 @@ public:
         return true;
     }
 
+    QByteArray sha256;
     QString error;
     qsizetype rowLine = 1;
     qint64 fileBytes = 0;
@@ -99,7 +109,7 @@ private:
     }
 
     bool badRow() {
-        error = QStringLiteral("第 %1 行 CSV 格式错误，检查引号、逗号或列数上限。").arg(rowLine);
+        error = QStringLiteral("第 %1 行表格格式错误，检查引号、分隔符或列数上限。").arg(rowLine);
         return false;
     }
 
@@ -138,7 +148,7 @@ private:
                 const qsizetype start = cursor_;
                 while (cursor_ < text_.size()) {
                     const QChar ch = text_.at(cursor_);
-                    if (ch == u',' || ch == u'\r' || ch == u'\n') {
+                    if (ch == separator_ || ch == u'\r' || ch == u'\n') {
                         break;
                     }
                     if (ch == u'"') {
@@ -158,7 +168,7 @@ private:
                 newline();
                 return true;
             }
-            if (delimiter != u',') {
+            if (delimiter != separator_) {
                 return badRow();
             }
             ++cursor_;
@@ -166,6 +176,7 @@ private:
     }
 
     ImportControl *control_;
+    const QChar separator_;
     QString text_;
     qsizetype cursor_ = 0;
     qsizetype line_ = 1;

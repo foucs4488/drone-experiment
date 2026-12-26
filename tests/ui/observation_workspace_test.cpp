@@ -11,11 +11,14 @@
 #include <QDialog>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileDialog>
+#include <QDir>
 #include <QEvent>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTableView>
+#include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTextStream>
 #include <QThread>
@@ -75,6 +78,7 @@ qint64 peakBytes() {
 #define CHECK(expr) do { if (!(expr)) { std::cerr << __LINE__ << ": " #expr "\n"; return 1; } } while (false)
 
 int main(int argc, char **argv) {
+    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication app(argc, argv);
     QTemporaryDir temp;
     CHECK(temp.isValid());
@@ -213,6 +217,11 @@ int main(int argc, char **argv) {
     CHECK(scores.open(QIODevice::ReadOnly));
     const auto lines = scores.readAll().trimmed().split('\n');
     CHECK(lines.size() == 3 && lines.at(1).startsWith("unix_utc_ms,1735689600000,1,0,1,"));
+    panel->exportTo(temp.filePath("./observations.csv"));
+    CHECK(waitFor([&]{ return save->isEnabled() && status->text().contains(QStringLiteral("原件")); }));
+    CHECK(file.open(QIODevice::ReadOnly) && file.readLine().startsWith("timestamp_ms,track_id,"));
+    file.close();
+    CHECK(!doc.contains("inputFile") && !doc.contains("path"));
     panel->exportTo(temp.filePath("missing/result.json"));
     CHECK(waitFor([&]{ return save->isEnabled() && status->text().startsWith(QStringLiteral("未导出")); }));
     tabs->setCurrentIndex(0);
@@ -231,7 +240,65 @@ int main(int argc, char **argv) {
     CHECK(waitFor([&]{ return confirm->isEnabled(); }));
     CHECK(targets->model()->rowCount() == 1 && targets->model()->index(0,1).data().toInt() == 65535);
     CHECK(targets->model()->index(0,7).data().toDouble() == 40);
+    // A rejected or canceled preview cannot clear an existing confirmed plan.
+    confirm->click();
+    CHECK(save->isEnabled());
+    auto *reopen = page.findChild<QPushButton *>("planReopen");
+    CHECK(reopen && reopen->isEnabled());
+    panel->reopenFrom(scores.fileName());
+    CHECK(waitFor([&]{ return save->isEnabled() && status->text().contains("未读回"); }));
+    CHECK(frame->value() == 2 && targets->model()->rowCount() == 1);
+    panel->reopenFrom(json);
+    run->click();
+    CHECK(waitFor([&]{ return save->isEnabled() && status->text().contains("取消"); }));
+    CHECK(frame->value() == 2 && targets->model()->rowCount() == 1);
+    const auto preview = [&]() -> QDialog * {
+        for (auto *d : page.findChildren<QDialog *>("planPreview")) if (d->isVisible()) return d;
+        return nullptr;
+    };
+    panel->reopenFrom(json);
+    CHECK(waitFor([&]{ return preview() != nullptr; }));
+    CHECK(preview()->findChild<QLabel *>("planPreviewSummary")->text().contains("第 1 帧"));
+    CHECK(frame->value() == 2 && targets->model()->rowCount() == 1 && !save->isEnabled());
+    preview()->reject();
+    CHECK(save->isEnabled() && frame->value() == 2 && targets->model()->rowCount() == 1);
+    bool selectedPath = false;
+    QTimer::singleShot(0, [&] {
+        auto *chooser = qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
+        if (!chooser) return;
+        chooser->setDirectory(temp.path());
+        chooser->selectFile("plan.json");
+        selectedPath = chooser->selectedFiles() == QStringList{json};
+        if (selectedPath) QMetaObject::invokeMethod(chooser, "accept");
+        else chooser->reject();
+    });
+    reopen->click();
+    CHECK(selectedPath && waitFor([&]{ return preview() != nullptr; }));
+    const auto capture = qEnvironmentVariable("RADAR_TOOLS_CAPTURE");
+    if (!capture.isEmpty()) {
+        QApplication::processEvents();
+        CHECK(QDir().mkpath(capture) && preview()->grab().save(QDir(capture).filePath("restore.png")));
+    }
+    preview()->findChild<QPushButton *>("planApplyDraft")->click();
+    CHECK(frame->value() == 1 && targets->model()->rowCount() == 2);
+    CHECK(confirm->isEnabled() && !save->isEnabled() && !undo->isEnabled());
+    CHECK(targets->model()->index(0,3).data().toInt() == 1);
+    confirm->click();
+    CHECK(save->isEnabled());
+    panel->exportTo(json);
+    CHECK(status->text().contains("原件"));
+    const auto next = temp.filePath("copy.json");
+    panel->exportTo(next);
+    CHECK(waitFor([&]{ return save->isEnabled() && QFile::exists(next); }));
+    QFile revised(next);
+    CHECK(revised.open(QIODevice::ReadOnly));
+    const auto updated = QJsonDocument::fromJson(revised.readAll()).object();
+    CHECK(updated["events"].toArray().size() == 3 && updated["confirmed"].toBool());
+    CHECK(updated["targets"] == doc["targets"]);
+    panel->reopenFrom(json);
     source->setCurrentIndex(0);
+    QApplication::processEvents();
+    CHECK(!preview() && !save->isEnabled() && !undo->isEnabled());
     CHECK(table->model()->rowCount() == 8 && !targets->model()->rowCount());
     run->click();
     CHECK(waitFor([&]{ return confirm->isEnabled(); }));
@@ -254,6 +321,38 @@ int main(int argc, char **argv) {
     page.openCsv(invalidPath);
     CHECK(waitFor([&] { return report->toPlainText().contains(QStringLiteral("第 2 行")); }));
     CHECK(!apply->isEnabled() && table->model()->rowCount() == 2);
+    auto *previewRows = dialog->findChild<QTableWidget *>();
+    CHECK(previewRows && previewRows->verticalHeaderItem(0));
+    CHECK(previewRows->verticalHeaderItem(0)->text().contains("2") && previewRows->currentRow() == 0);
+    auto *reload = dialog->findChild<QPushButton *>("recheckObservationFile");
+    CHECK(reload && reload->isEnabled());
+    CHECK(invalid.open(QIODevice::WriteOnly));
+    invalid.write("timestamp_ms,track_id,distance_m,azimuth_deg,speed_mps\n\n123,9,0,0,4\n");
+    invalid.close();
+    reload->click();
+    CHECK(!apply->isEnabled() && !reload->isEnabled());
+    CHECK(waitFor([&] { return apply->isEnabled() && reload->isEnabled(); }));
+    CHECK(previewRows->verticalHeaderItem(0)->text().contains("3"));
+    CHECK(previewRows->item(0,4)->text() == "4" && table->model()->rowCount() == 2);
+    CHECK(invalid.open(QIODevice::WriteOnly));
+    invalid.write("timestamp_ms,track_id,distance_m,azimuth_deg,speed_mps\n\n123,9,0,0,NaN\n\n124,9,0,360,2\n");
+    for (int n = 0; n < 8; ++n)
+        invalid.write(QByteArray::number(n) + ",1,3,6,9\n");
+    invalid.write("132,65536,1,7,1\n");
+    invalid.close();
+    reload->click();
+    CHECK(!apply->isEnabled() && waitFor([&] { return reload->isEnabled(); }));
+    CHECK(!apply->isEnabled() && report->toPlainText().contains("第 3 行"));
+    auto *nextIssue = dialog->findChild<QPushButton *>("nextObservationIssue");
+    CHECK(nextIssue && nextIssue->isEnabled() && nextIssue->shortcut() == QKeySequence(Qt::Key_F8));
+    CHECK(report->textCursor().selectedText().contains("第 3 行"));
+    nextIssue->click();
+    CHECK(report->textCursor().selectedText().contains("第 5 行") && previewRows->currentRow() == 1);
+    nextIssue->click();
+    CHECK(report->textCursor().selectedText().contains("第 14 行") && previewRows->selectedItems().empty());
+    nextIssue->click();
+    CHECK(report->textCursor().selectedText().contains("第 3 行") && previewRows->currentRow() == 0);
+    if (!capture.isEmpty()) CHECK(dialog->grab().save(QDir(capture).filePath("issues.png")));
     dialog->reject();
     page.openCsv(path);
     dialog->reject();

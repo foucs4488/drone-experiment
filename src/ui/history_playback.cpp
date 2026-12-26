@@ -113,8 +113,8 @@ private:
     HistoryPlayback *owner_;
 };
 
-HistoryPlayback::HistoryPlayback(QWidget *parent)
-    : QWidget(parent), timer_(new QTimer(this)), canvas_(new HistoryCanvas(this)),
+HistoryPlayback::HistoryPlayback(QWidget *parent, csv::InputFiles inputs)
+    : QWidget(parent), inputs_(std::move(inputs)), timer_(new QTimer(this)), canvas_(new HistoryCanvas(this)),
       list_(new QTableWidget(this)), source_(new QLabel(this)), time_(new QLabel(this)),
       details_(new QLabel(this)), filter_(new QLineEdit(this)), speed_(new QComboBox(this)),
       category_(new QLineEdit(this)), start_(new QDoubleSpinBox(this)), end_(new QDoubleSpinBox(this)),
@@ -173,6 +173,10 @@ HistoryPlayback::HistoryPlayback(QWidget *parent)
             const auto path = dialog.selectedFiles().value(0);
             if (QFileInfo(path).suffix().compare(QStringLiteral("png"), Qt::CaseInsensitive) != 0) {
                 QMessageBox::warning(this, QStringLiteral("文件格式不符"), QStringLiteral("请使用 .png 扩展名或直接输入文件名。"));
+                continue;
+            }
+            if (inputs_->matches(path)) {
+                QMessageBox::warning(this, "无法导出", "不能覆盖导入原件，请另选文件名。");
                 continue;
             }
             if (!heatmap_->savePng(path))

@@ -13,12 +13,14 @@
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QFutureWatcher>
 #include <QHeaderView>
 #include <QLabel>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QShortcut>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QTableView>
@@ -84,7 +86,8 @@ public:
     }
 };
 
-PlanPanel::PlanPanel(QWidget *parent) : QWidget(parent) {
+PlanPanel::PlanPanel(QWidget *parent, csv::InputFiles inputs)
+    : QWidget(parent), inputs_(std::move(inputs)) {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(8, 8, 8, 8);
     auto *actions = new QHBoxLayout;
@@ -100,6 +103,8 @@ PlanPanel::PlanPanel(QWidget *parent) : QWidget(parent) {
     groups_ = button(actions, "分组详情", "planGroups");
     actions->addStretch();
     history_ = button(actions, "操作记录", "planHistory");
+    reopen_ = button(actions, "读回方案…", "planReopen");
+    reopen_->setToolTip("先载入原始航迹或相同的内置场景，再打开已确认的 JSON 方案。");
     export_ = button(actions, "导出结果…", "planExport");
     layout->addLayout(actions);
     status_ = new QLabel(this);
@@ -167,6 +172,15 @@ PlanPanel::PlanPanel(QWidget *parent) : QWidget(parent) {
     });
     connect(undo_, &QPushButton::clicked, this, &PlanPanel::undo);
     connect(redo_, &QPushButton::clicked, this, &PlanPanel::redo);
+    // Keep text editing shortcuts local to the focused input.
+    const auto shortcut = [this](QKeySequence::StandardKey key, QPushButton *action) {
+        auto *binding = new QShortcut(key, table_);
+        binding->setContext(Qt::WidgetWithChildrenShortcut);
+        connect(binding, &QShortcut::activated, action, &QPushButton::click);
+        action->setToolTip("在方案表中按 " + QKeySequence(key).toString(QKeySequence::NativeText));
+    };
+    shortcut(QKeySequence::Undo, undo_);
+    shortcut(QKeySequence::Redo, redo_);
     connect(confirm_, &QPushButton::clicked, this, [this] {
         if (!data_ || !valid(model_->plan, *data_, frame_)) {
             record("检查失败，请重新评估。");
@@ -185,14 +199,18 @@ PlanPanel::PlanPanel(QWidget *parent) : QWidget(parent) {
         dialog.resize(640, 360);
         dialog.exec();
     });
+    connect(reopen_, &QPushButton::clicked, this, [this] {
+        reopenFrom(QFileDialog::getOpenFileName(this, "核对并读回已确认的模拟方案", {}, "JSON (*.json)"));
+    });
     connect(export_, &QPushButton::clicked, this, [this] {
-        QString filter;
-        auto path = QFileDialog::getSaveFileName(this, "导出已确认的模拟方案", "simulation",
-                                                 "JSON (*.json);;CSV (*.csv)", &filter);
-        if (path.isEmpty()) return;
-        if (!path.endsWith(".json", Qt::CaseInsensitive) && !path.endsWith(".csv", Qt::CaseInsensitive))
-            path += filter.startsWith("CSV") ? ".csv" : ".json";
-        exportTo(path);
+        QFileDialog dialog(this, "导出已确认的模拟方案", {}, "JSON (*.json);;CSV (*.csv)");
+        dialog.setAcceptMode(QFileDialog::AcceptSave);
+        dialog.setDefaultSuffix("json");
+        dialog.selectFile("simulation");
+        connect(&dialog, &QFileDialog::filterSelected, &dialog, [&](const QString &filter) {
+            dialog.setDefaultSuffix(filter.startsWith("CSV") ? "csv" : "json");
+        });
+        if (dialog.exec() == QDialog::Accepted) exportTo(dialog.selectedFiles().value(0));
     });
 }
 
@@ -231,6 +249,7 @@ void PlanPanel::clear() {
     if (job_) *job_ = true;
     job_.reset();
     confirmed_ = false;
+    inputs_->plan = {};
     changes_.clear();
     future_.clear();
     events_.clear();
@@ -238,7 +257,7 @@ void PlanPanel::clear() {
     if (highlight) highlight(model_->plan, -1);
     destination_->setRange(1, 1);
     status_->setText(data_ ? QStringLiteral("按当前时刻全部目标计算模拟威胁排名，每组最多 %1 个。").arg(settings_.capacity)
-                           : QStringLiteral("请先载入 CSV 或选择内置仿真。"));
+                           : QStringLiteral("请先载入 CSV / TSV 或选择内置仿真。"));
     updateActions();
 }
 
@@ -254,6 +273,7 @@ void PlanPanel::updateActions() {
     undo_->setEnabled(ready && (confirmed_ || !changes_.empty()));
     redo_->setEnabled(draft && !future_.empty());
     groups_->setEnabled(ready);
+    reopen_->setEnabled(data_ && !job_);
     export_->setEnabled(ready && confirmed_);
     history_->setEnabled(!events_.isEmpty());
 }
@@ -305,9 +325,7 @@ void PlanPanel::run() {
         if (*token) { record("已取消评估。"); return; }
         auto result = watch->result();
         if (!result.error.isEmpty()) { record(result.error); return; }
-        destination_->setRange(1, result.groups);
-        destination_->setValue(result.groups);
-        model_->replace(std::move(result), data_);
+        installDraft(std::move(result));
         const QStringList scores{"归一化加权", "规则", "TOPSIS"};
         record(QStringLiteral("模拟威胁排名  ·  %1  ·  %2  ·  %3 个目标 / %4 组  ·  容量 %5  ·  窗口 %6 s")
             .arg(scores.at(int(settings_.scoring)), settings_.grouping == GroupMethod::Medoids ? "空间聚类" : "轮转")
@@ -321,8 +339,91 @@ void PlanPanel::run() {
     }));
 }
 
+void PlanPanel::installDraft(Plan plan) {
+    settings_ = plan.settings;
+    destination_->setRange(1, plan.groups);
+    destination_->setValue(plan.groups);
+    model_->replace(std::move(plan), data_);
+}
+
+void PlanPanel::reopenFrom(const QString &path) {
+    if (job_ || !data_ || path.isEmpty()) return;
+    job_ = std::make_shared<std::atomic_bool>(false);
+    auto *watch = new QFutureWatcher<Plan>(this);
+    connect(watch, &QFutureWatcher<Plan>::finished, this, [this, watch, token = job_, path] {
+        watch->deleteLater();
+        if (token != job_) return;
+        auto result = watch->result();
+        if (*token || !result.error.isEmpty() || result.rows.isEmpty()) {
+            job_.reset();
+            status_->setText(*token ? "已取消读回，原方案保留。" : "未读回 · " + result.error);
+            updateActions();
+            return;
+        }
+        previewDraft(std::move(result), path);
+    });
+    status_->setText("正在核对来源、重新评分并检查分组…");
+    updateActions();
+    watch->setFuture(QtConcurrent::run([path, data = data_, token = job_] {
+        try { return course::reopen(path, *data, *token); }
+        catch (const std::bad_alloc &) { Plan p; p.error = "内存不足，原方案保留。"; return p; }
+    }));
+}
+
+void PlanPanel::previewDraft(Plan plan, const QString &path) {
+    auto *dialog = new QDialog(this);
+    dialog->setObjectName("planPreview");
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setAttribute(Qt::WA_WindowPropagation);
+    dialog->setWindowTitle("读回模拟方案");
+    auto *layout = new QVBoxLayout(dialog);
+    layout->setContentsMargins(16, 16, 16, 16);
+    layout->setSpacing(12);
+    auto *title = new QLabel("来源、时刻和重算结果一致", dialog);
+    title->setObjectName("sectionTitle");
+    layout->addWidget(title);
+    const QStringList methods{"归一化加权", "规则", "TOPSIS"};
+    auto *body = new QLabel(dialog);
+    body->setTextFormat(Qt::PlainText);
+    body->setWordWrap(true);
+    body->setObjectName("planPreviewSummary");
+    body->setText(QStringLiteral("第 %1 帧    %2 个目标    %3    每组上限 %4\n%5\n\n"
+        "打开后会切到该帧，替换当前方案和参数，保留文件里的分组。"
+        "操作记录和撤销从本次读回开始，导出前需重新检查并确认。")
+        .arg(plan.frame + 1).arg(plan.rows.size()).arg(methods.at(int(plan.settings.scoring)))
+        .arg(plan.settings.capacity).arg(QFileInfo(path).fileName()));
+    layout->addWidget(body);
+    auto *box = new QDialogButtonBox(dialog);
+    box->addButton("打开为草案", QDialogButtonBox::AcceptRole)->setObjectName("planApplyDraft");
+    box->addButton("取消", QDialogButtonBox::RejectRole)->setDefault(true);
+    layout->addWidget(box);
+    connect(box, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
+    connect(box, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    connect(dialog, &QDialog::finished, this, [this, token = job_, plan = std::move(plan), path](int code) mutable {
+        if (token != job_) return;
+        job_.reset();
+        if (code != QDialog::Accepted || *token) {
+            status_->setText("已取消读回，原方案保留。");
+            updateActions();
+            return;
+        }
+        if (selectFrame) selectFrame(plan.frame);
+        clear();
+        inputs_->plan = csv::SourceFile::fromPath(path);
+        installDraft(std::move(plan));
+        record(QStringLiteral("已读回第 %1 帧 · %2 个目标。已重新评分并保留分组，请检查并确认。")
+            .arg(frame_ + 1).arg(model_->rowCount()));
+    });
+    dialog->resize(460, 220);
+    dialog->open();
+}
+
 void PlanPanel::exportTo(const QString &path) {
     if (!confirmed_ || job_ || path.isEmpty()) return;
+    if (inputs_->matches(path)) {
+        record("未导出 · 不能覆盖导入原件，请另选文件名。");
+        return;
+    }
     job_ = std::make_shared<std::atomic_bool>(false);
     auto *watch = new QFutureWatcher<QString>(this);
     connect(watch, &QFutureWatcher<QString>::finished, this, [this, watch, token = job_] {

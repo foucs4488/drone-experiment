@@ -61,7 +61,13 @@ struct SilentZoneConfig {
 
 QByteArray encodeFrame(const Frame &frame, QString *error = nullptr);
 std::optional<Frame> decodeFrame(const QByteArray &bytes, QString *error = nullptr);
-QByteArray makeSimpleCommand(quint16 id, quint8 taskType, quint8 sequence, QString *error = nullptr);
+// Fixtures may omit this stamp to build deterministic byte vectors.
+struct SendStamp {
+    quint64 utcMs = 0;
+    quint32 counter = 0;
+};
+QByteArray makeSimpleCommand(quint16 id, quint8 taskType, quint8 sequence, QString *error = nullptr,
+                             SendStamp stamp = {});
 QByteArray makeTrackCommand(const TrackCommand &value, quint8 sequence, QString *error = nullptr);
 std::optional<TrackCommand> parseTrackCommand(const Frame &frame, QString *error = nullptr);
 QByteArray encodeSilentZoneConfig(const SilentZoneConfig &config, const FrameHeader &header,
@@ -69,7 +75,8 @@ QByteArray encodeSilentZoneConfig(const SilentZoneConfig &config, const FrameHea
 std::optional<SilentZoneConfig> parseSilentZoneConfig(const Frame &frame, QString *error = nullptr);
 bool isSupportedCommand(const Frame &frame, QString *error = nullptr);
 QByteArray makeQuery(quint16 responseId, quint8 sequence, QString *error = nullptr);
-QByteArray makeAck(quint16 commandId, quint8 sequence, qint8 result, QString *error = nullptr);
+QByteArray makeAck(quint16 commandId, quint8 sequence, qint8 result, QString *error = nullptr,
+                   SendStamp stamp = {});
 std::optional<CommandAck> parseAck(const Frame &frame, QString *error = nullptr);
 QByteArray encodeTrack(const TrackData &value, const FrameHeader &header, QString *error = nullptr);
 std::optional<TrackData> parseTrack(const Frame &frame, QString *error = nullptr);

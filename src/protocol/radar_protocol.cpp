@@ -48,7 +48,10 @@ bool validTilt(float value) {
 }
 
 bool validTrack(const TrackData &track) {
-    return validCoordinates(track.radarLongitude, track.radarLatitude) &&
+    return track.insValid <= 1 && track.targetType <= 5 && track.targetSize <= 3 &&
+           track.pointType <= 1 && track.trackType <= 2 &&
+           track.distance >= 0 && track.rawDistance >= 0 && track.speed >= 0 &&
+           validCoordinates(track.radarLongitude, track.radarLatitude) &&
            validCoordinates(track.longitude, track.latitude) &&
            validAzimuth(track.azimuth) && validTilt(track.elevation) &&
            validAzimuth(track.heading) && validAzimuth(track.rawAzimuth) &&
@@ -59,7 +62,11 @@ bool validTrack(const TrackData &track) {
 }
 
 bool validStatus(const StatusData &status) {
-    return validCoordinates(status.longitude, status.latitude) &&
+    return status.state >= 0x11 && status.state <= 0x15 &&
+           status.insValid <= 1 && status.simulated <= 1 && status.stowed <= 1 &&
+           status.moving <= 1 && status.antennaPower <= 3 &&
+           status.silentStart <= 36000 && status.silentEnd <= 36000 &&
+           validCoordinates(status.longitude, status.latitude) &&
            validAzimuth(status.yaw) && validTilt(status.pitch) && validTilt(status.roll) &&
            std::isfinite(status.altitude) && std::isfinite(status.frequency);
 }
@@ -96,11 +103,13 @@ std::optional<Frame> decodeFrame(const QByteArray &b, QString *error) {
     return f;
 }
 
-QByteArray makeSimpleCommand(quint16 id, quint8 type, quint8 seq, QString *error) {
+QByteArray makeSimpleCommand(quint16 id, quint8 type, quint8 seq, QString *error, SendStamp stamp) {
     if (!validSimpleCommand(id, type)) {
         fail(error, "unsupported command or task type"); return {};
     }
     Frame f; f.header.messageId=id; f.header.sequence=seq; f.payload=QByteArray(17,'\0'); f.payload[0]=char(type);
+    f.header.timestamp = stamp.utcMs;
+    f.header.counter = stamp.counter;
     return encodeFrame(f,error);
 }
 QByteArray makeQuery(quint16 responseId, quint8 seq, QString *error) {
@@ -183,8 +192,10 @@ bool isSupportedCommand(const Frame &f, QString *error) {
     fail(error, "invalid or unconfirmed command payload");
     return false;
 }
-QByteArray makeAck(quint16 id, quint8 seq, qint8 result, QString *error) {
+QByteArray makeAck(quint16 id, quint8 seq, qint8 result, QString *error, SendStamp stamp) {
     Frame f; f.header.messageId=0xf000; f.header.sequence=seq; u16(f.payload,id); f.payload.append(char(result)); f.payload.append(QByteArray(16,'\0'));
+    f.header.timestamp = stamp.utcMs;
+    f.header.counter = stamp.counter;
     return encodeFrame(f,error);
 }
 std::optional<CommandAck> parseAck(const Frame &f, QString *error) {

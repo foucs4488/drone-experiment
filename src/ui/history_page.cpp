@@ -43,7 +43,8 @@ QString valueText(const std::optional<double> &value) {
 
 } // namespace
 
-HistoryPage::HistoryPage(QWidget *parent) : QWidget(parent) {
+HistoryPage::HistoryPage(QWidget *parent, csv::InputFiles inputs)
+    : QWidget(parent), inputs_(std::move(inputs)) {
     setObjectName(QStringLiteral("offlineHistory"));
     auto *root = new QVBoxLayout(this);
     auto *navigation = new QHBoxLayout;
@@ -67,7 +68,7 @@ HistoryPage::HistoryPage(QWidget *parent) : QWidget(parent) {
     panels_ = new QStackedWidget(this);
     root->addWidget(panels_, 1);
     importer_ = new QWidget(panels_);
-    playback_ = new HistoryPlayback(panels_);
+    playback_ = new HistoryPlayback(panels_, inputs_);
     panels_->addWidget(importer_);
     panels_->addWidget(playback_);
     connect(back, &QPushButton::clicked, this, [this] {
@@ -77,13 +78,20 @@ HistoryPage::HistoryPage(QWidget *parent) : QWidget(parent) {
     connect(returnPlayback_, &QPushButton::clicked, this, [this] { panels_->setCurrentWidget(playback_); });
     connect(clear_, &QPushButton::clicked, this, [this] {
         playback_->clear();
+        inputs_->history = {};
+        inputs_->historyPreview = {};
+        source_.clear();
+        resetPreview();
+        fileLabel_->setText("选择 UTF-8 表格");
+        fileLabel_->setToolTip({});
+        status_->setText("已清空回放和预览。请重新打开文件或加载示例。");
         active_ = false;
         activeLabel_->setText(QStringLiteral("尚未载入数据集"));
         panels_->setCurrentWidget(importer_);
         updateActions();
     });
     auto *layout = new QVBoxLayout(importer_);
-    auto *title = plainLabel(QStringLiteral("CSV 数据导入与历史回放"), this);
+    auto *title = plainLabel(QStringLiteral("表格导入与历史回放"), this);
     title->setObjectName(QStringLiteral("sectionTitle"));
     layout->addWidget(title);
     activeLabel_ = plainLabel(QStringLiteral("尚未载入数据集"), this);
@@ -91,7 +99,7 @@ HistoryPage::HistoryPage(QWidget *parent) : QWidget(parent) {
     layout->addWidget(activeLabel_);
 
     auto *actions = new QHBoxLayout;
-    open_ = new QPushButton(QStringLiteral("打开 CSV…"), this);
+    open_ = new QPushButton(QStringLiteral("打开 CSV / TSV…"), this);
     open_->setObjectName(QStringLiteral("openHistory"));
     actions->addWidget(open_);
     example_ = new QPushButton(QStringLiteral("NGSIM 样本"), this);
@@ -107,9 +115,20 @@ HistoryPage::HistoryPage(QWidget *parent) : QWidget(parent) {
     templateButton->setEnabled(QFile::exists(QStringLiteral(":/history/history-template.csv")));
     actions->addWidget(templateButton);
     connect(templateButton, &QPushButton::clicked, this, [this] {
-        const auto path = QFileDialog::getSaveFileName(this, QStringLiteral("保存 CSV 模板"),
-            QStringLiteral("history-template.csv"), QStringLiteral("CSV (*.csv)"));
-        if (path.isEmpty()) return;
+        QFileDialog dialog(this, "保存 CSV 模板", {}, "CSV (*.csv)");
+        dialog.setAcceptMode(QFileDialog::AcceptSave);
+        dialog.setDefaultSuffix("csv");
+        dialog.selectFile("history-template.csv");
+        if (dialog.exec() != QDialog::Accepted) return;
+        const auto path = dialog.selectedFiles().value(0);
+        if (!path.endsWith(".csv", Qt::CaseInsensitive)) {
+            status_->setText("请使用 .csv 文件名。");
+            return;
+        }
+        if (inputs_->matches(path)) {
+            status_->setText(QStringLiteral("不能覆盖导入原件，请为模板另选文件名。"));
+            return;
+        }
         QFile model(QStringLiteral(":/history/history-template.csv"));
         QSaveFile output(path);
         if (!model.open(QIODevice::ReadOnly) || !output.open(QIODevice::WriteOnly)) {
@@ -130,7 +149,7 @@ HistoryPage::HistoryPage(QWidget *parent) : QWidget(parent) {
     connect(crossing_, &QPushButton::clicked, this, [this] {
         openCsv(QStringLiteral(":/history/overhead-crossing.csv"));
     });
-    fileLabel_ = plainLabel(QStringLiteral("选择 UTF-8 CSV"), this);
+    fileLabel_ = plainLabel(QStringLiteral("选择 UTF-8 表格"), this);
     actions->addWidget(fileLabel_, 1);
     layout->addLayout(actions);
     setupMapping(layout);
@@ -139,6 +158,7 @@ HistoryPage::HistoryPage(QWidget *parent) : QWidget(parent) {
     preview_->setObjectName(QStringLiteral("historyPreview"));
     preview_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     preview_->horizontalHeader()->setDefaultSectionSize(118);
+    preview_->verticalHeader()->setToolTip("原始预览的行号包含表头和空行。校验载入后可看原始起始行列。");
     preview_->setAlternatingRowColors(true);
     layout->addWidget(preview_, 1);
 
@@ -159,7 +179,7 @@ HistoryPage::HistoryPage(QWidget *parent) : QWidget(parent) {
     connect(cancel_, &QPushButton::clicked, this, [this] {
         if (control_) control_->canceled = true;
         cancel_->setEnabled(false);
-        status_->setText(QStringLiteral("正在结束导入任务…"));
+        status_->setText(QStringLiteral("正在取消，请稍候…"));
     });
     auto *progressTimer = new QTimer(this);
     progressTimer->setInterval(40);
@@ -168,7 +188,7 @@ HistoryPage::HistoryPage(QWidget *parent) : QWidget(parent) {
     });
     progressTimer->start();
     layout->addLayout(controls);
-    status_ = plainLabel(QStringLiteral("打开本地 CSV 或加载示例。先检查预览，再确认坐标、时间、字段与单位。"), this);
+    status_ = plainLabel(QStringLiteral("打开本地 CSV / TSV 或加载示例。先检查预览，再确认坐标、时间、字段与单位。"), this);
     status_->setObjectName(QStringLiteral("historyImportStatus"));
     layout->addWidget(status_);
     issues_ = new QPlainTextEdit(this);
@@ -180,7 +200,7 @@ HistoryPage::HistoryPage(QWidget *parent) : QWidget(parent) {
 
     connect(open_, &QPushButton::clicked, this, [this] {
         const QString path = QFileDialog::getOpenFileName(
-            this, QStringLiteral("打开历史 CSV"), {}, QStringLiteral("CSV (*.csv);;所有文件 (*)"));
+            this, QStringLiteral("打开历史数据"), {}, QStringLiteral("表格 (*.csv *.tsv);;所有文件 (*)"));
         if (!path.isEmpty()) {
             openCsv(path);
         }
@@ -210,6 +230,7 @@ void HistoryPage::setupMapping(QVBoxLayout *layout) {
             return;
         }
         pending_ = {};
+        if (normalizedPreview_) showOriginalRows();
         issues_->clear();
         status_->setText(QStringLiteral("映射或单位已修改，请重新校验。"));
         updateActions();
@@ -282,19 +303,33 @@ void HistoryPage::setupMapping(QVBoxLayout *layout) {
     layout->addLayout(grid);
 }
 
+void HistoryPage::resetPreview() {
+    rawPreview_ = {};
+    normalizedPreview_ = false;
+    pending_ = {};
+    apply_->setText("载入有效记录");
+    for (auto *choice : mapping_) {
+        const QSignalBlocker guard(choice);
+        choice->clear();
+    }
+    origin_->clear();
+    issues_->clear();
+    showTable({}, {});
+}
+
 void HistoryPage::openCsv(const QString &path) {
     if (busy_ || path.isEmpty()) {
         return;
     }
+    playback_->suspend();
+    panels_->setCurrentWidget(importer_);
     source_ = path;
+    inputs_->historyPreview = csv::SourceFile::fromPath(path);
+    setBusy(true);
+    resetPreview();
     fileLabel_->setText(QFileInfo(path).fileName());
     fileLabel_->setToolTip(path);
-    pending_ = {};
-    headers_.clear();
-    issues_->clear();
-    showTable({}, {});
-    setBusy(true);
-    status_->setText(QStringLiteral("正在读取 CSV 预览…"));
+    status_->setText(QStringLiteral("正在读取表格预览…"));
     auto *watcher = new QFutureWatcher<history::CsvPreview>(this);
     connect(watcher, &QFutureWatcher<history::CsvPreview>::finished, this, [this, watcher] {
         job_ = nullptr;
@@ -312,15 +347,15 @@ void HistoryPage::showPreview(const history::CsvPreview &preview) {
         status_->setText(preview.error);
         return;
     }
-    headers_ = preview.header;
-    const auto mapping = history::suggestMapping(headers_);
+    rawPreview_ = preview;
+    const auto mapping = history::suggestMapping(preview.header);
     for (int i = 0; i < history::ColumnCount; ++i) {
         auto *choice = mapping_[i];
         const QSignalBlocker guard(choice);
         choice->clear();
         choice->addItem(QStringLiteral("未映射"));
-        for (qsizetype column = 0; column < headers_.size(); ++column) {
-            choice->addItem(QStringLiteral("%1 · %2").arg(column + 1).arg(headers_.at(column).left(100)));
+        for (qsizetype column = 0; column < preview.header.size(); ++column) {
+            choice->addItem(QStringLiteral("%1 · %2").arg(column + 1).arg(preview.header.at(column).left(100)));
         }
         choice->setCurrentIndex(mapping.columns[i] + 1);
     }
@@ -334,21 +369,29 @@ void HistoryPage::showPreview(const history::CsvPreview &preview) {
         : source_ == QStringLiteral(":/history/overhead-crossing.csv") ? 3
         : source_.startsWith(QStringLiteral(":/history/uzh-fpv/")) ? 4 : 0;
     provenance_->setCurrentIndex(provenance);
-    showTable(headers_, preview.rows);
+    showOriginalRows();
     status_->setText(QStringLiteral("显示最前 %1 行原始数据。确认列映射后校验全部记录。").arg(preview.rows.size()));
 }
 
+void HistoryPage::showOriginalRows() {
+    normalizedPreview_ = false;
+    showTable(rawPreview_.header, rawPreview_.rows);
+    for (int i = 0; i < rawPreview_.lines.size(); ++i)
+        preview_->setVerticalHeaderItem(i, new QTableWidgetItem(QStringLiteral("行 %1").arg(rawPreview_.lines.at(i))));
+}
+
 void HistoryPage::validateCsv() {
-    if (busy_ || headers_.isEmpty()) {
+    if (busy_ || rawPreview_.header.isEmpty()) {
         return;
     }
+    if (normalizedPreview_) showOriginalRows();
     history::Mapping mapping;
     for (int i = 0; i < history::ColumnCount; ++i) {
         mapping.columns[i] = mapping_[i]->currentIndex() - 1;
     }
     mapping.coordinates = static_cast<history::Coordinates>(coordinates_->currentIndex());
     mapping.distance = static_cast<history::AltitudeUnit>(distance_->currentIndex());
-    mapping.ngsim = provenance_->currentIndex() == 1 || history::suggestMapping(headers_).ngsim;
+    mapping.ngsim = provenance_->currentIndex() == 1 || history::suggestMapping(rawPreview_.header).ngsim;
     if (mapping.coordinates != history::Coordinates::Polar && !origin_->text().trimmed().isEmpty()) {
         const auto parts = origin_->text().split(u',');
         bool firstOk = false, secondOk = false;
@@ -381,9 +424,10 @@ void HistoryPage::validateCsv() {
         setBusy(false);
     });
     job_ = watcher;
-    watcher->setFuture(QtConcurrent::run([path = source_, headers = headers_, mapping, control = control_] {
+    watcher->setFuture(QtConcurrent::run([path = source_, headers = rawPreview_.header, mapping, control = control_,
+                                         digest = rawPreview_.sha256] {
         PlaybackData data;
-        data.dataset = history::importCsv(path, headers, mapping, control.get());
+        data.dataset = history::importCsv(path, headers, mapping, control.get(), digest);
         if (data.dataset.error.isEmpty() && !control->canceled) {
             try {
                 QElapsedTimer timer;
@@ -418,6 +462,14 @@ void HistoryPage::showValidation() {
     if (result.rejected > result.issues.size())
         lines.append(QStringLiteral("这里只显示 %1 条原因。").arg(result.issues.size()));
     issues_->setPlainText(lines.join(u'\n'));
+    preview_->clearSelection();
+    for (const auto &issue : result.issues) {
+        const auto row = rawPreview_.lines.indexOf(issue.line);
+        if (row < 0) continue;
+        preview_->selectRow(int(row));
+        preview_->scrollToItem(preview_->item(int(row), 0));
+        break;
+    }
 }
 
 void HistoryPage::applyImport() {
@@ -426,6 +478,7 @@ void HistoryPage::applyImport() {
     }
     active_ = true;
     const auto &dataset = pending_.dataset;
+    inputs_->history = dataset.inputFile;
     const auto kind = dataset.mapping.coordinates;
     const QStringList sources{QStringLiteral("用户导入数据"), QStringLiteral("公开车辆历史轨迹（视频提取）· FHWA NGSIM"),
                               QStringLiteral("内置模拟导出"), QStringLiteral("中心穿越示例（合成）"),
@@ -442,6 +495,7 @@ void HistoryPage::applyImport() {
                            QString::number(row.horizontal.y(), 'g', 10),
                            valueText(row.altitudeM), valueText(row.speedMps), QString::number(row.sourceLine)});
     }
+    normalizedPreview_ = true;
     showTable({dataset.time == history::TimeFormat::ElapsedMilliseconds ? QStringLiteral("相对毫秒")
                                                                        : QStringLiteral("Unix 毫秒"),
                QStringLiteral("编号"), QStringLiteral("水平 X (m)"), QStringLiteral("水平 Y (m)"),
@@ -460,12 +514,23 @@ void HistoryPage::applyImport() {
 void HistoryPage::exportCurrent(bool statistics) {
     if (!active_ || busy_) return;
     const auto defaultName = statistics ? QStringLiteral("track-statistics.csv") : QStringLiteral("normalized-history.csv");
-    const auto path = QFileDialog::getSaveFileName(this, QStringLiteral("导出历史数据"), defaultName,
-                                                  QStringLiteral("CSV (*.csv)"));
-    if (path.isEmpty()) return;
+    QFileDialog dialog(this, "导出历史数据", {}, "CSV (*.csv)");
+    dialog.setAcceptMode(QFileDialog::AcceptSave);
+    dialog.setDefaultSuffix("csv");
+    dialog.selectFile(defaultName);
+    if (dialog.exec() == QDialog::Accepted) exportTo(dialog.selectedFiles().value(0), statistics);
+}
+
+void HistoryPage::exportTo(const QString &path, bool statistics) {
+    if (path.isEmpty() || !active_ || busy_) return;
     playback_->suspend();
     panels_->setCurrentWidget(importer_);
+    if (inputs_->matches(path)) {
+        status_->setText(QStringLiteral("不能覆盖导入原件，请为导出结果另选文件名。"));
+        return;
+    }
     setBusy(true);
+    cancel_->setText("取消导出");
     status_->setText(QStringLiteral("正在导出…"));
     auto *watcher = new QFutureWatcher<QString>(this);
     job_ = watcher;
@@ -476,9 +541,9 @@ void HistoryPage::exportCurrent(bool statistics) {
         watcher->deleteLater();
         setBusy(false);
     });
-    const QString filter = statistics ? playback_->filterId() : QString();
-    const auto category = statistics ? playback_->filterCategory() : QString();
-    const auto interval = statistics ? playback_->filterTime() : std::nullopt;
+    const QString filter = playback_->filterId();
+    const auto category = playback_->filterCategory();
+    const auto interval = playback_->filterTime();
     watcher->setFuture(QtConcurrent::run([path, statistics, filter, category, interval,
                                          data = playback_->dataset(), control = control_] {
         return history::exportReport(path, data, filter, statistics, control.get(), category, interval);
@@ -506,6 +571,7 @@ void HistoryPage::setBusy(bool busy) {
     busy_ = busy;
     if (busy_) {
         control_ = std::make_shared<history::ImportControl>();
+        cancel_->setText("取消读取");
         progress_->setValue(0);
     }
     progress_->setVisible(busy_);
@@ -519,11 +585,11 @@ void HistoryPage::updateActions() {
     example_->setEnabled(!busy_ && QFile::exists(QStringLiteral(":/history/ngsim/us101.csv")));
     leica_->setEnabled(!busy_ && QFile::exists(QStringLiteral(":/history/uzh-fpv/uzh-leica-indoor-forward-3.csv")));
     crossing_->setEnabled(!busy_ && QFile::exists(QStringLiteral(":/history/overhead-crossing.csv")));
-    clear_->setEnabled(active_ && !busy_);
-    returnPlayback_->setEnabled(active_);
+    clear_->setEnabled((active_ || !source_.isEmpty()) && !busy_);
+    returnPlayback_->setEnabled(active_ && !busy_);
     exportRows_->setEnabled(active_ && !busy_);
     exportStats_->setEnabled(active_ && !busy_);
-    const bool canMap = !busy_ && !headers_.isEmpty();
+    const bool canMap = !busy_ && !rawPreview_.header.isEmpty();
     for (auto *choice : mapping_) {
         choice->setEnabled(canMap);
     }

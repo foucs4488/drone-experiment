@@ -7,6 +7,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QSpinBox>
 #include <QLineEdit>
 #include <QSlider>
 #include <QWindow>
@@ -57,9 +58,20 @@ int main(int argc, char **argv) {
     controls.at(4)->click();
     CHECK(pages->currentWidget() == history);
     const auto path = dir.filePath("simulation.csv");
-    CHECK(simulation->findChild<QPushButton *>("exportSimulationHistory") != nullptr);
+    auto *exportButton = simulation->findChild<QPushButton *>("exportSimulationHistory");
+    auto *exportStatus = simulation->findChild<QLabel *>("simulationExportStatus");
+    auto *defaults = simulation->findChild<QPushButton *>("restoreSimulationDefaults");
+    CHECK(exportButton && exportStatus && defaults);
+    for (auto *spin : simulation->findChildren<QSpinBox *>())
+        spin->setValue(spin->maximum() == 100 ? 100 : 4900);
     simulation->exportCsv(path);
-    CHECK(waitFor([&] { return QFile::exists(path); }));
+    CHECK(exportButton->text().contains("取消"));
+    exportButton->click();
+    CHECK(waitFor([&] { return exportStatus->text().contains("已取消") && exportButton->isEnabled(); }));
+    CHECK(!QFile::exists(path));
+    defaults->click();
+    simulation->exportCsv(path);
+    CHECK(waitFor([&] { return exportStatus->text().contains("已保存 2408") && QFile::exists(path); }));
     const auto validate = history->findChild<QPushButton *>("validateHistory");
     const auto apply = history->findChild<QPushButton *>("applyHistory");
     const auto preview = history->findChild<QTableWidget *>("historyPreview");
@@ -69,12 +81,43 @@ int main(int argc, char **argv) {
     history->openCsv(path);
     CHECK(waitFor([&] { return validate->isEnabled(); }));
     CHECK(preview->rowCount() == 20 && preview->horizontalHeaderItem(0)->text() == "elapsed_ms");
+    CHECK(preview->verticalHeaderItem(0) && preview->verticalHeaderItem(0)->text().contains("2"));
+    auto *column = history->findChild<QComboBox *>("historyColumn0");
+    auto *clearButton = history->findChild<QPushButton *>("historyClear");
+    CHECK(column && column->count() > 1 && clearButton && clearButton->isEnabled());
+    history->openCsv(dir.filePath("missing.csv"));
+    CHECK(waitFor([&] { return clearButton->isEnabled(); }));
+    CHECK(column->count() == 0 && !validate->isEnabled() && !apply->isEnabled());
+    clearButton->click();
+    CHECK(!clearButton->isEnabled() && preview->rowCount() == 0);
+    history->openCsv(path);
+    CHECK(waitFor([&] { return validate->isEnabled(); }));
     validate->click();
     CHECK(waitFor([&] { return apply->isEnabled(); }));
     apply->click();
     CHECK(active->text().contains("simulation.csv"));
     CHECK(preview->item(0, 0)->text() == "0" && preview->horizontalHeaderItem(0)->text() == QStringLiteral("相对毫秒"));
     CHECK(!window.hasReceivedStatus());
+    // A preview is a snapshot. A file changed in place must be previewed again,
+    // even if the header and length are identical.
+    const auto changed = dir.filePath("changed.csv");
+    QFile input(changed);
+    CHECK(input.open(QIODevice::WriteOnly));
+    input.write("elapsed_ms,id,x,y\n\n0,A,1,2\n");
+    input.close();
+    history->openCsv(changed);
+    CHECK(waitFor([&] { return validate->isEnabled() && preview->rowCount() == 1; }));
+    CHECK(preview->verticalHeaderItem(0) && preview->verticalHeaderItem(0)->text().contains("3"));
+    CHECK(input.open(QIODevice::WriteOnly));
+    input.write("elapsed_ms,id,x,y\n\n0,B,3,4\n");
+    input.close();
+    validate->click();
+    CHECK(waitFor([&] { return validate->isEnabled(); }));
+    CHECK(!apply->isEnabled() && status->text().contains(QStringLiteral("已变化")));
+    CHECK(active->text().contains("simulation.csv"));
+    simulation->exportCsv(path);
+    const auto exportMessage = simulation->findChild<QLabel *>("simulationExportStatus");
+    CHECK(exportMessage && exportMessage->text().contains(QStringLiteral("原件")));
     history->openCsv(dir.filePath("missing.csv"));
     CHECK(waitFor([&] { return status->text().contains(QStringLiteral("无法打开")); }));
     CHECK(!apply->isEnabled() && active->text().contains("simulation.csv"));
@@ -135,6 +178,7 @@ int main(int argc, char **argv) {
     controls.at(4)->click();
     CHECK(!window.hasReceivedStatus());
     history->findChild<QPushButton *>("historyClear")->click();
+    CHECK(preview->rowCount() == 0 && !validate->isEnabled() && !apply->isEnabled());
     CHECK(tracks->rowCount() == 0 && details->text().isEmpty());
 
     example->click();
@@ -166,6 +210,13 @@ int main(int argc, char **argv) {
     CHECK(timeline->value() > 65000 && timeline->value() < 70000);
     timeline->setValue(100000);
     CHECK(clock->text().contains(QStringLiteral("已结束")) && timeline->value() < timeline->maximum());
+    QFile filtered(dir.filePath("interval.csv"));
+    history->exportTo(filtered.fileName(), false);
+    CHECK(waitFor([&] { return status->text().contains(QStringLiteral("导出完成")); }));
+    CHECK(filtered.open(QIODevice::ReadOnly));
+    const auto points = filtered.readAll().trimmed().split('\n');
+    CHECK(points.size() == 3 && points.at(1).startsWith("4000,") && points.at(2).startsWith("5000,"));
+    history->findChild<QPushButton *>("historyReturnPlayback")->click();
     const auto leica = history->findChild<QPushButton *>("historyLeicaExample");
     CHECK(leica && leica->isEnabled());
     leica->click();

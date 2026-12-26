@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <limits>
 #include <tuple>
+#include <utility>
 
 namespace radar::observation {
 namespace {
@@ -177,10 +178,10 @@ Validation validateCsv(const QString &path, csv::ImportControl *control) {
     const QFileInfo file(path);
     result.fileName = file.fileName();
     if (!file.isFile()) {
-        result.error = QStringLiteral("请选择可读取的普通 CSV 文件");
+        result.error = QStringLiteral("请选择可读取的普通 CSV 或 TSV 文件");
         return result;
     }
-    csv::CsvReader reader(path, control);
+    csv::CsvReader reader(path, control, true);
     result.fileBytes = reader.fileBytes;
     if (reader.validEncoding) result.encoding = reader.hasBom ? QStringLiteral("UTF-8 BOM") : QStringLiteral("UTF-8");
     if (!reader.next(result.header)) {
@@ -211,6 +212,9 @@ Validation validateCsv(const QString &path, csv::ImportControl *control) {
     dataset->source = Source::UserCsvImport;
     dataset->clock = Clock::UnixUtcMilliseconds;
     dataset->name = result.fileName;
+    dataset->inputFormat = file.suffix().compare("tsv", Qt::CaseInsensitive) == 0 ? "TSV" : "CSV";
+    dataset->inputSha256 = reader.sha256;
+    dataset->inputFile = csv::SourceFile::fromPath(path);
     QStringList cells;
     std::bitset<65536> tracks;
     while (reader.next(cells)) {
@@ -225,6 +229,7 @@ Validation validateCsv(const QString &path, csv::ImportControl *control) {
                 if (cell.size() > 160) cell = cell.left(160) + u'…';
             }
             result.preview.append(std::move(preview));
+            result.previewLines.append(reader.rowLine);
         }
         if (cells.size() != result.header.size()) {
             reject(result, reader.rowLine, QStringLiteral("记录的列数与表头不同"));
@@ -287,6 +292,12 @@ Validation validateCsv(const QString &path, csv::ImportControl *control) {
         dataset->id = QUuid::createUuid().toString(QUuid::WithoutBraces);
         dataset->uniqueTracks = result.uniqueTracks;
         indexDataset(*dataset);
+        for (const auto &snapshot : std::as_const(dataset->snapshots))
+            result.largestSnapshot = std::max(result.largestSnapshot, snapshot.end - snapshot.begin);
+        if (reader.canceled()) {
+            result.error = reader.error;
+            return result;
+        }
         result.candidate = std::move(dataset);
     }
     if (control) control->progress = 100;

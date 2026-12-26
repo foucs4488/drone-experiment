@@ -1,3 +1,4 @@
+#include "services/history_reporting.h"
 #include "services/history_csv.h"
 #include "services/history_simulation_export.h"
 
@@ -19,6 +20,36 @@ int main() {
     using namespace radar::history;
     QTemporaryDir dir;
     CHECK(dir.isValid());
+    const auto tabPath = dir.filePath("trajectory.tsv");
+    CHECK(write(tabPath, "elapsed_ms\tid\tx\ty\n0\tA,1\t4\t8\n500\tA,1\t8\t9\n"));
+    const auto tabHeader = previewCsv(tabPath).header;
+    const auto tab = importCsv(tabPath, tabHeader, suggestMapping(tabHeader));
+    CHECK(tab.error.isEmpty() && tab.rows.size() == 2 && tab.rows.first().id == "A,1");
+    // The decision template can also be inspected as polar history, even when
+    // optional absolute coordinates coexist or appear in another column order.
+    const auto polarPath = dir.filePath("course.TSV");
+    CHECK(write(polarPath, "timestamp_ms\ttrack_id\tdistance_m\tazimuth_deg\tspeed_mps\n"
+                          "1735689600000\t1001\t850\t90\t12\n"));
+    const auto polarHeader = previewCsv(polarPath).header;
+    const auto polarMap = suggestMapping(polarHeader);
+    CHECK(polarMap.coordinates == Coordinates::Polar && polarMap.time == TimeFormat::UnixMilliseconds);
+    const auto polar = importCsv(polarPath, polarHeader, polarMap);
+    CHECK(polar.error.isEmpty() && polar.rejected == 0 && polar.rows.size() == 1);
+    CHECK(polar.rows.first().timeMs == 1735689600000LL && polar.rows.first().id == "1001");
+    CHECK(std::abs(polar.rows.first().horizontal.x() - 850) < 1e-8 && polar.assumedElevation == 1);
+    const auto mixed = suggestMapping({"longitude_deg","timestamp_ms","latitude_deg","track_id",
+                                       "azimuth_deg","speed_mps","distance_m","target_type"});
+    CHECK(mixed.coordinates == Coordinates::Polar && mixed.columns[Latitude] == 6 &&
+          mixed.columns[Longitude] == 4 && mixed.columns[Category] == 7);
+    // Auto-mapping must not silently pair a bearing with a latitude or local X.
+    const auto partial = suggestMapping({"time_ms","id","latitude","azimuth_deg"});
+    CHECK(partial.columns[Latitude] == -1 || partial.columns[Longitude] == -1);
+    const auto localPair = suggestMapping({"elapsed_ms","id","latitude","x_m","azimuth_deg","y_m"});
+    CHECK(localPair.coordinates == Coordinates::Local && localPair.columns[Latitude] == 3 &&
+          localPair.columns[Longitude] == 5);
+    const auto geoPair = suggestMapping({"elapsed_ms","id","longitude","x","latitude"});
+    CHECK(geoPair.coordinates == Coordinates::Geographic && geoPair.columns[Latitude] == 4 &&
+          geoPair.columns[Longitude] == 2);
     const auto path = dir.filePath("history.csv");
     CHECK(write(path, "\xef\xbb\xbf" "timestamp,id,latitude,longitude,altitude_ft,speed_knots,note\r\n"
         "2020-01-01T02:00:01+02:00,\"A, \"\"one\"\"\",1,2,1000,36,\"two\r\nlines\"\r\n"
@@ -32,9 +63,14 @@ int main() {
         "2020-01-01T00:00:07Z,G,0,0\n"));
     const auto preview = previewCsv(path);
     CHECK(preview.error.isEmpty() && preview.header.first() == "timestamp" && preview.rows.size() == 9);
+    CHECK(preview.lines.size() == 9 && preview.lines.at(0) == 2 && preview.lines.at(1) == 4);
     CHECK(preview.rows.first().at(6) == "two\nlines");
     const auto mapping = suggestMapping(preview.header);
     const auto imported = importCsv(path, preview.header, mapping);
+    for (bool stats : {false, true}) {
+        CHECK(exportReport(dir.filePath("./history.csv"), imported, {}, stats).contains("原件"));
+        CHECK(previewCsv(path).header == preview.header);
+    }
     CHECK(imported.error.isEmpty() && imported.rows.size() == 3 && imported.rejected == 6);
     CHECK(imported.duplicates == 1 && imported.missingAltitude == 2 && imported.missingSpeed == 1);
     CHECK(imported.reordered == 1 && imported.issues.size() == 6 && imported.issues.first().line == 5);
@@ -71,6 +107,9 @@ int main() {
     scenario.durationSeconds = 5;
     const auto generated = exportSimulationCsv(path, scenario);
     CHECK(generated.error.isEmpty() && generated.rows == 18);
+    std::atomic_bool canceled{true};
+    CHECK(!exportSimulationCsv(path, scenario, &canceled).error.isEmpty());
+    CHECK(!exportSimulationCsv(dir.filePath("bad.xlsx"), scenario).error.isEmpty());
     const auto simulationHeader = previewCsv(path).header;
     const auto simulation = importCsv(path, simulationHeader, suggestMapping(simulationHeader));
     CHECK(simulation.error.isEmpty() && simulation.rejected == 0 && simulation.rows.size() == 18);

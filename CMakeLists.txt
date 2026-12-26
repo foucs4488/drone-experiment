@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(DroneExperiment VERSION 1.2.0 LANGUAGES CXX)
+project(DroneExperiment VERSION 1.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -127,7 +127,7 @@ add_library(radar_course_review STATIC
     src/decision/recording_metrics.cpp
     src/decision/recording_groups.cpp)
 add_library(radar_observation STATIC src/services/observation_dataset.cpp src/decision/course_plan.cpp
-    src/decision/course_groups.cpp)
+    src/decision/course_groups.cpp src/decision/course_plan_io.cpp)
 target_link_libraries(radar_observation PUBLIC radar_models Qt6::Core PRIVATE radar_simulation_core)
 if(MSVC)
     target_compile_options(radar_observation PRIVATE /utf-8)
@@ -180,8 +180,15 @@ add_library(command_center_window STATIC
     apps/command_center/recording_assessment_page.cpp
     apps/command_center/simulation_panel.cpp
     apps/command_center/workspace_page_controls.cpp
+    apps/command_center/workspace_tools.cpp
+    apps/command_center/guide_progress.cpp
     apps/command_center/simulation_panel.h)
 set_target_properties(command_center_window PROPERTIES AUTOMOC ON)
+qt_add_resources(command_center_window "workbench_guide"
+    PREFIX "/guide" BASE "docs/testing" FILES docs/testing/manual-test-cases.md docs/testing/first-run.md)
+qt_add_resources(command_center_window "workbench_examples"
+    PREFIX "/guide" BASE "data/samples" FILES data/samples/course-check.csv
+           data/samples/course-check.tsv data/samples/course-invalid-duplicate.csv)
 qt_add_resources(command_center_window "workbench_brand"
     PREFIX "/workbench" BASE "packaging/linux" FILES packaging/linux/ouc-radar-workbench.png)
 qt_add_resources(command_center_window "workbench_controls"
@@ -197,7 +204,14 @@ add_executable(CommandCenter apps/command_center/main.cpp)
 target_link_libraries(CommandCenter PRIVATE command_center_window)
 if(WIN32)
     set_target_properties(CommandCenter PROPERTIES WIN32_EXECUTABLE TRUE)
-    target_sources(CommandCenter PRIVATE packaging/windows/command_center.rc)
+    foreach(program IN ITEMS CommandCenter RadarSimulator)
+        target_sources(${program} PRIVATE packaging/windows/command_center.rc)
+        target_compile_definitions(${program} PRIVATE
+            RADAR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
+            RADAR_VERSION_MINOR=${PROJECT_VERSION_MINOR}
+            RADAR_VERSION_PATCH=${PROJECT_VERSION_PATCH}
+            RADAR_PROGRAM="${program}")
+    endforeach()
 endif()
 function(radar_history_examples target)
     qt_add_resources(${target} "history_examples"
@@ -254,6 +268,15 @@ if(BUILD_TESTING)
     add_executable(observation_csv_test tests/unit/services/observation_csv_test.cpp)
     target_link_libraries(observation_csv_test PRIVATE radar_observation)
     add_test(NAME observation_csv COMMAND observation_csv_test)
+    add_executable(course_file_workflow_test tests/integration/services/course_file_workflow_test.cpp)
+    target_link_libraries(course_file_workflow_test PRIVATE radar_observation)
+    add_test(NAME course_file_workflow COMMAND course_file_workflow_test "${CMAKE_CURRENT_SOURCE_DIR}/data/samples")
+    add_executable(course_plan_restore_test tests/integration/services/course_plan_restore_test.cpp)
+    target_link_libraries(course_plan_restore_test PRIVATE radar_observation)
+    if(MSVC)
+        target_compile_options(course_plan_restore_test PRIVATE /utf-8)
+    endif()
+    add_test(NAME course_plan_restore COMMAND course_plan_restore_test "${CMAKE_CURRENT_SOURCE_DIR}/data/samples")
     add_executable(observation_workspace_test tests/ui/observation_workspace_test.cpp)
     target_link_libraries(observation_workspace_test PRIVATE command_center_window radar_observation)
     if(MSVC)
@@ -288,6 +311,26 @@ if(BUILD_TESTING)
     # This test owns the default instance lock and repeatedly releases/rebinds several UDP ports.
     set_tests_properties(workbench_lifecycle PROPERTIES RUN_SERIAL TRUE TIMEOUT 60
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(workspace_tools_test tests/ui/workspace_tools_test.cpp)
+    radar_history_examples(workspace_tools_test)
+    target_link_libraries(workspace_tools_test PRIVATE command_center_window)
+    target_compile_definitions(workspace_tools_test PRIVATE RADAR_VERSION="${PROJECT_VERSION}")
+    if(MSVC)
+        target_compile_options(workspace_tools_test PRIVATE /utf-8)
+    endif()
+    add_test(NAME workspace_tools COMMAND workspace_tools_test "${CMAKE_CURRENT_SOURCE_DIR}/docs/testing/feature-inventory.md")
+    set_tests_properties(workspace_tools PROPERTIES TIMEOUT 40 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(guide_progress_test tests/ui/guide_progress_test.cpp)
+    radar_history_examples(guide_progress_test)
+    target_link_libraries(guide_progress_test PRIVATE command_center_window)
+    target_compile_definitions(guide_progress_test PRIVATE RADAR_VERSION="${PROJECT_VERSION}")
+    if(MSVC)
+        target_compile_options(guide_progress_test PRIVATE /utf-8)
+    endif()
+    add_test(NAME guide_progress COMMAND guide_progress_test)
+    set_tests_properties(guide_progress PROPERTIES TIMEOUT 35 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     add_executable(workspace_test tests/ui/workspace_test.cpp)
     target_link_libraries(workspace_test PRIVATE command_center_window)

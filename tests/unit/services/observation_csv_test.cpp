@@ -28,6 +28,7 @@ int main(int argc, char **argv) {
         "1735689600000,\"0\",0,0,0,15,0\r\n"
         "1735689600000,65535,50,270,3,359.9,90\r\n");
     CHECK(valid.candidate && valid.encoding == "UTF-8 BOM" && valid.reordered && valid.passed == 3);
+    CHECK(valid.previewLines == QVector<qsizetype>({2,3,4}));
     CHECK(valid.candidate->source == Source::UserCsv && valid.candidate->clock == Clock::UnixUtcMilliseconds);
     CHECK(valid.candidate->snapshots.size() == 2 && valid.candidate->uniqueTracks == 2);
     const auto &records = valid.candidate->observations;
@@ -67,6 +68,22 @@ int main(int argc, char **argv) {
     CHECK(!duplicates.candidate && duplicates.passed == 2 && duplicates.rejected == 1);
     CHECK(duplicates.issues.first().line == 4 && duplicates.reordered);
     CHECK(valid.candidate->observations.size() == 3);
+
+    QFile tsv(dir.filePath("custom.TSV"));
+    const auto readTab = [&](QByteArray rows) {
+        if (!tsv.open(QIODevice::WriteOnly)) std::abort();
+        tsv.write(QByteArray(basic).replace(',', '\t') + "\r\n" + rows);
+        tsv.close();
+        return validateCsv(tsv.fileName());
+    };
+    const auto tab = readTab("1000\t1\t2\t3\t4\n1001\t2\t5\t6\t7\n");
+    CHECK(tab.candidate && tab.candidate->inputFormat == "TSV" && tab.largestSnapshot == 1);
+    CHECK(tab.candidate->inputSha256.size() == 64 && tab.uniqueTracks == 2);
+    CHECK(!readTab("1\t1\t2\t3\t4\n1\t1\t5\t6\t7\n").candidate);
+    CHECK(!readTab("1,1,2,3,4\n").candidate);
+    CHECK(!readTab("1\t1\t2\t3\t\n").candidate);
+    CHECK(!readTab("1\t1\t2\t3\t\"4\t5\"\n").candidate);
+    CHECK(!load(QByteArray(basic).replace(',', '\t') + "\n1\t1\t2\t3\t4\n").candidate);
 
     radar::csv::ImportControl canceled;
     canceled.canceled = true;

@@ -10,7 +10,7 @@
 | `SimulationPublisher` | 复用 B 的编解码和 UDP，在 socket 所在的事件线程调用，service 生命周期覆盖发布器。逐条发送失败记录原因，已经发送的帧保留。单次场景每 100 ms 更新航迹，状态走独立定时器。 | `simulation_adapter`、`simulation_loopback`、`local_system` |
 | `drone::RadarCommand` / `drone::CommandResult` | C 只在仿真端执行状态变更。待机和搜索使用已确认报文。C 单测中的内部跟踪转换保留，跨进程的跟踪编号仍待 P-07 确认。 | `radar_state_machine_unit`、`simulation_command_responder` |
 | `network::CommandSubmission` / `network::CommandResult` | 提交成功表示在本地排队。结果携带 64 位请求标识、操作类型、可空 ACK、重发数和错误。待机保留原入口，搜索复用相同队列。服务会话到期和配置解除绑定会取消本地等待，防止旧结果进入新会话。 | `config_command_integration`、`config_udp_*`、`local_system` |
-| `protocol::CommandAck` | B 先检查来源，再以命令 ID、8 位序号匹配。仅 `0`、`1`、`-1` 改变命令状态。`0` 等待执行结果，未收到首次应答才重发，默认每次 1 秒，最多 3 次。 | `protocol_unit`、`network_integration`、`config_command_integration` |
+| `protocol::CommandAck` | B 先检查来源，再以命令 ID、8 位序号匹配。正数成功，负数失败。`0` 等待执行结果，未收到首次应答才重发，默认每次 1 秒，最多 3 次。 | `protocol_unit`、`network_integration`、`config_command_integration` |
 | `RadarService` / Qt signals/slots | worker 执行 UDP 及重发。GUI 在就绪时注册客户端和适配器，关窗时解绑并排队停止。worker 收到停止确认后退出，不依赖 GUI 再派发通知。D 用绑定代数过滤已排队的旧信号。 | `service_signal_lifecycle`、`ui_adapter_signals`、`local_system` |
 | `ThreatAssessmentResult` | A2 保留 `uint32` 合成编号、合成单位、虚拟毫秒和离线配置。重复编号、部分特征及无效输入由原有用例覆盖。 | `a2.*`、离线 CSV 内容比对 |
 | `GroupingTarget` / `GroupingResult` | #26 的代码与 #29 对应说明保存在成员分支。交付分支没有接入实时打击分组和优先级。 | 无本候选运行证据。 |

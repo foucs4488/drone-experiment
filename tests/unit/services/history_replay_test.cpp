@@ -70,6 +70,17 @@ int main() {
     CHECK(values.open(QIODevice::ReadOnly));
     CHECK(values.readAll().contains("\"'=2+2\""));
     values.close();
+    CHECK(exportReport(output, report, "=2+2", false, nullptr, {}, std::make_pair(100LL, 100LL)).isEmpty());
+    CHECK(!exportReport(output, report, {}, true, &control).isEmpty());
+    CHECK(values.open(QIODevice::ReadOnly));
+    const auto filtered = values.readAll();
+    CHECK(filtered.contains("\n100,\"'=2+2\"") && !filtered.contains("other") && filtered.count('\n') == 2);
+    values.close();
+    for (const bool stats : {false, true}) {
+        CHECK(!exportReport(output, report, "missing-id", stats).isEmpty());
+        CHECK(values.open(QIODevice::ReadOnly) && values.readAll() == filtered);
+        values.close();
+    }
     CHECK(exportReport(output, report, "=2+2", true).isEmpty());
     CHECK(values.open(QIODevice::ReadOnly));
     const auto csv = values.readAll();

@@ -35,6 +35,7 @@ private:
         std::optional<qint8> ack;
         Report report;
         std::function<void()> releaseSequence;
+        bool managed = false;
     };
     bool startReserved(Pending command, QString *error);
     bool transmit(const QByteArray &command, QString *error);
@@ -46,6 +47,7 @@ private:
     int timeoutMs_ = 1000;
     int retries_ = 3;
     quint8 nextSequence_ = 0;
+    quint32 commandCounter_ = 0;
     bool sending_ = false;
 };
 }

@@ -66,19 +66,26 @@ try {
             if ($line -notmatch '^\s+([A-Za-z0-9_.-]+\.dll)\s*$') { continue }
             $name = $Matches[1]
             if (!$seen.Add($name)) { continue }
-            if ($name -match '^(api-ms-|ext-ms-|msvcp140|vcruntime140|concrt140)') { continue }
+            if ($name -match '^(api-ms-|ext-ms-)') { continue }
             $destination = Join-Path $payload $name
             if (Test-Path -LiteralPath $destination) { continue }
             $source = Join-Path $qtBin $name
             if (Test-Path -LiteralPath $source -PathType Leaf) {
                 Copy-Item -LiteralPath $source -Destination $destination
                 $pending.Enqueue($destination)
+            } elseif ($name -match '^(msvcp140|vcruntime140|concrt140)') {
+                throw "MSVC runtime '$name' missing from the packaging environment. Install vc14_runtime."
             } elseif (!(Test-Path -LiteralPath (Join-Path $env:SystemRoot "System32/$name"))) {
                 throw "Unresolved dependency '$name' in '$binary'"
             }
         }
     }
 
+    foreach ($name in @('msvcp140.dll', 'vcruntime140.dll')) {
+        if (!(Test-Path -LiteralPath (Join-Path $payload $name) -PathType Leaf)) {
+            throw "MSVC runtime not deployed: $name"
+        }
+    }
     $deployedFiles = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     Get-ChildItem -LiteralPath $payload -File -Recurse | ForEach-Object { [void]$deployedFiles.Add($_.Name) }
     $notices = New-Item -Type Directory -Path (Join-Path $payload 'licenses')
@@ -99,9 +106,12 @@ try {
         Copy-Item -LiteralPath $licenseDir -Destination (Join-Path $notices.FullName $package.name) -Recurse
         '{0} {1} / {2} / {3}' -f $package.name, $package.version, $package.license, $package.url
     }
+    if (!(Test-Path -LiteralPath (Join-Path $notices.FullName 'vc14_runtime') -PathType Container)) {
+        throw 'MSVC runtime license notices were not found.'
+    }
     @('Bundled runtime components from conda-forge', 'License texts are in the licenses directory.',
       'Qt source and corresponding recipe: https://github.com/conda-forge/qt6-main-feedstock',
-      'Visual C++ Redistributable (x64) prerequisite: https://aka.ms/vs/17/release/vc_redist.x64.exe', '') +
+      'App-local Visual C++ runtime: see licenses/vc14_runtime.', '') +
         $packages | Set-Content -LiteralPath (Join-Path $payload 'THIRD-PARTY.txt') -Encoding UTF8
 
     $uninstall = Join-Path $output 'uninstall-files.nsh'

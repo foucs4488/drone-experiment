@@ -181,6 +181,7 @@ bool filtersAndStops() {
     const auto packet = peer.receiveDatagram();
     const auto frame = decodeFrame(packet.data());
     CHECK(frame && frame->header.messageId == 0x1003);
+    CHECK(frame->header.timestamp > 0 && frame->header.counter > 0);
     const auto seq = frame->header.sequence;
     const auto sendAck = [&](QUdpSocket &socket, quint16 id, quint8 sequence, qint8 value) {
         const auto bytes = makeAck(id, sequence, value);

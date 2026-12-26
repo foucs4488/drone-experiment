@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Installer,
-    [ValidateRange(5,900)][int]$SoakSeconds = 120
+    [ValidateRange(5,900)][int]$SoakSeconds = 120,
+    [switch]$DesktopShortcut
 )
 
 Set-StrictMode -Version Latest
@@ -18,6 +19,9 @@ $startMenu = [Environment]::GetFolderPath('Programs')
 $shell = New-Object -ComObject WScript.Shell
 $shortcutName = -join (0x96F7,0x8FBE,0x76D1,0x6D4B,0x5DE5,0x4F5C,0x53F0 | ForEach-Object { [char]$_ })
 $shortcutPath = Join-Path $startMenu "$shortcutName\$shortcutName.lnk"
+$desktopPath = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) "$shortcutName.lnk"
+$existingDesktop = Test-Path -LiteralPath $desktopPath
+if ($existingDesktop -and $DesktopShortcut) { throw 'Desktop test needs a free shortcut path.' }
 'Install validation with only Windows system directories in PATH' | Set-Content -LiteralPath (Join-Path $run 'summary.txt')
 if ((Test-Path -LiteralPath $registryKey) -or (Test-Path -LiteralPath $productKey) -or
     (Test-Path -LiteralPath $shortcutPath)) { throw 'An existing installation is registered for this Windows user.' }
@@ -42,7 +46,10 @@ $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
 $env:QT_QPA_PLATFORM = 'windows'
 $installedByTest = $false
 try {
-    $setup = Start-Process -FilePath $installerPath -ArgumentList @('/S', "/D=$installPath") -WindowStyle Hidden -PassThru
+    $setupArgs = @('/S')
+    if ($DesktopShortcut) { $setupArgs += '/DESKTOP' }
+    $setupArgs += "/D=$installPath" # NSIS requires /D last.
+    $setup = Start-Process -FilePath $installerPath -ArgumentList $setupArgs -WindowStyle Hidden -PassThru
     Confirm-Exit $setup 90000 'NSIS install'
     $registration = Get-ItemProperty -LiteralPath $registryKey
     if ($registration.InstallLocation -ne $installPath) { throw 'Installed path differs from the isolated test path.' }
@@ -54,6 +61,28 @@ try {
         throw 'Start menu shortcut did not resolve to the installed executable.'
     }
     Note "PASS install, app registration, and Start menu target ($($registration.DisplayVersion))"
+    if ($DesktopShortcut) {
+        if (!(Test-Path -LiteralPath $desktopPath -PathType Leaf) -or
+            $shell.CreateShortcut($desktopPath).TargetPath -ne $center) {
+            throw 'Requested desktop shortcut did not resolve to the installed executable.'
+        }
+        Note 'PASS opt-in desktop shortcut target'
+    } elseif ((Test-Path -LiteralPath $desktopPath) -ne $existingDesktop) {
+        throw 'Default installation changed desktop shortcut presence.'
+    } else {
+        Note 'PASS default install kept desktop shortcut presence unchanged'
+    }
+    foreach ($exe in @($installerPath, $center, $simulator)) {
+        $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
+        if ($version.ProductVersion -ne $registration.DisplayVersion -or
+            $version.FileVersion -ne $registration.DisplayVersion) {
+            throw "Wrong version in $exe ($($version.FileVersion) / $($version.ProductVersion))."
+        }
+    }
+    if (!(Test-Path -LiteralPath (Join-Path $installPath 'licenses/vc14_runtime') -PathType Container)) {
+        throw 'Missing VC++ runtime license directory.'
+    }
+    Note 'PASS setup and installed executable versions, VC++ runtime notices'
 
     $radar = [Net.Sockets.UdpClient]::new(0)
     $monitor = [Net.Sockets.UdpClient]::new(0)
@@ -71,13 +100,13 @@ try {
         $centerProcess = $null
         try {
             $watch = [Diagnostics.Stopwatch]::StartNew()
-            $centerArgs = @{FilePath=$shortcut.TargetPath; WindowStyle='Normal'; PassThru=$true
+            $centerArgs = @{FilePath=$shortcut.TargetPath; WindowStyle='Hidden'; PassThru=$true
                 ArgumentList=($ports + @('--allow-multiple', '--exit-after-ms', ($seconds * 1000 + 10000), '--screenshot', ('"{0}"' -f $image)))
                 RedirectStandardOutput=$centerOut; RedirectStandardError=$centerErr}
             $centerProcess = Start-Process @centerArgs
             $null = $centerProcess.Handle
             $receiverReady = $false
-            while (!$centerProcess.HasExited -and $watch.ElapsedMilliseconds -lt 8000) {
+            while (!$centerProcess.HasExited -and $watch.ElapsedMilliseconds -lt 30000) {
                 if ((Test-Path -LiteralPath $centerOut) -and
                     (Get-Content -LiteralPath $centerOut -Raw) -match '(?m)^RECEIVER_READY \d+') {
                     $receiverReady = $true
@@ -86,13 +115,25 @@ try {
                 Start-Sleep -Milliseconds 40
             }
             if (!$receiverReady) { throw "Installed CommandCenter failed to bind its UDP receiver in $name." }
+            # The application's exit timer starts after the window is constructed.
+            # Separate cold-start latency from the UDP sample window and retain both.
+            $readyMs = $watch.ElapsedMilliseconds
+            Note "RECEIVER_READY after $readyMs ms ($name)"
+            foreach ($dependency in @('MSVCP140.dll', 'VCRUNTIME140.dll', 'Qt6Core.dll', 'Qt6Widgets.dll')) {
+                $loaded = @($centerProcess.Modules | Where-Object { $_.ModuleName -ieq $dependency })
+                if ($loaded.Count -ne 1 -or $loaded[0].FileName -ine (Join-Path $installPath $dependency)) {
+                    throw "Application did not load the packaged copy of $dependency in $name."
+                }
+            }
+            Note "PASS app-local MSVC and Qt libraries ($name)"
             $radarArgs = @{FilePath=$simulator; WindowStyle='Hidden'; PassThru=$true
                 ArgumentList=($ports + @('--exit-after-ms', ($seconds * 1000)))
                 RedirectStandardOutput=$radarOut; RedirectStandardError=$radarErr}
             $radarProcess = Start-Process @radarArgs
             $null = $radarProcess.Handle
+            $sampleClock = [Diagnostics.Stopwatch]::StartNew()
             $samples = Join-Path $run "$name-resources.csv"
-            while (!$centerProcess.HasExited -and $watch.Elapsed.TotalSeconds -lt $seconds + 15) {
+            while (!$centerProcess.HasExited -and $sampleClock.Elapsed.TotalSeconds -lt $seconds + 30) {
                 $measurements = foreach ($owned in @($centerProcess, $radarProcess)) {
                     $owned.Refresh()
                     if (!$owned.HasExited) {
@@ -110,7 +151,7 @@ try {
                 }
                 [void]$centerProcess.WaitForExit(10000)
             }
-            Confirm-Exit $centerProcess 1 'Installed CommandCenter'
+            Confirm-Exit $centerProcess 1000 'Installed CommandCenter'
             $elapsed = $watch.Elapsed.TotalSeconds
             $centerStatus = Get-Content -LiteralPath $centerOut -Raw
             $span = if ($centerStatus -match '(?m)^STATUS_SPAN_MS (\d+)') { [long]$Matches[1] } else { 0 }
@@ -142,6 +183,8 @@ try {
                 Start-Sleep -Milliseconds 100
             }
             if ((Test-Path -LiteralPath $registryKey) -or
+                (Test-Path -LiteralPath $productKey) -or
+                ((Test-Path -LiteralPath $desktopPath) -ne $existingDesktop) -or
                 (Test-Path -LiteralPath $shortcutPath) -or (Test-Path -LiteralPath $installPath)) {
                 throw 'Uninstall did not remove the test installation, shortcut, and program registration.'
             }

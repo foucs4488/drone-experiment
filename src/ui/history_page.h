@@ -20,13 +20,16 @@ class HistoryPage final : public QWidget {
     Q_OBJECT
 
 public:
-    explicit HistoryPage(QWidget *parent = nullptr);
+    explicit HistoryPage(QWidget *parent = nullptr, csv::InputFiles inputs = std::make_shared<csv::OpenInputs>());
     ~HistoryPage() override;
     void suspendPlayback();
     void openCsv(const QString &path);
+    void exportTo(const QString &path, bool statistics);
 
 private:
     void setupMapping(QVBoxLayout *layout);
+    void resetPreview();
+    void showOriginalRows();
     void showPreview(const history::CsvPreview &preview);
     void validateCsv();
     void showValidation();
@@ -65,8 +68,10 @@ private:
     QPushButton *open_ = nullptr;
     QPushButton *validate_ = nullptr;
     QPushButton *apply_ = nullptr;
+    csv::InputFiles inputs_;
     QString source_;
-    QStringList headers_;
+    history::CsvPreview rawPreview_;
+    bool normalizedPreview_ = false;
     PlaybackData pending_;
     std::shared_ptr<history::ImportControl> control_;
     QFutureWatcherBase *job_ = nullptr;

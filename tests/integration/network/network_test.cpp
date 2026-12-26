@@ -30,9 +30,15 @@ int main(int argc,char **argv) {
         loop.exec();
         watchdog.stop();
     };
+    int firstSequence = -1, retrySequence = -1;
     server.onDatagram=[&](const QByteArray &data,const QHostAddress &,quint16) {
         ++count; auto f=protocol::decodeFrame(data); if (!f) return;
-        if (count==2) server.send(protocol::makeAck(f->header.messageId,f->header.sequence,1));
+        if (count == 1) firstSequence = f->header.sequence;
+        if (count == 2) {
+            retrySequence = f->header.sequence;
+            server.send(protocol::makeAck(f->header.messageId, quint8(firstSequence), -1));
+            server.send(protocol::makeAck(f->header.messageId, f->header.sequence, 1));
+        }
     };
     client.onDatagram=[&](const QByteArray &data,const QHostAddress &address,quint16 port) {
         if(address!=QHostAddress::LocalHost || port!=server.localPort()) return;
@@ -43,13 +49,15 @@ int main(int argc,char **argv) {
     CHECK(manager.start(protocol::makeSimpleCommand(0x1003,0,7),&err));
     waitForResponse();
     CHECK(succeeded && count==2 && !manager.pending());
+    CHECK(firstSequence == 7 && retrySequence == 8);
+    CHECK(!manager.start(protocol::makeSimpleCommand(0x1003, 0, 8), &err));
     CHECK(!manager.start(protocol::makeSimpleCommand(0x1003, 0, 7), &err));
     CHECK(!err.isEmpty());
     count=0; bool timedOut=false;
     server.onDatagram=[&](const QByteArray &,const QHostAddress &,quint16){++count;};
     manager.onState=[&](network::CommandManager::State s) { if(s==network::CommandManager::State::TimedOut) {timedOut=true;loop.quit();} };
-    CHECK(manager.start(protocol::makeSimpleCommand(0x1004,1,8),&err));
-    manager.acceptAck(protocol::CommandAck{0x1004,9,1}); CHECK(manager.pending());
+    CHECK(manager.start(protocol::makeSimpleCommand(0x1004,1,20),&err));
+    manager.acceptAck(protocol::CommandAck{0x1004,21,1}); CHECK(manager.pending());
     waitForResponse();
     CHECK(timedOut && count==3 && !manager.pending());
     count=0; int received=0; timedOut=false;
@@ -69,10 +77,21 @@ int main(int argc,char **argv) {
     CHECK(manager.start(protocol::makeSimpleCommand(0x1003, 0, 11), &err));
     manager.acceptAck(protocol::CommandAck{0x1003, 7, 1});
     manager.acceptAck(protocol::CommandAck{0x1004, 11, 1});
-    manager.acceptAck(protocol::CommandAck{0x1003, 11, 2});
-    manager.acceptAck(protocol::CommandAck{0x1003, 11, -2});
+    manager.acceptAck(protocol::CommandAck{0x1003, 9, 2});
+    manager.acceptAck(protocol::CommandAck{0x1004, 11, -2});
     CHECK(manager.pending() && !failed);
     manager.acceptAck(protocol::CommandAck{0x1003, 11, -1});
     CHECK(!manager.pending() && failed);
+    // Section 3.2 specifies signed int8 status, including codes other than +/-1.
+    for (int value : {-128, -2, 2, 127}) {
+        bool terminal = false;
+        manager.onState = [&](State state) {
+            terminal = state == (value < 0 ? State::Failed : State::Succeeded);
+        };
+        const auto seq = quint8(50 + value);
+        CHECK(manager.start(protocol::makeSimpleCommand(0x1003, 0, seq), &err));
+        manager.acceptAck({0x1003, seq, qint8(value)});
+        CHECK(!manager.pending() && terminal);
+    }
     std::cout << "UDP and retry checks passed\n"; return 0;
 }

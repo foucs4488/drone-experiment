@@ -1,5 +1,7 @@
 # 课程补齐迭代任务板
 
+本次基线为 e6e575e。NET-02、APP-02、HIS-04、FILE-01 由集成分支 codex/course-audit22 处理。见[缺陷记录](../testing/defect-log.md)、[测试入口](../testing/manual-test-cases.md)、[教师原件核对](course-audit.md)。下方是早期迭代。
+
 本轮由项目负责人使用 Codex 推进实现。来源是课程原文和负责人提供的本轮验收清单。基线为远端 main `920d78ca8a07a391b94286b597359bd0583177b0`。开发入口为 `codex/course-completion-v1.2.0`，原始工作树的本地修改独立保留。
 
 | ID | 范围 | 依赖 | 验收 |
